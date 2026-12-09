@@ -289,9 +289,7 @@ abstract class AbstractFlipFlop extends InstanceFactory {
       if (myState != null) {
         int x = loc.getX();
         int y = loc.getY();
-        g.setColor(myState.curValue.getColor());
-        g.fillOval(x - 26, y + 4, 13, 13);
-        g.setColor(Color.WHITE);
+        g.setColor(myState.curValue.isFullyDefined() ? baseColor : myState.curValue.getColor());
         GraphicsUtil.drawCenteredText(g, myState.curValue.toDisplayString(), x - 20, y + 9);
         g.setColor(baseColor);
       }
@@ -327,9 +325,7 @@ abstract class AbstractFlipFlop extends InstanceFactory {
     if (painter.getShowState()) {
       final var myState = (StateData) painter.getData();
       if (myState != null) {
-        g.setColor(myState.curValue.getColor());
-        g.fillOval(x + 13, y + 23, 14, 14);
-        g.setColor(Color.WHITE);
+        g.setColor(myState.curValue.isFullyDefined() ? baseColor : myState.curValue.getColor());
         GraphicsUtil.drawCenteredText(g, myState.curValue.toDisplayString(), x + 20, y + 28);
         g.setColor(baseColor);
       }
