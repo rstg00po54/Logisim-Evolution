@@ -339,6 +339,11 @@ public class SelectTool extends Tool {
 
   @Override
   public void keyPressed(Canvas canvas, KeyEvent e) {
+    if (state == IDLE && e.getKeyCode() == KeyEvent.VK_SPACE
+        && (e.getModifiersEx() == 0 || e.getModifiersEx() == KeyEvent.CTRL_DOWN_MASK)) {
+      EditTool.attemptRotate(canvas, e);
+      if (e.isConsumed()) return;
+    }
     if (state == MOVING && e.getKeyCode() == KeyEvent.VK_SHIFT) {
       handleMoveDrag(canvas, curDx, curDy, e.getModifiersEx());
     } else {
