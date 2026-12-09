@@ -27,21 +27,8 @@ class WireIterator implements Iterator<Location> {
     destX = e1.getX();
     destY = e1.getY();
     destReturned = false;
-    if (curX < destX) deltaX = 10;
-    else if (curX > destX) deltaX = -10;
-    else deltaX = 0;
-    if (curY < destY) deltaY = 10;
-    else if (curY > destY) deltaY = -10;
-    else deltaY = 0;
-
-    final var offX = (destX - curX) % 10;
-    if (offX != 0) { // should not happen, but in case it does...
-      destX = curX + deltaX * ((destX - curX) / 10);
-    }
-    final var offY = (destY - curY) % 10;
-    if (offY != 0) { // should not happen, but in case it does...
-      destY = curY + deltaY * ((destY - curY) / 10);
-    }
+    deltaX = Integer.compare(destX, curX) * 5;
+    deltaY = Integer.compare(destY, curY) * 5;
   }
 
   @Override
@@ -51,10 +38,12 @@ class WireIterator implements Iterator<Location> {
 
   @Override
   public Location next() {
-    final var ret = Location.create(curX, curY, true);
+    final var ret = Location.create(curX, curY, false);
     destReturned |= curX == destX && curY == destY;
-    curX += deltaX;
-    curY += deltaY;
+    if (deltaX > 0) curX = Math.min(destX, curX + deltaX);
+    else if (deltaX < 0) curX = Math.max(destX, curX + deltaX);
+    if (deltaY > 0) curY = Math.min(destY, curY + deltaY);
+    else if (deltaY < 0) curY = Math.max(destY, curY + deltaY);
     return ret;
   }
 
