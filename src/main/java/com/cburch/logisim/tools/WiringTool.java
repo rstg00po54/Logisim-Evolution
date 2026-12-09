@@ -20,7 +20,6 @@ import com.cburch.logisim.data.Value;
 import com.cburch.logisim.gui.main.Canvas;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.proj.Action;
-import com.cburch.logisim.util.GraphicsUtil;
 import com.cburch.logisim.util.StringGetter;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -125,8 +124,11 @@ public class WiringTool extends Tool {
       final var x1 = e1.getX();
       final var y1 = e1.getY();
 
-      g.setColor(Color.BLACK);
-      GraphicsUtil.switchToWidth(g, 3);
+      final var circuit = canvas.getCircuit();
+      final boolean bus = circuit != null
+          && (circuit.getWidth(start).getWidth() > 1 || circuit.getWidth(cur).getWidth() > 1);
+      g.setColor(bus ? Value.multiColor : new Color(0x64748b));
+      Wire.useRenderStroke(g, bus, false);
       if (direction == HORIZONTAL) {
         if (x0 != x1) g.drawLine(x0, y0, x1, y0);
         if (y0 != y1) g.drawLine(x1, y0, x1, y1);
