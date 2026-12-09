@@ -353,6 +353,24 @@ public class AddTool extends Tool implements Transferable, PropertyChangeListene
 
   @Override
   public void keyPressed(Canvas canvas, KeyEvent event) {
+    if (event.getKeyCode() == KeyEvent.VK_SPACE && event.getModifiersEx() == 0) {
+      final var source = getFactory();
+      if (source != null) {
+        final var base = getBaseAttributes();
+        @SuppressWarnings("unchecked")
+        final var facing = (Attribute<Direction>)
+            source.getFeature(ComponentFactory.FACING_ATTRIBUTE_KEY, base);
+        if (facing != null && !base.isReadOnly(facing)) {
+          final var direction = base.getValue(facing);
+          if (direction != null) {
+            setFacing(canvas, direction.getRight());
+            canvas.repaint();
+            event.consume();
+            return;
+          }
+        }
+      }
+    }
     processKeyEvent(canvas, event, KeyConfigurationEvent.KEY_PRESSED);
     /* Allow user to bind modifiers */
     if (!event.isConsumed()) {
