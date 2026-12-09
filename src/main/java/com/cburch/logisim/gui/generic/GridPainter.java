@@ -175,10 +175,15 @@ public class GridPainter implements PropertyChangeListener {
     final var tile = new BufferedImage(w, w, BufferedImage.TYPE_INT_RGB);
     final var pixels = new int[w * w];
     Arrays.fill(pixels, bg);
-    final int normalDot = blendDot(dot, bg, 85);
-    final int minorDot = blendDot(dot, bg, 60);
-    paintTileDots(pixels, w, minor, minorDot, minor >= 14 ? 2 : 1);
-    if (major >= 3) paintTileDots(pixels, w, major, normalDot, major >= 14 ? 2 : 1);
+    final int normalDot = blendDot(dot, bg, 100);
+    final int minorDot = blendDot(dot, bg, 42);
+    // A major point must always stand out: minor points remain one pixel.
+    if (minor < major) paintTileDots(pixels, w, minor, minorDot, 1);
+    if (major >= 3) {
+      paintTileDots(pixels, w, major, normalDot, major >= 20 ? 3 : major >= 7 ? 2 : 1);
+    } else {
+      paintTileDots(pixels, w, minor, normalDot, 1);
+    }
     tile.setRGB(0, 0, w, w, pixels, 0, w);
     return tile;
   }
