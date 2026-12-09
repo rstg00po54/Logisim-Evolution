@@ -1099,13 +1099,13 @@ public class Pin extends InstanceFactory {
         g.setColor(Value.multiColor);
         GraphicsUtil.switchToWidth(g, Wire.WIDTH_BUS);
         g.drawLine(Wire.WIDTH_BUS / 2 - 5, 0, 0, 0);
-        GraphicsUtil.switchToWidth(g, 2);
+        GraphicsUtil.switchToWidth(g, 1);
       } else {
         if (painter.getShowState())
           g.setColor(LineColor);
         GraphicsUtil.switchToWidth(g, Wire.WIDTH);
         g.drawLine(-5, 0, 0, 0);
-        GraphicsUtil.switchToWidth(g, 2);
+        GraphicsUtil.switchToWidth(g, 1);
       }
       g.setColor(col);
       int[] xPoints = new int[] {-rwidth, -15, -5, -15, -rwidth};
@@ -1163,13 +1163,13 @@ public class Pin extends InstanceFactory {
         g.setColor(Value.multiColor);
         GraphicsUtil.switchToWidth(g, Wire.WIDTH_BUS);
         g.drawLine(-3, 0, -Wire.WIDTH_BUS / 2, 0);
-        GraphicsUtil.switchToWidth(g, 2);
+        GraphicsUtil.switchToWidth(g, 1);
       } else {
         if (painter.getShowState())
           g.setColor(LineColor);
         GraphicsUtil.switchToWidth(g, Wire.WIDTH);
         g.drawLine(-3, 0, 0, 0);
-        GraphicsUtil.switchToWidth(g, 2);
+        GraphicsUtil.switchToWidth(g, 1);
       }
       g.setColor(col);
       int[] xPoints = new int[] {-5, 10 - rwidth, -rwidth, 10 - rwidth, -5};
@@ -1206,7 +1206,7 @@ public class Pin extends InstanceFactory {
     int x = loc.getX();
     int y = loc.getY();
     Graphics g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     if (attrs.isOutput()) {
       drawOutputShape(
           painter,
@@ -1312,7 +1312,7 @@ public class Pin extends InstanceFactory {
     Value found = state.foundValue;
     int x = bds.getX();
     int y = bds.getY();
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     if (IsOutput) {
       drawOutputShape(
