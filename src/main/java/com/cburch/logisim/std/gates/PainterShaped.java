@@ -83,7 +83,7 @@ public class PainterShaped {
 
   static void paintAnd(InstancePainter painter, int width, int height) {
     final var g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     int[] xp = new int[] {-width / 2, -width + 1, -width + 1, -width / 2};
     int[] yp = new int[] {-width / 2, -width / 2, width / 2, width / 2};
     GraphicsUtil.drawCenteredArc(g, -width / 2, 0, width / 2, -90, 180);
@@ -117,7 +117,7 @@ public class PainterShaped {
     } else {
       final var g = painter.getGraphics();
       final var baseColor = g.getColor();
-      GraphicsUtil.switchToWidth(g, 3);
+      GraphicsUtil.switchToWidth(g, 1);
       for (int i = 0; i < inputs; i++) {
         final var offs = factory.getInputOffset(attrs, i);
         final var src = loc.translate(offs.getX(), offs.getY());
@@ -136,7 +136,7 @@ public class PainterShaped {
           final var cent = src.translate(facing, lengths[i] + 5);
           g.setColor(baseColor);
           painter.drawDongle(cent.getX(), cent.getY());
-          GraphicsUtil.switchToWidth(g, 3);
+          GraphicsUtil.switchToWidth(g, 1);
         }
       }
     }
@@ -144,9 +144,9 @@ public class PainterShaped {
 
   static void paintNot(InstancePainter painter) {
     final var g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     if (painter.getAttributeValue(NotGate.ATTR_SIZE) == NotGate.SIZE_NARROW) {
-      GraphicsUtil.switchToWidth(g, 2);
+      GraphicsUtil.switchToWidth(g, 1);
       int[] xp = new int[4];
       int[] yp = new int[4];
       xp[0] = -7;
@@ -177,7 +177,7 @@ public class PainterShaped {
 
   static void paintOr(InstancePainter painter, int width, int height) {
     final var g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     GeneralPath path;
     if (width < 40) {
       path = PATH_NARROW;
@@ -193,7 +193,7 @@ public class PainterShaped {
   }
 
   private static void paintShield(Graphics g, int xlate, int width, int height) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.translate(xlate, 0);
     ((Graphics2D) g).draw(computeShield(width, height));
     g.translate(-xlate, 0);
