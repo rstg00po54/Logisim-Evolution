@@ -179,7 +179,7 @@ final class WireSegmentDrag {
   void paint(Graphics2D g) {
     if (offset == 0) return;
     g.setColor(valid ? new Color(0x25, 0x63, 0xeb) : new Color(0xdc, 0x26, 0x26));
-    g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+    g.setStroke(new BasicStroke(1.0f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
         10.0f, new float[] {5.0f, 3.0f}, 0.0f));
     for (final var w : preview) {
       final var a = w.getEnd0();
