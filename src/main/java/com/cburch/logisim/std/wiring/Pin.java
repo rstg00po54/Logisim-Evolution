@@ -802,6 +802,119 @@ public class Pin extends InstanceFactory {
         facing, width, attrs.getValue(RadixOption.ATTRIBUTE), NewLayout, true);
   }
 
+  /** Edit the live simulation value, without changing the pin's reset value or label. */
+  public static void editInputValue(Canvas canvas, InstanceState state) {
+    final var attrs = (PinAttributes) state.getAttributeSet();
+    if (!attrs.isInput()) return;
+    final var width = state.getAttributeValue(StdAttr.WIDTH);
+    final int bits = width.getWidth();
+    final var radix = state.getAttributeValue(RadixOption.ATTRIBUTE);
+    final var current = getState(state).intendedValue;
+    final int defaultBase = radix == RadixOption.RADIX_16 ? 16
+        : radix == RadixOption.RADIX_8 ? 8
+        : radix == RadixOption.RADIX_2 || radix == null ? 2 : 10;
+    final String mode = radix == RadixOption.RADIX_FLOAT ? "floating point"
+        : defaultBase == 16 ? "hexadecimal"
+        : defaultBase == 8 ? "octal"
+        : defaultBase == 2 ? "binary" : "decimal";
+    String initial = radix == null ? current.toDisplayString(2) : radix.toString(current);
+    while (true) {
+      final var answer = OptionPane.showInputDialog(
+          canvas,
+          "Input value (" + bits + " bits, default: " + mode + ")\n"
+              + "Use 0x for hex, 0b for binary, 0d for decimal, 0o for octal.",
+          "Edit input pin value", OptionPane.QUESTION_MESSAGE, null, null, initial);
+      if (answer == null) return;
+      initial = answer.toString();
+      final Value value;
+      try {
+        value = parseInputValue(initial, width, radix, defaultBase, attrs.behavior == TRISTATE);
+      } catch (IllegalArgumentException ex) {
+        OptionPane.showMessageDialog(canvas, ex.getMessage(), "Invalid input value",
+            OptionPane.ERROR_MESSAGE);
+        continue;
+      }
+      // Match the Poke tool's protection for input pins driven by a parent circuit.
+      if (!state.isCircuitRoot()) {
+        final var choice = OptionPane.showConfirmDialog(
+            SwingUtilities.getRoot(canvas), S.get("pinFrozenQuestion"), S.get("pinFrozenTitle"),
+            OptionPane.OK_CANCEL_OPTION, OptionPane.WARNING_MESSAGE);
+        if (choice != OptionPane.OK_OPTION) return;
+        final var root = canvas.getCircuitState().cloneAsNewRootState();
+        canvas.getProject().setCircuitState(root);
+        state = root.getInstanceState(state.getInstance());
+      }
+      getState(state).intendedValue = value;
+      state.fireInvalidated();
+      canvas.getProject().repaintCanvas();
+      return;
+    }
+  }
+
+  private static Value parseInputValue(String input, BitWidth width, RadixOption radix,
+      int defaultBase, boolean tristate) {
+    final int bits = width.getWidth();
+    String text = input.trim().replace(" ", "").replace("_", "").toLowerCase(Locale.ROOT);
+    if (text.isEmpty()) throw new IllegalArgumentException("Enter a value.");
+    if (text.equals("x") && tristate) return Value.createUnknown(width);
+    int base = defaultBase;
+    boolean explicit = false;
+    if (text.startsWith("0x") || text.startsWith("0b") || text.startsWith("0d")
+        || text.startsWith("0o")) {
+      base = switch (text.charAt(1)) {
+        case 'x' -> 16;
+        case 'b' -> 2;
+        case 'o' -> 8;
+        default -> 10;
+      };
+      text = text.substring(2);
+      explicit = true;
+    }
+    if (radix == RadixOption.RADIX_FLOAT && !explicit) {
+      final double number;
+      try {
+        number = switch (text) {
+          case "inf", "+inf", "infinity", "+infinity" -> Double.POSITIVE_INFINITY;
+          case "-inf", "-infinity" -> Double.NEGATIVE_INFINITY;
+          case "nan" -> Double.NaN;
+          default -> Double.parseDouble(text);
+        };
+      } catch (NumberFormatException ex) {
+        throw new IllegalArgumentException("Enter a valid floating-point value.");
+      }
+      final var value = Value.createKnown(width, number);
+      if (value == Value.ERROR) throw new IllegalArgumentException("Unsupported floating-point width.");
+      return value;
+    }
+    if (base == 2 && tristate && text.indexOf('x') >= 0) {
+      if (!text.matches("[01x]+") || text.length() > bits) {
+        throw new IllegalArgumentException("Binary value must fit in " + bits + " bits.");
+      }
+      final var values = new Value[bits];
+      for (int i = 0; i < bits; i++) {
+        final char c = i < text.length() ? text.charAt(text.length() - 1 - i) : '0';
+        values[i] = c == 'x' ? Value.UNKNOWN : c == '1' ? Value.TRUE : Value.FALSE;
+      }
+      return Value.create(values);
+    }
+    final BigInteger number;
+    try {
+      number = new BigInteger(text, base);
+    } catch (NumberFormatException ex) {
+      throw new IllegalArgumentException("Invalid digits for base " + base + ".");
+    }
+    final var limit = BigInteger.ONE.shiftLeft(bits);
+    final var min = base == 10 ? BigInteger.ONE.shiftLeft(bits - 1).negate() : BigInteger.ZERO;
+    final var max = !explicit && radix == RadixOption.RADIX_10_SIGNED
+        ? BigInteger.ONE.shiftLeft(bits - 1).subtract(BigInteger.ONE)
+        : limit.subtract(BigInteger.ONE);
+    if (number.compareTo(min) < 0 || number.compareTo(max) > 0) {
+      throw new IllegalArgumentException("Value must fit in " + bits + " bits ("
+          + min + " to " + max + ").");
+    }
+    return Value.createKnown(width, number.longValue());
+  }
+
   public Value getValue(InstanceState state) {
     return getState(state).intendedValue;
   }
