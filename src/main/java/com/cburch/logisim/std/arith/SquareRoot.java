@@ -12,6 +12,7 @@ package com.cburch.logisim.std.arith;
 import static com.cburch.logisim.std.Strings.S;
 
 import com.cburch.logisim.data.Attribute;
+import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.data.BitWidth;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
@@ -79,32 +80,58 @@ public class SquareRoot extends InstanceFactory {
   public SquareRoot() {
     super(_ID, S.getter("squareRootComponent"), new SquareRootHdlGeneratorFactory());
     setAttributes(
-        new Attribute[] {StdAttr.WIDTH},
-        new Object[] {BitWidth.create(8)});
+        new Attribute[] {StdAttr.WIDTH, Adder.BODY_WIDTH, Adder.BODY_HEIGHT},
+        new Object[] {BitWidth.create(8), 2, 2});
     setKeyConfigurator(new BitWidthConfigurator(StdAttr.WIDTH));
-    setOffsetBounds(Bounds.create(-40, -20, 40, 40));
     setIcon(new ArithmeticIcon("√"));
 
+    setPorts(makePorts(40, 40));
+  }
+
+  private static int bodyWidth(AttributeSet attrs) {
+    return attrs.getValue(Adder.BODY_WIDTH) * Adder.BODY_STEP;
+  }
+
+  private static int bodyHeight(AttributeSet attrs) {
+    return attrs.getValue(Adder.BODY_HEIGHT) * Adder.BODY_STEP;
+  }
+
+  @Override
+  public Bounds getOffsetBounds(AttributeSet attrs) {
+    final int w = bodyWidth(attrs), h = bodyHeight(attrs);
+    return Bounds.create(-w, -h / 2, w, h);
+  }
+
+  private void updateGeometry(Instance instance) {
+    final var attrs = instance.getAttributeSet();
+    instance.recomputeBounds();
+    instance.setPorts(makePorts(bodyWidth(attrs), bodyHeight(attrs)));
+    instance.fireInvalidated();
+  }
+
+  private static Port[] makePorts(int w, int h) {
     Port[] ps = new Port[4];
-    ps[IN] = new Port(-40, 0, Port.INPUT, StdAttr.WIDTH);
-    ps[UPPER] = new Port(-20, -20, Port.INPUT, StdAttr.WIDTH);
+    ps[IN] = new Port(-w, 0, Port.INPUT, StdAttr.WIDTH);
+    ps[UPPER] = new Port(-w / 2, -h / 2, Port.INPUT, StdAttr.WIDTH);
     ps[OUT] = new Port(0, 0, Port.OUTPUT, StdAttr.WIDTH);
-    ps[REM] = new Port(-20, 20, Port.OUTPUT, StdAttr.WIDTH);
+    ps[REM] = new Port(-w / 2, h / 2, Port.OUTPUT, StdAttr.WIDTH);
     ps[IN].setToolTip(S.getter("squareRootRadicandLowerTip"));
     ps[UPPER].setToolTip(S.getter("squareRootRadicandUpperTip"));
     ps[OUT].setToolTip(S.getter("squareRootOutputTip"));
     ps[REM].setToolTip(S.getter("squareRootRemainderTip"));
-    setPorts(ps);
+    return ps;
   }
 
   @Override
   protected void configureNewInstance(Instance instance) {
     instance.addAttributeListener();
+    updateGeometry(instance);
   }
 
   @Override
   protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
-    if (attr == Comparator.MODE_ATTR) instance.fireInvalidated();
+    if (attr == Adder.BODY_WIDTH || attr == Adder.BODY_HEIGHT) updateGeometry(instance);
+    else if (attr == Comparator.MODE_ATTR) instance.fireInvalidated();
   }
 
   @Override
@@ -119,7 +146,7 @@ public class SquareRoot extends InstanceFactory {
     painter.drawPort(REM, S.get("dividerRemainderOutput"), Direction.SOUTH);
 
     Location loc = painter.getLocation();
-    int x = loc.getX();
+    int x = loc.getX() - bodyWidth(painter.getAttributeSet()) / 2 + 10;
     int y = loc.getY();
     GraphicsUtil.switchToWidth(g, 2);
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
