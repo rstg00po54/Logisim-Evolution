@@ -69,7 +69,7 @@ public class ComponentDrawContext {
   // helper methods
   //
   public void drawBounds(Component comp) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     final var bds = comp.getBounds();
     g.drawRect(bds.getX(), bds.getY(), bds.getWidth(), bds.getHeight());
     GraphicsUtil.switchToWidth(g, 1);
@@ -184,14 +184,21 @@ public class ComponentDrawContext {
     }
     drawPinMarker(x, y);
     g.setColor(curColor);
-    if (dir == Direction.EAST) {
-      GraphicsUtil.drawText(g, label, x + 3, y, GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
-    } else if (dir == Direction.WEST) {
-      GraphicsUtil.drawText(g, label, x - 3, y, GraphicsUtil.H_RIGHT, GraphicsUtil.V_CENTER);
-    } else if (dir == Direction.SOUTH) {
-      GraphicsUtil.drawText(g, label, x, y - 3, GraphicsUtil.H_CENTER, GraphicsUtil.V_BASELINE);
-    } else if (dir == Direction.NORTH) {
-      GraphicsUtil.drawText(g, label, x, y + 3, GraphicsUtil.H_CENTER, GraphicsUtil.V_TOP);
+    // Port labels use canvas units, independently of the application's UI font size.
+    final var oldFont = g.getFont();
+    try {
+      g.setFont(oldFont.deriveFont(8.0f));
+      if (dir == Direction.EAST) {
+        GraphicsUtil.drawText(g, label, x + 3, y, GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
+      } else if (dir == Direction.WEST) {
+        GraphicsUtil.drawText(g, label, x - 3, y, GraphicsUtil.H_RIGHT, GraphicsUtil.V_CENTER);
+      } else if (dir == Direction.SOUTH) {
+        GraphicsUtil.drawText(g, label, x, y - 3, GraphicsUtil.H_CENTER, GraphicsUtil.V_BASELINE);
+      } else if (dir == Direction.NORTH) {
+        GraphicsUtil.drawText(g, label, x, y + 3, GraphicsUtil.H_CENTER, GraphicsUtil.V_TOP);
+      }
+    } finally {
+      g.setFont(oldFont);
     }
   }
 
