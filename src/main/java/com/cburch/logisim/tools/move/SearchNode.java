@@ -103,13 +103,13 @@ class SearchNode implements Comparable<SearchNode> {
     if (extendsWire) {
       ret = -1;
       if (curDir == Direction.EAST) {
-        if (dx > 0) ret = dx / 10 * 9 + Math.abs(dy);
+        if (dx > 0) ret = dx / 5 * 4 + Math.abs(dy);
       } else if (curDir == Direction.WEST) {
-        if (dx < 0) ret = -dx / 10 * 9 + Math.abs(dy);
+        if (dx < 0) ret = -dx / 5 * 4 + Math.abs(dy);
       } else if (curDir == Direction.SOUTH) {
-        if (dy > 0) ret = Math.abs(dx) + dy / 10 * 9;
+        if (dy > 0) ret = Math.abs(dx) + dy / 5 * 4;
       } else if (curDir == Direction.NORTH) {
-        if (dy < 0) ret = Math.abs(dx) - dy / 10 * 9;
+        if (dy < 0) ret = Math.abs(dx) - dy / 5 * 4;
       }
     }
     if (ret < 0) {
@@ -168,9 +168,9 @@ class SearchNode implements Comparable<SearchNode> {
   public SearchNode next(Direction moveDir, boolean crossing) {
     var newDist = dist;
     final var connDir = conn.getDirection();
-    final var nextLoc = loc.translate(moveDir, 10);
+    final var nextLoc = loc.translate(moveDir, 5);
     final var exWire = extendsWire && moveDir == connDir;
-    newDist += (exWire) ? 9 : 10;
+    newDist += (exWire) ? 4 : 5;
     if (crossing) newDist += CROSSING_PENALTY;
     if (moveDir != dir) newDist += TURN_PENALTY;
     return (nextLoc.getX() < 0 || nextLoc.getY() < 0)
