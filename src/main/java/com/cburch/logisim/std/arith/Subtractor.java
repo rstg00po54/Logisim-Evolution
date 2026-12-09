@@ -19,6 +19,7 @@ import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.fpga.designrulecheck.CorrectLabel;
 import com.cburch.logisim.gui.icons.ArithmeticIcon;
+import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.InstanceFactory;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
@@ -47,23 +48,59 @@ public class Subtractor extends InstanceFactory {
 
   public Subtractor() {
     super(_ID, S.getter("subtractorComponent"), new SubtractorHdlGeneratorFactory());
-    setAttributes(new Attribute[] {StdAttr.WIDTH}, new Object[] {BitWidth.create(8)});
+    setAttributes(new Attribute[] {StdAttr.WIDTH, Adder.BODY_WIDTH, Adder.BODY_HEIGHT},
+        new Object[] {BitWidth.create(8), 2, 2});
     setKeyConfigurator(new BitWidthConfigurator(StdAttr.WIDTH));
-    setOffsetBounds(Bounds.create(-40, -20, 40, 40));
     setIcon(new ArithmeticIcon("-"));
 
+    setPorts(makePorts(40, 40));
+  }
+
+  private static int bodyWidth(AttributeSet attrs) {
+    return attrs.getValue(Adder.BODY_WIDTH) * Adder.BODY_STEP;
+  }
+
+  private static int bodyHeight(AttributeSet attrs) {
+    return attrs.getValue(Adder.BODY_HEIGHT) * Adder.BODY_STEP;
+  }
+
+  @Override
+  public Bounds getOffsetBounds(AttributeSet attrs) {
+    final int w = bodyWidth(attrs), h = bodyHeight(attrs);
+    return Bounds.create(-w, -h / 2, w, h);
+  }
+
+  private void updateGeometry(Instance instance) {
+    final var attrs = instance.getAttributeSet();
+    instance.recomputeBounds();
+    instance.setPorts(makePorts(bodyWidth(attrs), bodyHeight(attrs)));
+    instance.fireInvalidated();
+  }
+
+  private static Port[] makePorts(int w, int h) {
     final var ps = new Port[5];
-    ps[IN0] = new Port(-40, -10, Port.INPUT, StdAttr.WIDTH);
-    ps[IN1] = new Port(-40, 10, Port.INPUT, StdAttr.WIDTH);
+    ps[IN0] = new Port(-w, -h / 2 + 10, Port.INPUT, StdAttr.WIDTH);
+    ps[IN1] = new Port(-w, h / 2 - 10, Port.INPUT, StdAttr.WIDTH);
     ps[OUT] = new Port(0, 0, Port.OUTPUT, StdAttr.WIDTH);
-    ps[B_IN] = new Port(-20, -20, Port.INPUT, 1);
-    ps[B_OUT] = new Port(-20, 20, Port.OUTPUT, 1);
+    ps[B_IN] = new Port(-w / 2, -h / 2, Port.INPUT, 1);
+    ps[B_OUT] = new Port(-w / 2, h / 2, Port.OUTPUT, 1);
     ps[IN0].setToolTip(S.getter("subtractorMinuendTip"));
     ps[IN1].setToolTip(S.getter("subtractorSubtrahendTip"));
     ps[OUT].setToolTip(S.getter("subtractorOutputTip"));
     ps[B_IN].setToolTip(S.getter("subtractorBorrowInTip"));
     ps[B_OUT].setToolTip(S.getter("subtractorBorrowOutTip"));
-    setPorts(ps);
+    return ps;
+  }
+
+  @Override
+  protected void configureNewInstance(Instance instance) {
+    instance.addAttributeListener();
+    updateGeometry(instance);
+  }
+
+  @Override
+  protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
+    if (attr == Adder.BODY_WIDTH || attr == Adder.BODY_HEIGHT) updateGeometry(instance);
   }
 
   @Override
@@ -87,7 +124,7 @@ public class Subtractor extends InstanceFactory {
     painter.drawPort(B_OUT, "b out", Direction.SOUTH);
 
     final var loc = painter.getLocation();
-    final var x = loc.getX();
+    final var x = loc.getX() - bodyWidth(painter.getAttributeSet()) / 2 + 10;
     final var y = loc.getY();
     GraphicsUtil.switchToWidth(gfx, 2);
     gfx.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
