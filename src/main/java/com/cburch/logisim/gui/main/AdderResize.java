@@ -22,7 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Corner resizing of an adder, with a conservative local wire router. */
+/** Corner resizing of supported arithmetic components, with a conservative local wire router. */
 final class AdderResize {
   private final Circuit circuit;
   private final Component component;
@@ -49,7 +49,8 @@ final class AdderResize {
         || selection.getComponents().size() != 1
         || selection.getAnchoredComponents().size() != 1) return null;
     final var comp = selection.getAnchoredComponents().iterator().next();
-    if (!(comp.getFactory() instanceof Adder)) return null;
+    if (!comp.getAttributeSet().containsAttribute(Adder.BODY_WIDTH)
+        || !comp.getAttributeSet().containsAttribute(Adder.BODY_HEIGHT)) return null;
     final var b = comp.getBounds();
     final int x = e.getX(), y = e.getY();
     final boolean l = Math.abs(x - b.getX()) <= 4;
@@ -95,7 +96,7 @@ final class AdderResize {
       return;
     }
     canvas.setErrorMessage(null);
-    canvas.getProject().doAction(mutation.toAction(message("Resize adder")));
+    canvas.getProject().doAction(mutation.toAction(message("Resize component")));
   }
 
   private static StringGetter message(String value) {
