@@ -112,7 +112,7 @@ public class Canvas extends JPanel
   private static final Color SINGLE_STEP_MSG_COLOR = Color.BLUE;
   private static final Font SINGLE_STEP_MSG_FONT = new Font("Sans Serif", Font.BOLD, 12);
   public static final Color DEFAULT_ZOOM_BUTTON_COLOR = Color.WHITE;
-  private static final float FONT_SIZE = 12f;
+  private static final float FONT_SIZE = 10f;
   // public static BufferedImage image;
   private final Project proj;
   private final Selection selection;
