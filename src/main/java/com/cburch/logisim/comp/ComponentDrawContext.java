@@ -76,7 +76,7 @@ public class ComponentDrawContext {
   }
 
   public void drawClock(Component comp, int i, Direction dir) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
 
     final var e = comp.getEnd(i);
     final var pt = e.getLocation();
@@ -102,7 +102,7 @@ public class ComponentDrawContext {
   }
 
   public void drawClockSymbol(Component comp, int xpos, int ypos) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     int[] xcoords = {xpos + 1, xpos + 8, xpos + 1};
     int[] ycoords = {ypos - 4, ypos, ypos + 4};
     g.drawPolyline(xcoords, ycoords, 3);
@@ -110,15 +110,18 @@ public class ComponentDrawContext {
   }
 
   public void drawDongle(int x, int y) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.drawOval(x - 4, y - 4, 9, 9);
   }
 
   public void drawHandle(int x, int y) {
-    g.setColor(Color.white);
-    g.fillRect(x - 3, y - 3, 7, 7);
-    g.setColor(Color.black);
-    g.drawRect(x - 3, y - 3, 7, 7);
+    final var oldColor = g.getColor();
+    GraphicsUtil.switchToWidth(g, 1);
+    g.setColor(Color.WHITE);
+    g.fillRect(x - 2, y - 2, 5, 5);
+    g.setColor(new Color(0x2563eb));
+    g.drawRect(x - 2, y - 2, 4, 4);
+    g.setColor(oldColor);
   }
 
   public void drawHandle(Location loc) {
@@ -140,20 +143,20 @@ public class ComponentDrawContext {
 
   protected void drawPinMarker(int x, int y) {
     String appearance = AppPreferences.PinAppearance.get();
-    int radius = 4;
-    int offset = 2;
+    int radius = 3;
+    int offset = 1;
     switch (appearance) {
       case AppPreferences.PIN_APPEAR_DOT_MEDIUM -> {
+        radius = 4;
+        offset = 2;
+      }
+      case AppPreferences.PIN_APPEAR_DOT_BIG -> {
         radius = 6;
         offset = 3;
       }
-      case AppPreferences.PIN_APPEAR_DOT_BIG -> {
+      case AppPreferences.PIN_APPEAR_DOT_BIGGER -> {
         radius = 8;
         offset = 4;
-      }
-      case AppPreferences.PIN_APPEAR_DOT_BIGGER -> {
-        radius = 10;
-        offset = 5;
       }
     }
     g.fillOval(x - offset, y - offset, radius, radius);
@@ -231,7 +234,7 @@ public class ComponentDrawContext {
   }
 
   public void drawRectangle(ComponentFactory source, int x, int y, int width, int height, String label) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.drawRect(x + 1, y + 1, width - 1, height - 1);
     if (label != null && !label.equals("")) {
       final var fm = base.getFontMetrics(g.getFont());
@@ -245,7 +248,7 @@ public class ComponentDrawContext {
   }
 
   public void drawRectangle(int x, int y, int width, int height, String label) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.drawRect(x, y, width, height);
     if (label != null && !label.equals("")) {
       final var fm = base.getFontMetrics(g.getFont());
@@ -315,7 +318,7 @@ public class ComponentDrawContext {
   }
 
   public void drawRoundBounds(Component comp, Bounds bds, Color color) {
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     if (color != null && !color.equals(Color.WHITE)) {
       g.setColor(color);
       g.fillRoundRect(bds.getX(), bds.getY(), bds.getWidth(), bds.getHeight(), 10, 10);
