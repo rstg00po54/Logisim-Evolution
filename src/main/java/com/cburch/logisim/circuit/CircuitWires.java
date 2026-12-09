@@ -1002,16 +1002,10 @@ public class CircuitWires {
             }
             g.setColor(color);
 
-            int radius =
-                highlighted.containsLocation(loc)
-                    ? wb.isBus()
-                        ? (int) (Wire.HIGHLIGHTED_WIDTH_BUS * Wire.DOT_MULTIPLY_FACTOR)
-                        : (int) (Wire.HIGHLIGHTED_WIDTH * Wire.DOT_MULTIPLY_FACTOR)
-                    : wb.isBus()
-                        ? (int) (Wire.WIDTH_BUS * Wire.DOT_MULTIPLY_FACTOR)
-                        : (int) (Wire.WIDTH * Wire.DOT_MULTIPLY_FACTOR);
-            radius = (int) (radius * Wire.DOT_MULTIPLY_FACTOR);
-            g.fillOval(loc.getX() - radius, loc.getY() - radius, radius * 2, radius * 2);
+            final int diameter = (wb.isBus() ? 4 : 3)
+                + (highlighted.containsLocation(loc) ? 2 : 0);
+            g.fillOval(loc.getX() - diameter / 2, loc.getY() - diameter / 2,
+                diameter, diameter);
           }
         }
       }
@@ -1060,11 +1054,10 @@ public class CircuitWires {
               } else {
                 g.setColor(Color.BLACK);
               }
-              var radius = highlighted.containsLocation(loc)
-                      ? (wireBundle.isBus() ? Wire.HIGHLIGHTED_WIDTH_BUS : Wire.HIGHLIGHTED_WIDTH)
-                      : (wireBundle.isBus() ? Wire.WIDTH_BUS : Wire.WIDTH);
-              radius = (int) (radius * Wire.DOT_MULTIPLY_FACTOR);
-              g.fillOval(loc.getX() - radius, loc.getY() - radius, radius * 2, radius * 2);
+              final int diameter = (wireBundle.isBus() ? 4 : 3)
+                  + (highlighted.containsLocation(loc) ? 2 : 0);
+              g.fillOval(loc.getX() - diameter / 2, loc.getY() - diameter / 2,
+                  diameter, diameter);
             }
           }
         }
