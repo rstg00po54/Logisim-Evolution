@@ -227,7 +227,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
         (int) ((bds.getX() + bds.getWidth() - LabelValueXOffset) / 0.7),
         (int) ((bds.getY() + bds.getHeight() - 2) / 0.7));
     g2.scale(1.0 / 0.7, 1.0 / 0.7);
-    g.setColor(Color.BLACK);
+    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     if (radix == null || radix == RadixOption.RADIX_2) {
       int x = bds.getX();
       int y = bds.getY();
@@ -335,7 +335,8 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   public void paintGhost(InstancePainter painter) {
     Graphics g = painter.getGraphics();
     Bounds bds = painter.getOffsetBounds();
-    g.drawOval(bds.getX() + 1, bds.getY() + 1, bds.getWidth() - 1, bds.getHeight() - 1);
+    GraphicsUtil.switchToWidth(g, 1);
+    g.drawRect(bds.getX() + 1, bds.getY() + 1, bds.getWidth() - 1, bds.getHeight() - 1);
   }
 
   @Override
@@ -348,22 +349,12 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
     // included
     int x = bds.getX();
     int y = bds.getY();
-    Color back = new Color(0xf3, 0xf4, 0xf6);
-    if (value.getWidth() <= 1) {
-      g.setColor(back);
-      g.fillOval(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2);
-      g.setColor(new Color(0x94, 0xa3, 0xb8));
-      g.drawOval(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2);
-    } else {
-      g.setColor(back);
-      g.fillRoundRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2, 4, 4);
-      g.setColor(new Color(0x94, 0xa3, 0xb8));
-      g.drawRoundRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2, 4, 4);
-    }
-
-    g.setColor(Color.GRAY);
+    final var foreground = new Color(AppPreferences.COMPONENT_COLOR.get());
+    GraphicsUtil.switchToWidth(g, 1);
+    g.setColor(foreground);
+    g.drawRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2);
     painter.drawLabel();
-    g.setColor(Color.DARK_GRAY);
+    g.setColor(foreground);
 
     if (!painter.getShowState()) {
       if (value.getWidth() > 0) {
