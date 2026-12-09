@@ -13,6 +13,7 @@ import static com.cburch.logisim.std.Strings.S;
 
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.AttributeSet;
+import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.data.BitWidth;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
@@ -20,6 +21,7 @@ import com.cburch.logisim.data.Location;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.fpga.designrulecheck.CorrectLabel;
 import com.cburch.logisim.gui.icons.ArithmeticIcon;
+import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.InstanceFactory;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
@@ -40,6 +42,35 @@ public class Adder extends InstanceFactory {
    * <p>Identifier value must MUST be unique string among all tools.
    */
   public static final String _ID = "Adder";
+
+  // Geometry is independent of the electrical data width. Pairs of grid cells
+  // keep all midpoint ports on the 10-unit grid.
+  public static final int MIN_BODY_SIZE = 40;
+  public static final int MAX_BODY_SIZE = 240;
+  public static final int BODY_STEP = 20;
+  public static final Attribute<Integer> BODY_WIDTH =
+      Attributes.forIntegerRange("bodyWidthSteps", 2, 12);
+  public static final Attribute<Integer> BODY_HEIGHT =
+      Attributes.forIntegerRange("bodyHeightSteps", 2, 12);
+
+  static {
+    // Geometry is edited through the resize gesture to preserve connections.
+    BODY_WIDTH.setHidden(true);
+    BODY_HEIGHT.setHidden(true);
+  }
+
+  public static int snapBodySize(int size) {
+    return Math.max(MIN_BODY_SIZE, Math.min(MAX_BODY_SIZE,
+        (int) Math.round(size / (double) BODY_STEP) * BODY_STEP));
+  }
+
+  private static int bodyWidth(AttributeSet attrs) {
+    return attrs.getValue(BODY_WIDTH) * BODY_STEP;
+  }
+
+  private static int bodyHeight(AttributeSet attrs) {
+    return attrs.getValue(BODY_HEIGHT) * BODY_STEP;
+  }
 
   static Value[] computeSum(BitWidth width, Value valueA, Value valueB, Value cIn) {
     final var w = width.getWidth();
@@ -103,23 +134,51 @@ public class Adder extends InstanceFactory {
 
   public Adder() {
     super(_ID, S.getter("adderComponent"), new AdderHdlGeneratorFactory());
-    setAttributes(new Attribute[] {StdAttr.WIDTH}, new Object[] {BitWidth.create(8)});
+    setAttributes(new Attribute[] {StdAttr.WIDTH, BODY_WIDTH, BODY_HEIGHT},
+        new Object[] {BitWidth.create(8), 2, 2});
     setKeyConfigurator(new BitWidthConfigurator(StdAttr.WIDTH));
-    setOffsetBounds(Bounds.create(-40, -20, 40, 40));
     setIcon(new ArithmeticIcon("+"));
+    setPorts(makePorts(40, 40));
+  }
 
+  @Override
+  public Bounds getOffsetBounds(AttributeSet attrs) {
+    final var w = bodyWidth(attrs);
+    final var h = bodyHeight(attrs);
+    return Bounds.create(-w, -h / 2, w, h);
+  }
+
+  @Override
+  protected void configureNewInstance(Instance instance) {
+    instance.addAttributeListener();
+    updateGeometry(instance);
+  }
+
+  @Override
+  protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
+    if (attr == BODY_WIDTH || attr == BODY_HEIGHT) updateGeometry(instance);
+  }
+
+  private void updateGeometry(Instance instance) {
+    final var attrs = instance.getAttributeSet();
+    instance.recomputeBounds();
+    instance.setPorts(makePorts(bodyWidth(attrs), bodyHeight(attrs)));
+    instance.fireInvalidated();
+  }
+
+  private static Port[] makePorts(int w, int h) {
     final var ps = new Port[5];
-    ps[IN0] = new Port(-40, -10, Port.INPUT, StdAttr.WIDTH);
-    ps[IN1] = new Port(-40, 10, Port.INPUT, StdAttr.WIDTH);
+    ps[IN0] = new Port(-w, -h / 2 + 10, Port.INPUT, StdAttr.WIDTH);
+    ps[IN1] = new Port(-w, h / 2 - 10, Port.INPUT, StdAttr.WIDTH);
     ps[OUT] = new Port(0, 0, Port.OUTPUT, StdAttr.WIDTH);
-    ps[C_IN] = new Port(-20, -20, Port.INPUT, 1);
-    ps[C_OUT] = new Port(-20, 20, Port.OUTPUT, 1);
+    ps[C_IN] = new Port(-w / 2, -h / 2, Port.INPUT, 1);
+    ps[C_OUT] = new Port(-w / 2, h / 2, Port.OUTPUT, 1);
     ps[IN0].setToolTip(S.getter("adderInputTip"));
     ps[IN1].setToolTip(S.getter("adderInputTip"));
     ps[OUT].setToolTip(S.getter("adderOutputTip"));
     ps[C_IN].setToolTip(S.getter("adderCarryInTip"));
     ps[C_OUT].setToolTip(S.getter("adderCarryOutTip"));
-    setPorts(ps);
+    return ps;
   }
 
   @Override
@@ -141,12 +200,12 @@ public class Adder extends InstanceFactory {
     painter.drawPort(C_OUT, "c out", Direction.SOUTH);
 
     Location loc = painter.getLocation();
-    int x = loc.getX();
+    int x = loc.getX() - bodyWidth(painter.getAttributeSet()) / 2;
     int y = loc.getY();
     GraphicsUtil.switchToWidth(g, 2);
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    g.drawLine(x - 15, y, x - 5, y);
-    g.drawLine(x - 10, y - 5, x - 10, y + 5);
+    g.drawLine(x - 5, y, x + 5, y);
+    g.drawLine(x, y - 5, x, y + 5);
     GraphicsUtil.switchToWidth(g, 1);
   }
 
