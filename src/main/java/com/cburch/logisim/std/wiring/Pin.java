@@ -1097,13 +1097,13 @@ public class Pin extends InstanceFactory {
       Color col = g.getColor();
       if (isBus) {
         g.setColor(Value.multiColor);
-        GraphicsUtil.switchToWidth(g, Wire.WIDTH_BUS);
+        Wire.useRenderStroke(g, true, false);
         g.drawLine(Wire.WIDTH_BUS / 2 - 5, 0, 0, 0);
         GraphicsUtil.switchToWidth(g, 1);
       } else {
         if (painter.getShowState())
           g.setColor(LineColor);
-        GraphicsUtil.switchToWidth(g, Wire.WIDTH);
+        Wire.useRenderStroke(g, false, false);
         g.drawLine(-5, 0, 0, 0);
         GraphicsUtil.switchToWidth(g, 1);
       }
@@ -1161,13 +1161,13 @@ public class Pin extends InstanceFactory {
       final var col = g.getColor();
       if (isBus) {
         g.setColor(Value.multiColor);
-        GraphicsUtil.switchToWidth(g, Wire.WIDTH_BUS);
+        Wire.useRenderStroke(g, true, false);
         g.drawLine(-3, 0, -Wire.WIDTH_BUS / 2, 0);
         GraphicsUtil.switchToWidth(g, 1);
       } else {
         if (painter.getShowState())
           g.setColor(LineColor);
-        GraphicsUtil.switchToWidth(g, Wire.WIDTH);
+        Wire.useRenderStroke(g, false, false);
         g.drawLine(-3, 0, 0, 0);
         GraphicsUtil.switchToWidth(g, 1);
       }
