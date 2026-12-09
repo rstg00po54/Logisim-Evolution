@@ -1205,7 +1205,7 @@ public class AppPreferences {
       create(new PrefMonitorDouble("layoutGridSpacing", 5.0));
 
   public static final PrefMonitor<Double> LAYOUT_ZOOM =
-      create(new PrefMonitorDouble("layoutZoom", 0.8));
+      create(new PrefMonitorDouble("layoutZoom", 0.65));
 
   public static final PrefMonitor<Boolean> APPEARANCE_SHOW_GRID =
       create(new PrefMonitorBoolean("appearanceGrid", true));
