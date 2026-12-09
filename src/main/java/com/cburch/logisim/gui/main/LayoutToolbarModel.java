@@ -15,9 +15,14 @@ import com.cburch.draw.toolbar.ToolbarSeparator;
 import com.cburch.logisim.comp.ComponentDrawContext;
 import com.cburch.logisim.data.AttributeEvent;
 import com.cburch.logisim.data.AttributeListener;
+import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.file.LogisimFile;
 import com.cburch.logisim.file.ToolbarData;
 import com.cburch.logisim.prefs.AppPreferences;
+import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.std.wiring.Pin;
+import com.cburch.logisim.std.wiring.Probe;
+import com.cburch.logisim.std.wiring.WiringLibrary;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.proj.ProjectEvent;
 import com.cburch.logisim.proj.ProjectListener;
@@ -44,6 +49,7 @@ class LayoutToolbarModel extends AbstractToolbarModel {
     myListener = new MyListener();
     items = Collections.emptyList();
     haloedTool = null;
+    ensureWiringShortcuts(proj.getLogisimFile());
     buildContents();
 
     // set up listeners
@@ -63,6 +69,47 @@ class LayoutToolbarModel extends AbstractToolbarModel {
       }
     }
     return null;
+  }
+
+  // The toolbar is stored per project, so updating the default template alone
+  // would leave already saved projects without the new shortcuts.
+  private static void ensureWiringShortcuts(LogisimFile file) {
+    if (file == null) return;
+    final var library = file.getLibrary(WiringLibrary._ID);
+    if (library == null) return;
+    final var data = file.getOptions().getToolbarData();
+    final var pin = library.getTool(Pin._ID);
+    final var probe = library.getTool(Probe._ID);
+    boolean hasInput = false, hasOutput = false, hasProbe = false;
+    int insert = data.size();
+    for (int i = 0; i < data.size(); i++) {
+      final var tool = data.getContents().get(i);
+      if (tool == null) continue;
+      if (pin != null && tool.sharesSource(pin)) {
+        final var type = tool.getAttributeSet().getValue(Pin.ATTR_TYPE);
+        hasInput |= type == Pin.INPUT;
+        hasOutput |= type == Pin.OUTPUT;
+        insert = i + 1;
+      }
+      if (probe != null && tool.sharesSource(probe)) hasProbe = true;
+    }
+    if (pin != null && !hasInput) {
+      final var tool = pin.cloneTool();
+      final var attrs = tool.getAttributeSet();
+      attrs.setValue(Pin.ATTR_TYPE, Pin.INPUT);
+      attrs.setValue(StdAttr.FACING, Direction.EAST);
+      data.addTool(insert++, tool);
+    }
+    if (pin != null && !hasOutput) {
+      final var tool = pin.cloneTool();
+      final var attrs = tool.getAttributeSet();
+      attrs.setValue(Pin.ATTR_TYPE, Pin.OUTPUT);
+      attrs.setValue(StdAttr.FACING, Direction.WEST);
+      data.addTool(insert++, tool);
+    }
+    if (probe != null && !hasProbe) {
+      data.addTool(insert, probe.cloneTool());
+    }
   }
 
   private void buildContents() {
@@ -97,6 +144,8 @@ class LayoutToolbarModel extends AbstractToolbarModel {
   public void itemSelected(ToolbarItem item) {
     if (item instanceof ToolItem toolItem) {
       proj.setTool(toolItem.tool);
+      final var frame = proj.getFrame();
+      if (frame != null) frame.getCanvas().requestFocusInWindow();
     }
   }
 
@@ -142,6 +191,7 @@ class LayoutToolbarModel extends AbstractToolbarModel {
         }
         final var file = (LogisimFile) e.getData();
         if (file != null) {
+          ensureWiringShortcuts(file);
           final var data = file.getOptions().getToolbarData();
           data.addToolbarListener(this);
           data.addToolAttributeListener(this);
