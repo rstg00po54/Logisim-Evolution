@@ -26,6 +26,8 @@ final class WireSegmentDrag {
   private final Set<Wire> removed = new HashSet<>();
   private final Location anchor0;
   private final Location anchor1;
+  private final boolean free0;
+  private final boolean free1;
   private List<Wire> preview = List.of();
   private boolean valid = true;
   private boolean moved;
@@ -36,6 +38,8 @@ final class WireSegmentDrag {
     this.wire = wire;
     this.press = press;
     removed.add(wire);
+    free0 = isFreeEnd(wire.getEnd0());
+    free1 = isFreeEnd(wire.getEnd1());
     anchor0 = findAnchor(wire.getEnd0());
     anchor1 = findAnchor(wire.getEnd1());
   }
@@ -45,8 +49,8 @@ final class WireSegmentDrag {
     if (circuit == null || !canvas.getProject().getLogisimFile().contains(circuit)) return null;
     final var raw = Location.create(e.getX(), e.getY(), false);
     final var p = Location.create(e.getX(), e.getY(), true);
-    if (!circuit.getNonWires(p).isEmpty() || !circuit.getAllContaining(raw).stream()
-        .noneMatch(c -> !(c instanceof Wire))) return null;
+    if (!circuit.getNonWires(p).isEmpty() || circuit.getAllContaining(raw).stream()
+        .anyMatch(c -> !(c instanceof Wire))) return null;
     Wire found = null;
     for (final var w : circuit.getWires()) {
       if (!w.contains(p) || !w.contains(raw) || w.endsAt(p)) continue;
@@ -67,6 +71,14 @@ final class WireSegmentDrag {
 
   private static boolean interior(Wire w, Location p) {
     return w.contains(p) && !w.endsAt(p);
+  }
+
+  private boolean isFreeEnd(Location end) {
+    if (!circuit.getNonWires(end).isEmpty()) return false;
+    for (final var w : circuit.getWires()) {
+      if (!w.equals(wire) && w.contains(end)) return false;
+    }
+    return true;
   }
 
   private Location findAnchor(Location end) {
@@ -113,9 +125,9 @@ final class WireSegmentDrag {
     final var p = shifted(wire.getEnd0());
     final var q = shifted(wire.getEnd1());
     final List<Wire> next = new ArrayList<>();
-    add(next, anchor0, p);
+    if (!free0) add(next, anchor0, p);
     add(next, p, q);
-    add(next, q, anchor1);
+    if (!free1) add(next, q, anchor1);
     preview = next;
     valid = clear(next);
   }
@@ -143,7 +155,7 @@ final class WireSegmentDrag {
       int x = a.getX(), y = a.getY();
       while (true) {
         final var p = Location.create(x, y, false);
-        final boolean anchor = p.equals(anchor0) || p.equals(anchor1);
+        final boolean anchor = (!free0 && p.equals(anchor0)) || (!free1 && p.equals(anchor1));
         if (!occupied.add(p) && !w.endsAt(p)) return false;
         if (!anchor) {
           for (final var old : circuit.getWires()) {
