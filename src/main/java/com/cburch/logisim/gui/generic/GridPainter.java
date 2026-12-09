@@ -10,6 +10,8 @@
 package com.cburch.logisim.gui.generic;
 
 import com.cburch.logisim.prefs.AppPreferences;
+import com.cburch.logisim.gui.main.Canvas;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Image;
@@ -37,6 +39,7 @@ public class GridPainter implements PropertyChangeListener {
     support = new PropertyChangeSupport(this);
     createGridImage(gridSize, zoomFactor);
 
+    AppPreferences.LAYOUT_GRID_SPACING.addPropertyChangeListener(this);
     AppPreferences.GRID_BG_COLOR.addPropertyChangeListener(this);
     AppPreferences.GRID_DOT_COLOR.addPropertyChangeListener(this);
     AppPreferences.GRID_ZOOMED_DOT_COLOR.addPropertyChangeListener(this);
@@ -97,6 +100,10 @@ public class GridPainter implements PropertyChangeListener {
 
   public void paintGrid(Graphics g) {
     if (!showGrid) return;
+    if (destination instanceof Canvas) {
+      paintLayoutGrid(g);
+      return;
+    }
 
     final var clip = g.getClipBounds();
     final var x0 = (clip.x / gridImageWidth) * gridImageWidth; // round down to multiple of w
@@ -104,6 +111,43 @@ public class GridPainter implements PropertyChangeListener {
     for (var x = 0; x < clip.width + gridImageWidth; x += gridImageWidth) {
       for (var y = 0; y < clip.height + gridImageWidth; y += gridImageWidth) {
         g.drawImage(gridImage, x0 + x, y0 + y, destination);
+      }
+    }
+  }
+
+  private void paintLayoutGrid(Graphics g) {
+    final var clip = g.getClipBounds();
+    if (clip == null || zoomFactor <= 0) return;
+    double spacing = AppPreferences.LAYOUT_GRID_SPACING.get();
+    if (spacing != 10 && spacing != 5 && spacing != 2.5 && spacing != 1) spacing = 10;
+    // Suppress minor dots when they would turn into a dense solid background.
+    final double major = 10 * zoomFactor;
+    double minor = spacing * zoomFactor;
+    if (minor < 3) minor = major;
+    while (minor < 3) minor *= 2;
+    final int bg = AppPreferences.GRID_BG_COLOR.get();
+    final int dot = softenDot(AppPreferences.GRID_DOT_COLOR.get(), bg);
+    final var oldColor = g.getColor();
+    g.setColor(new Color(bg, true));
+    g.fillRect(clip.x, clip.y, clip.width, clip.height);
+    g.setColor(new Color(softenDot(dot, bg), true));
+    paintDots(g, clip, minor);
+    if (major >= 3) {
+      g.setColor(new Color(dot, true));
+      paintDots(g, clip, major);
+    }
+    g.setColor(oldColor);
+  }
+
+  private static void paintDots(Graphics g, java.awt.Rectangle clip, double spacing) {
+    final long x0 = (long) Math.floor(clip.x / spacing);
+    final long y0 = (long) Math.floor(clip.y / spacing);
+    final long x1 = (long) Math.ceil(((double) clip.x + clip.width) / spacing);
+    final long y1 = (long) Math.ceil(((double) clip.y + clip.height) / spacing);
+    for (long y = y0; y <= y1; y++) {
+      final int py = (int) Math.round(y * spacing);
+      for (long x = x0; x <= x1; x++) {
+        g.fillRect((int) Math.round(x * spacing), py, 1, 1);
       }
     }
   }
@@ -191,6 +235,10 @@ public class GridPainter implements PropertyChangeListener {
 
   @Override
   public void propertyChange(PropertyChangeEvent event) {
+    if (AppPreferences.LAYOUT_GRID_SPACING.isSource(event)) {
+      destination.repaint();
+      return;
+    }
     if (AppPreferences.GRID_BG_COLOR.isSource(event)
         || AppPreferences.GRID_DOT_COLOR.isSource(event)
         || AppPreferences.GRID_ZOOMED_DOT_COLOR.isSource(event)) {
