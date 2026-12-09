@@ -950,7 +950,7 @@ public class CircuitWires {
         if (!wb.isValid()) {
           g.setColor(Value.widthErrorColor);
         } else if (!showState) {
-          g.setColor(Color.BLACK);
+          g.setColor(wb.isBus() ? Value.multiColor : Color.BLACK);
         } else if (!isValid) {
           g.setColor(Value.nilColor);
         } else {
@@ -958,7 +958,7 @@ public class CircuitWires {
         }
         if (highlighted.containsWire(wire)) {
           width = wb.isBus() ? Wire.HIGHLIGHTED_WIDTH_BUS : Wire.HIGHLIGHTED_WIDTH;
-          GraphicsUtil.switchToWidth(g, width);
+          Wire.useRenderStroke(g, wb.isBus(), true);
           g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
 
           final var oldStroke = g.getStroke();
@@ -968,7 +968,7 @@ public class CircuitWires {
           g.setStroke(oldStroke);
         } else {
           width = wb.isBus() ? Wire.WIDTH_BUS : Wire.WIDTH;
-          GraphicsUtil.switchToWidth(g, width);
+          Wire.useRenderStroke(g, wb.isBus(), false);
           g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
         }
         /* The following part is used by the FPGA Commander's DRC to highlight a wire with DRC
@@ -994,7 +994,7 @@ public class CircuitWires {
         if (points.getComponentCount(loc) > 2) {
           final var wb = cmap.getBundleAt(loc);
           if (wb != null) {
-            var color = Color.BLACK;
+            var color = wb.isBus() ? Value.multiColor : Color.BLACK;
             if (!wb.isValid()) {
               color = Value.widthErrorColor;
             } else if (showState) {
@@ -1020,14 +1020,14 @@ public class CircuitWires {
           } else if (showState) {
             g.setColor(!isValid ? Value.nilColor : getBusValue(state, s).getColor());
           } else {
-            g.setColor(Color.BLACK);
+            g.setColor(wb.isBus() ? Value.multiColor : Color.BLACK);
           }
           if (highlighted.containsWire(wire)) {
-            GraphicsUtil.switchToWidth(g, Wire.WIDTH + 2);
+            Wire.useRenderStroke(g, wb.isBus(), true);
             g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
             GraphicsUtil.switchToWidth(g, Wire.WIDTH);
           } else {
-            GraphicsUtil.switchToWidth(g, wb.isBus() ? Wire.WIDTH_BUS : Wire.WIDTH);
+            Wire.useRenderStroke(g, wb.isBus(), false);
             g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
           }
 
@@ -1052,7 +1052,7 @@ public class CircuitWires {
               } else if (showState) {
                 g.setColor(!isValid ? Value.nilColor : getBusValue(state, loc).getColor());
               } else {
-                g.setColor(Color.BLACK);
+                g.setColor(wireBundle.isBus() ? Value.multiColor : Color.BLACK);
               }
               final int diameter = (wireBundle.isBus() ? 4 : 3)
                   + (highlighted.containsLocation(loc) ? 2 : 0);
