@@ -122,6 +122,18 @@ public class AppPreferences {
       if (prefs.get(key, null) == null) {
         prefs.putInt(key, getBuiltInDefault());
       }
+      // Migrate only the previous stock bus colors, preserving other custom colors.
+      if ("SimBusColor".equals(getIdentifier())) {
+        final int old = isDarkTheme(LookAndFeel.get()) ? 0xffffff : 0x000000;
+        if ((prefs.getInt(key, getBuiltInDefault()) & 0xffffff) == old) {
+          prefs.putInt(key, getBuiltInDefault());
+        }
+        final var currentKey = getPreferenceKey();
+        if (prefs.get(currentKey, null) != null
+            && (prefs.getInt(currentKey, getBuiltInDefault()) & 0xffffff) == old) {
+          prefs.remove(currentKey);
+        }
+      }
     }
 
     private boolean isThemeDefault(String value) {
@@ -799,7 +811,7 @@ public class AppPreferences {
   public static final int DARK_UNKNOWN_COLOR = 0xFF3399FF;
   public static final int DARK_ERROR_COLOR = 0xFFFF4444;
   public static final int DARK_NIL_COLOR = 0xFFBBBBBB;
-  public static final int DARK_BUS_COLOR = 0xFFFFFFFF;
+  public static final int DARK_BUS_COLOR = 0xFF79BBD9;
   public static final int DARK_STROKE_COLOR = 0xFFFF88FF;
   // default light signal colors
   public static final int DEFAULT_TRUE_COLOR = 0x0000D200;
@@ -807,7 +819,7 @@ public class AppPreferences {
   public static final int DEFAULT_UNKNOWN_COLOR = 0x002828FF;
   public static final int DEFAULT_ERROR_COLOR = 0x00C00000;
   public static final int DEFAULT_NIL_COLOR = 0x00808080;
-  public static final int DEFAULT_BUS_COLOR = 0x00000000;
+  public static final int DEFAULT_BUS_COLOR = 0x002B7398;
   public static final int DEFAULT_STROKE_COLOR = 0x00FF00FF;
 
   // returns true if the given LookAndFeel class name indicates a dark theme
