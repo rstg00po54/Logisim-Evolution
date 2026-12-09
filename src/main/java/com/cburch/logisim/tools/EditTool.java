@@ -424,8 +424,9 @@ public class EditTool extends Tool {
   }
 
   private boolean updateLocation(Canvas canvas, int mx, int my, int mods) {
-    var snapx = Canvas.snapXToGrid(mx);
-    var snapy = Canvas.snapYToGrid(my);
+    final var snapped = Canvas.snapWiringLocation(canvas, mx, my);
+    var snapx = snapped.getX();
+    var snapy = snapped.getY();
     final var dx = mx - snapx;
     final var dy = my - snapy;
     var isEligible = dx * dx + dy * dy < 36;
