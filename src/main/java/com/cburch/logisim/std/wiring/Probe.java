@@ -142,6 +142,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
 
   static void paintOldStyleValue(InstancePainter painter, Value value) {
     Graphics g = painter.getGraphics();
+    g.setFont(Pin.CANVAS_VALUE_FONT);
     Bounds bds = painter.getBounds(); // intentionally with no graphics
     // object - we don't want label
     // included
@@ -197,7 +198,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
     Bounds bds = painter.getBounds(); // intentionally with no graphics
     // object - we don't want label
     // included
-    g.setFont(Pin.DEFAULT_FONT);
+    g.setFont(Pin.CANVAS_VALUE_FONT);
     boolean IsOutput =
         (painter.getAttributeSet().containsAttribute(Pin.ATTR_TYPE))
             ? painter.getAttributeValue(Pin.ATTR_TYPE) == Pin.OUTPUT
@@ -347,17 +348,17 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
     // included
     int x = bds.getX();
     int y = bds.getY();
-    Color back = new Color(0xff, 0xf0, 0x99);
+    Color back = new Color(0xf3, 0xf4, 0xf6);
     if (value.getWidth() <= 1) {
       g.setColor(back);
       g.fillOval(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2);
-      g.setColor(Color.lightGray);
+      g.setColor(new Color(0x94, 0xa3, 0xb8));
       g.drawOval(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2);
     } else {
       g.setColor(back);
-      g.fillRoundRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2, 20, 20);
-      g.setColor(Color.lightGray);
-      g.drawRoundRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2, 20, 20);
+      g.fillRoundRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2, 4, 4);
+      g.setColor(new Color(0x94, 0xa3, 0xb8));
+      g.drawRoundRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2, 4, 4);
     }
 
     g.setColor(Color.GRAY);
