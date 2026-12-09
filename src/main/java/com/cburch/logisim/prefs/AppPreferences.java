@@ -937,7 +937,7 @@ public class AppPreferences {
                   StdAttr.APPEAR_FPGA.toString(),
                   StdAttr.APPEAR_EVOLUTION.toString()
               },
-              StdAttr.APPEAR_EVOLUTION.toString()));
+              StdAttr.APPEAR_CLASSIC.toString()));
 
   public static AttributeOption getDefaultAppearance() {
     if (DefaultAppearance.get().equals(StdAttr.APPEAR_EVOLUTION.toString())) {
@@ -958,7 +958,7 @@ public class AppPreferences {
   }
 
   public static final PrefMonitor<Boolean> NEW_INPUT_OUTPUT_SHAPES =
-      create(new PrefMonitorBooleanConvert("oldIO", true));
+      create(new PrefMonitorBooleanConvert("oldIO", false));
 
   public static double getAutoScaleFactor() {
     if (System.getenv("GDK_SCALE") != null
