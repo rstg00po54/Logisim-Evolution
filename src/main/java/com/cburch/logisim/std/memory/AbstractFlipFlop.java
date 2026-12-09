@@ -320,7 +320,7 @@ abstract class AbstractFlipFlop extends InstanceFactory {
 
     // Draw outer rectangle
     g.setColor(baseColor);
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.drawRect(x, y, 40, 60);
 
     // Draw info circle
