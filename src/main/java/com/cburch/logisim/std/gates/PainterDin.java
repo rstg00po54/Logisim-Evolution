@@ -42,7 +42,7 @@ class PainterDin {
       throw new IllegalArgumentException("unrecognized shape");
     }
 
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     final var x0 = xMid - diam / 2;
     final var oldColor = g.getColor();
     if (painter.getShowState()) {
@@ -108,7 +108,7 @@ class PainterDin {
 
     final var factory = hasBubble ? NorGate.FACTORY : OrGate.FACTORY;
     final var printView = painter.isPrintView() && painter.getInstance() != null;
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     for (var i = 0; i < inputs; i++) {
       if (!printView || painter.isPortConnected(i)) {
         final var loc = factory.getInputOffset(attrs, i);
