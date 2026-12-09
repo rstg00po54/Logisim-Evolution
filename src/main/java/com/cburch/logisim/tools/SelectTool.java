@@ -27,6 +27,7 @@ import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.std.gates.GateKeyboardModifier;
+import com.cburch.logisim.std.wiring.Pin;
 import com.cburch.logisim.tools.key.KeyConfigurationEvent;
 import com.cburch.logisim.tools.key.KeyConfigurationResult;
 import com.cburch.logisim.tools.key.KeyConfigurator;
@@ -547,6 +548,15 @@ public class SelectTool extends Tool {
       final var comps = canvas.getProject().getSelection().getComponents();
       if (comps.size() == 1) {
         for (final var comp : comps) {
+          if (e.getButton() == MouseEvent.BUTTON1
+              && !e.isShiftDown() && !e.isControlDown() && !e.isAltDown()
+              && comp.getFactory() instanceof Pin
+              && comp.getAttributeSet().getValue(Pin.ATTR_TYPE) == Pin.INPUT
+              && comp.getBounds().contains(e.getX(), e.getY())) {
+            Pin.editInputValue(canvas, canvas.getCircuitState().getInstanceState(comp));
+            e.consume();
+            return;
+          }
           if (comp.getAttributeSet().containsAttribute(StdAttr.LABEL)) {
             final var OldLabel = comp.getAttributeSet().getValue(StdAttr.LABEL);
             final var act =
