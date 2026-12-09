@@ -113,26 +113,30 @@ class CanvasPainter implements PropertyChangeListener {
             : dragTool.getHiddenComponents(canvas);
     if (hidden == null) hidden = NO_COMPONENTS;
 
-    // draw halo around component whose attributes we are viewing
-    final var showHalo = AppPreferences.ATTRIBUTE_HALO.getBoolean();
-    if (showHalo
+    // Indicate the component in the attribute panel without obscuring the schematic.
+    if (AppPreferences.ATTRIBUTE_HALO.getBoolean()
         && haloedComponent != null
         && haloedCircuit == circ
-        && !hidden.contains(haloedComponent)) {
-      GraphicsUtil.switchToWidth(g, 3);
-      g.setColor(Canvas.HALO_COLOR);
-      final var bds = haloedComponent.getBounds(g).expand(5);
-      final var width = bds.getWidth();
-      final var height = bds.getHeight();
-      final var a = Canvas.SQRT_2 * width;
-      final var b = Canvas.SQRT_2 * height;
-      g.drawOval(
-          (int) Math.round(bds.getX() + width / 2.0 - a / 2.0),
-          (int) Math.round(bds.getY() + height / 2.0 - b / 2.0),
-          (int) Math.round(a),
-          (int) Math.round(b));
-      GraphicsUtil.switchToWidth(g, 1);
-      g.setColor(Color.BLACK);
+        && !hidden.contains(haloedComponent)
+        && !sel.getComponents().contains(haloedComponent)) {
+      final var mark = g.create();
+      try {
+        final var bds = haloedComponent.getBounds().expand(2);
+        mark.setColor(new Color(0x5296b8));
+        GraphicsUtil.switchToWidth(mark, 1);
+        final int x = bds.getX(), y = bds.getY();
+        final int r = x + bds.getWidth(), b = y + bds.getHeight();
+        final int arm = Math.min(3, Math.min(bds.getWidth(), bds.getHeight()) / 3);
+        for (int sx : new int[] {-1, 1}) {
+          for (int sy : new int[] {-1, 1}) {
+            final int cx = sx > 0 ? x : r, cy = sy > 0 ? y : b;
+            mark.drawLine(cx, cy, cx + sx * arm, cy);
+            mark.drawLine(cx, cy, cx, cy + sy * arm);
+          }
+        }
+      } finally {
+        mark.dispose();
+      }
     }
 
     // draw circuit and selection
