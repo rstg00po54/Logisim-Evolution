@@ -12,6 +12,7 @@ package com.cburch.logisim.std.arith;
 import static com.cburch.logisim.std.Strings.S;
 
 import com.cburch.logisim.data.Attribute;
+import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.data.AttributeOption;
 import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.data.BitWidth;
@@ -137,34 +138,60 @@ public class Multiplier extends InstanceFactory {
   public Multiplier() {
     super(_ID, S.getter("multiplierComponent"), new MultiplierHdlGeneratorFactory());
     setAttributes(
-        new Attribute[] {StdAttr.WIDTH, Multiplier.MODE_ATTR},
-        new Object[] {BitWidth.create(8), Multiplier.UNSIGNED_OPTION});
+        new Attribute[] {StdAttr.WIDTH, Multiplier.MODE_ATTR, Adder.BODY_WIDTH, Adder.BODY_HEIGHT},
+        new Object[] {BitWidth.create(8), Multiplier.UNSIGNED_OPTION, 2, 2});
     setKeyConfigurator(new BitWidthConfigurator(StdAttr.WIDTH));
-    setOffsetBounds(Bounds.create(-40, -20, 40, 40));
     setIcon(new ArithmeticIcon("×"));
 
+    setPorts(makePorts(40, 40));
+  }
+
+  private static int bodyWidth(AttributeSet attrs) {
+    return attrs.getValue(Adder.BODY_WIDTH) * Adder.BODY_STEP;
+  }
+
+  private static int bodyHeight(AttributeSet attrs) {
+    return attrs.getValue(Adder.BODY_HEIGHT) * Adder.BODY_STEP;
+  }
+
+  @Override
+  public Bounds getOffsetBounds(AttributeSet attrs) {
+    final int w = bodyWidth(attrs), h = bodyHeight(attrs);
+    return Bounds.create(-w, -h / 2, w, h);
+  }
+
+  private void updateGeometry(Instance instance) {
+    final var attrs = instance.getAttributeSet();
+    instance.recomputeBounds();
+    instance.setPorts(makePorts(bodyWidth(attrs), bodyHeight(attrs)));
+    instance.fireInvalidated();
+  }
+
+  private static Port[] makePorts(int w, int h) {
     Port[] ps = new Port[5];
-    ps[IN0] = new Port(-40, -10, Port.INPUT, StdAttr.WIDTH);
-    ps[IN1] = new Port(-40, 10, Port.INPUT, StdAttr.WIDTH);
+    ps[IN0] = new Port(-w, -h / 2 + 10, Port.INPUT, StdAttr.WIDTH);
+    ps[IN1] = new Port(-w, h / 2 - 10, Port.INPUT, StdAttr.WIDTH);
     ps[OUT] = new Port(0, 0, Port.OUTPUT, StdAttr.WIDTH);
-    ps[C_IN] = new Port(-20, -20, Port.INPUT, StdAttr.WIDTH);
-    ps[C_OUT] = new Port(-20, 20, Port.OUTPUT, StdAttr.WIDTH);
+    ps[C_IN] = new Port(-w / 2, -h / 2, Port.INPUT, StdAttr.WIDTH);
+    ps[C_OUT] = new Port(-w / 2, h / 2, Port.OUTPUT, StdAttr.WIDTH);
     ps[IN0].setToolTip(S.getter("multiplierInputTip"));
     ps[IN1].setToolTip(S.getter("multiplierInputTip"));
     ps[OUT].setToolTip(S.getter("multiplierOutputTip"));
     ps[C_IN].setToolTip(S.getter("multiplierCarryInTip"));
     ps[C_OUT].setToolTip(S.getter("multiplierCarryOutTip"));
-    setPorts(ps);
+    return ps;
   }
 
   @Override
   protected void configureNewInstance(Instance instance) {
     instance.addAttributeListener();
+    updateGeometry(instance);
   }
 
   @Override
   protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
-    if (attr == Multiplier.MODE_ATTR) instance.fireInvalidated();
+    if (attr == Adder.BODY_WIDTH || attr == Adder.BODY_HEIGHT) updateGeometry(instance);
+    else if (attr == Multiplier.MODE_ATTR) instance.fireInvalidated();
   }
 
   @Override
@@ -180,7 +207,7 @@ public class Multiplier extends InstanceFactory {
     painter.drawPort(C_OUT, "c out", Direction.SOUTH);
 
     Location loc = painter.getLocation();
-    int x = loc.getX();
+    int x = loc.getX() - bodyWidth(painter.getAttributeSet()) / 2 + 10;
     int y = loc.getY();
     GraphicsUtil.switchToWidth(g, 2);
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
