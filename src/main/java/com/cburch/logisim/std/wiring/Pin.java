@@ -736,6 +736,7 @@ public class Pin extends InstanceFactory {
   public static final Pin FACTORY = new Pin();
   private static final Font ICON_WIDTH_FONT = new Font("SansSerif", Font.BOLD, 9);
   public static final Font DEFAULT_FONT = new Font("monospaced", Font.PLAIN, 12);
+  static final Font CANVAS_VALUE_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 10);
   private static final Color ICON_WIDTH_COLOR = Value.widthErrorColor.darker();
   public static final int DIGIT_WIDTH = 8;
 
@@ -854,7 +855,7 @@ public class Pin extends InstanceFactory {
     Value value = getState(painter).intendedValue;
     Graphics g = painter.getGraphics();
     Graphics2D g2 = (Graphics2D) g;
-    g.setFont(Pin.DEFAULT_FONT);
+    g.setFont(Pin.CANVAS_VALUE_FONT);
     RadixOption radix = painter.getAttributeValue(RadixOption.ATTRIBUTE);
     Direction dir = painter.getAttributeSet().getValue(StdAttr.FACING);
     int westTranslate = (isOutput) ? width : width + 10;
