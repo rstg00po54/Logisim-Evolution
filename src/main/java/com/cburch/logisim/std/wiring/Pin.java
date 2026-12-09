@@ -1012,13 +1012,10 @@ public class Pin extends InstanceFactory {
         int cy = height / 2 - 12;
         int cur = 0;
         for (int k = 0; k < wid; k++) {
-          if (radix == RadixOption.RADIX_2 && !isOutput) {
-            g.setColor(value.get(k).getColor());
-            g.fillOval(cx - 4, cy - 5, 9, 14);
-            g.setColor(Color.WHITE);
-          }
-          GraphicsUtil.drawCenteredText(g, value.get(k).toDisplayString(), cx, cy);
-          if (radix == RadixOption.RADIX_2 && !isOutput) g.setColor(baseColor);
+          final var bit = value.get(k);
+          g.setColor(bit.isFullyDefined() ? baseColor : bit.getColor());
+          GraphicsUtil.drawCenteredText(g, bit.toDisplayString(), cx, cy);
+          g.setColor(baseColor);
           ++cur;
           if (cur == 8) {
             cur = 0;
