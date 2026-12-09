@@ -175,14 +175,15 @@ public class GridPainter implements PropertyChangeListener {
     final var tile = new BufferedImage(w, w, BufferedImage.TYPE_INT_RGB);
     final var pixels = new int[w * w];
     Arrays.fill(pixels, bg);
-    final int normalDot = softenDot(dot, bg);
-    paintTileDots(pixels, w, minor, softenDot(normalDot, bg));
-    if (major >= 3) paintTileDots(pixels, w, major, normalDot);
+    final int normalDot = blendDot(dot, bg, 85);
+    final int minorDot = blendDot(dot, bg, 60);
+    paintTileDots(pixels, w, minor, minorDot, minor >= 14 ? 2 : 1);
+    if (major >= 3) paintTileDots(pixels, w, major, normalDot, major >= 14 ? 2 : 1);
     tile.setRGB(0, 0, w, w, pixels, 0, w);
     return tile;
   }
 
-  private static void paintTileDots(int[] pixels, int w, double spacing, int color) {
+  private static void paintTileDots(int[] pixels, int w, double spacing, int color, int size) {
     if (!Double.isFinite(spacing) || spacing < 3) return;
     final int count = Math.min(w, (int) Math.ceil(w / spacing));
     for (int y = 0; y < count; y++) {
@@ -191,7 +192,11 @@ public class GridPainter implements PropertyChangeListener {
       for (int x = 0; x < count; x++) {
         final int px = (int) Math.round(x * spacing);
         if (px >= w) break;
-        pixels[py * w + px] = color;
+        for (int dy = 0; dy < size; dy++) {
+          for (int dx = 0; dx < size; dx++) {
+            pixels[((py + dy) % w) * w + (px + dx) % w] = color;
+          }
+        }
       }
     }
   }
@@ -201,12 +206,15 @@ public class GridPainter implements PropertyChangeListener {
   }
 
   private static int softenDot(int dot, int bg) {
-    // Blend 45% of the configured dot color with the background, in either theme.
+    return blendDot(dot, bg, 45);
+  }
+
+  private static int blendDot(int dot, int bg, int strength) {
     int rgb = 0xff000000;
     for (int shift = 0; shift <= 16; shift += 8) {
       final int d = (dot >>> shift) & 255;
       final int b = (bg >>> shift) & 255;
-      rgb |= ((45 * d + 55 * b + 50) / 100) << shift;
+      rgb |= ((strength * d + (100 - strength) * b + 50) / 100) << shift;
     }
     return rgb;
   }
