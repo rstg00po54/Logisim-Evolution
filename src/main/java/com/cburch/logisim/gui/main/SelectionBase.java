@@ -181,7 +181,7 @@ class SelectionBase {
       var newX = oldLoc.getX() + dx;
       var newY = oldLoc.getY() + dy;
       final var snap = comp.getFactory().getFeature(ComponentFactory.SHOULD_SNAP, attrs);
-      if (snap == null || (Boolean) snap) {
+      if (!translate && (snap == null || (Boolean) snap)) {
         newX = Canvas.snapXToGrid(newX);
         newY = Canvas.snapYToGrid(newY);
       }
