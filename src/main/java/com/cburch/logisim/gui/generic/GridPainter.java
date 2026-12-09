@@ -11,7 +11,8 @@ package com.cburch.logisim.gui.generic;
 
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.gui.main.Canvas;
-import java.awt.Color;
+import java.awt.image.BufferedImage;
+import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Image;
@@ -33,6 +34,11 @@ public class GridPainter implements PropertyChangeListener {
   private double zoomFactor = 1.0;
   private Image gridImage;
   private int gridImageWidth;
+  private BufferedImage layoutTile;
+  private double tileZoom = -1;
+  private double tileSpacing = -1;
+  private int tileBackground;
+  private int tileDot;
 
   public GridPainter(Component destination) {
     this.destination = destination;
@@ -68,7 +74,7 @@ public class GridPainter implements PropertyChangeListener {
     final var oldValue = zoomFactor;
     if (oldValue != value) {
       zoomFactor = value;
-      createGridImage(gridSize, value);
+      if (!(destination instanceof Canvas)) createGridImage(gridSize, value);
       support.firePropertyChange(ZOOM_PROPERTY, oldValue, value);
     }
   }
@@ -117,37 +123,75 @@ public class GridPainter implements PropertyChangeListener {
 
   private void paintLayoutGrid(Graphics g) {
     final var clip = g.getClipBounds();
-    if (clip == null || zoomFactor <= 0) return;
+    final double zoom = zoomFactor;
+    if (clip == null || clip.isEmpty() || !Double.isFinite(zoom) || zoom <= 0) return;
+    if (destination instanceof Canvas canvas && canvas.isShowing()) {
+      final var visible = clip.intersection(canvas.getVisibleRect());
+      if (visible.isEmpty()) return;
+      clip.setBounds(visible);
+    }
     double spacing = AppPreferences.LAYOUT_GRID_SPACING.get();
     if (spacing != 10 && spacing != 5 && spacing != 2.5 && spacing != 1) spacing = 10;
-    // Suppress minor dots when they would turn into a dense solid background.
-    final double major = 10 * zoomFactor;
-    double minor = spacing * zoomFactor;
-    if (minor < 3) minor = major;
-    while (minor < 3) minor *= 2;
     final int bg = AppPreferences.GRID_BG_COLOR.get();
-    final int dot = softenDot(AppPreferences.GRID_DOT_COLOR.get(), bg);
-    final var oldColor = g.getColor();
-    g.setColor(new Color(bg, true));
-    g.fillRect(clip.x, clip.y, clip.width, clip.height);
-    g.setColor(new Color(softenDot(dot, bg), true));
-    paintDots(g, clip, minor);
-    if (major >= 3) {
-      g.setColor(new Color(dot, true));
-      paintDots(g, clip, major);
+    final int dot = AppPreferences.GRID_DOT_COLOR.get();
+    if (layoutTile == null || tileZoom != zoom || tileSpacing != spacing
+        || tileBackground != bg || tileDot != dot) {
+      layoutTile = createLayoutTile(zoom, spacing, bg, dot);
+      tileZoom = zoom;
+      tileSpacing = spacing;
+      tileBackground = bg;
+      tileDot = dot;
     }
-    g.setColor(oldColor);
+    final int w = layoutTile.getWidth();
+    final long x0 = (long) Math.floorDiv(clip.x, w) * w;
+    final long y0 = (long) Math.floorDiv(clip.y, w) * w;
+    final long x1 = (long) clip.x + clip.width;
+    final long y1 = (long) clip.y + clip.height;
+    for (long y = y0; y < y1; y += w) {
+      for (long x = x0; x < x1; x += w) {
+        g.drawImage(layoutTile, (int) x, (int) y, destination);
+      }
+    }
   }
 
-  private static void paintDots(Graphics g, java.awt.Rectangle clip, double spacing) {
-    final long x0 = (long) Math.floor(clip.x / spacing);
-    final long y0 = (long) Math.floor(clip.y / spacing);
-    final long x1 = (long) Math.ceil(((double) clip.x + clip.width) / spacing);
-    final long y1 = (long) Math.ceil(((double) clip.y + clip.height) / spacing);
-    for (long y = y0; y <= y1; y++) {
+  private static BufferedImage createLayoutTile(double zoom, double spacing, int bg, int dot) {
+    final double major = 10 * zoom;
+    double minor = spacing * zoom;
+    if (minor < 3) minor = major;
+    if (minor < 3) minor = major * Math.ceil(3 / major);
+    // Match the major grid period at the supported percentage zoom settings.
+    final double period = major < 3 ? minor : major;
+    int periods = 1;
+    for (int i = 1; i <= 100 && i * period <= 512; i++) {
+      final double width = i * period;
+      if (Math.abs(width - Math.rint(width)) < 0.00001) {
+        periods = i;
+        break;
+      }
+    }
+    final double base = periods * period;
+    final double span = base * Math.max(1, Math.ceil(96 / base));
+    final int w = (int) Math.max(1, Math.min(512, Math.round(span)));
+    final var tile = new BufferedImage(w, w, BufferedImage.TYPE_INT_RGB);
+    final var pixels = new int[w * w];
+    Arrays.fill(pixels, bg);
+    final int normalDot = softenDot(dot, bg);
+    paintTileDots(pixels, w, minor, softenDot(normalDot, bg));
+    if (major >= 3) paintTileDots(pixels, w, major, normalDot);
+    tile.setRGB(0, 0, w, w, pixels, 0, w);
+    return tile;
+  }
+
+  private static void paintTileDots(int[] pixels, int w, double spacing, int color) {
+    if (!Double.isFinite(spacing) || spacing < 3) return;
+    final int count = Math.min(w, (int) Math.ceil(w / spacing));
+    for (int y = 0; y < count; y++) {
       final int py = (int) Math.round(y * spacing);
-      for (long x = x0; x <= x1; x++) {
-        g.fillRect((int) Math.round(x * spacing), py, 1, 1);
+      if (py >= w) break;
+      for (int x = 0; x < count; x++) {
+        final int px = (int) Math.round(x * spacing);
+        if (px >= w) break;
+        pixels[py * w + px] = color;
       }
     }
   }
@@ -168,6 +212,7 @@ public class GridPainter implements PropertyChangeListener {
   }
 
   private void createGridImage(int size, double f) {
+    if (!Double.isFinite(f) || f <= 0) return;
     var ww = f * size * 5;
     while (2 * ww < 150) ww *= 2;
     final var w = (int) Math.round(ww);
@@ -236,13 +281,16 @@ public class GridPainter implements PropertyChangeListener {
   @Override
   public void propertyChange(PropertyChangeEvent event) {
     if (AppPreferences.LAYOUT_GRID_SPACING.isSource(event)) {
-      destination.repaint();
+      SwingUtilities.invokeLater(destination::repaint);
       return;
     }
     if (AppPreferences.GRID_BG_COLOR.isSource(event)
         || AppPreferences.GRID_DOT_COLOR.isSource(event)
         || AppPreferences.GRID_ZOOMED_DOT_COLOR.isSource(event)) {
-      createGridImage(gridSize, zoomFactor);
+      SwingUtilities.invokeLater(() -> {
+        if (!(destination instanceof Canvas)) createGridImage(gridSize, zoomFactor);
+        destination.repaint();
+      });
     }
   }
 
