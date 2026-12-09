@@ -203,7 +203,7 @@ public class WiringTool extends Tool {
   @Override
   public void mouseDragged(Canvas canvas, Graphics g, MouseEvent e) {
     if (exists) {
-      Canvas.snapToGrid(e);
+      Canvas.snapWiringToGrid(canvas, e);
       int curX = e.getX();
       int curY = e.getY();
       if (!computeMove(curX, curY)) return;
@@ -258,7 +258,7 @@ public class WiringTool extends Tool {
     if (exists) {
       exists = false;
     } else {
-      Canvas.snapToGrid(e);
+      Canvas.snapWiringToGrid(canvas, e);
       inCanvas = true;
       final var curX = e.getX();
       final var curY = e.getY();
@@ -277,7 +277,7 @@ public class WiringTool extends Tool {
       return;
     }
 
-    Canvas.snapToGrid(e);
+    Canvas.snapWiringToGrid(canvas, e);
     start = Location.create(e.getX(), e.getY(), true);
     cur = start;
     exists = true;
@@ -293,7 +293,7 @@ public class WiringTool extends Tool {
   public void mouseReleased(Canvas canvas, Graphics g, MouseEvent e) {
     if (!exists) return;
 
-    Canvas.snapToGrid(e);
+    Canvas.snapWiringToGrid(canvas, e);
     final var curX = e.getX();
     final var curY = e.getY();
     if (computeMove(curX, curY)) {
