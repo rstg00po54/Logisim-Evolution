@@ -759,6 +759,8 @@ public class Frame extends LFrame.MainWindow implements LocaleListener {
               bounds,
               layoutCanvasPane.getViewport().getSize(),
               layoutZoomModel.getZoomOptions());
+      // Fit down when necessary, but do not magnify a small circuit to fill the screen.
+      initialZoom = Math.min(initialZoom, 0.8);
     }
     layoutZoomModel.setZoomFactor(initialZoom);
     SwingUtilities.invokeLater(
