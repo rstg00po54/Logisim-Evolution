@@ -44,6 +44,7 @@ import com.cburch.logisim.tools.AddTool;
 import com.cburch.logisim.tools.EditTool;
 import com.cburch.logisim.tools.Library;
 import com.cburch.logisim.tools.PokeTool;
+import com.cburch.logisim.tools.SelectTool;
 import com.cburch.logisim.tools.TextTool;
 import com.cburch.logisim.tools.Tool;
 import com.cburch.logisim.tools.ToolTipMaker;
@@ -680,6 +681,16 @@ public class Canvas extends JPanel
     try {
       super.paintComponent(g);
       painter.paintContents(g, proj);
+      if (myListener.adderResize != null) {
+        final var previewGraphics = (Graphics2D) g.create();
+        try {
+          final var zoom = getZoomFactor();
+          previewGraphics.scale(zoom, zoom);
+          myListener.adderResize.paint(previewGraphics);
+        } finally {
+          previewGraphics.dispose();
+        }
+      }
       if (canvasPane == null) {
         viewport.paintContents(g);
       }
@@ -919,6 +930,7 @@ public class Canvas extends JPanel
     private MouseEvent rightPanPress;
     private Point rightPanLastScreen;
     private boolean rightPanning;
+    private AdderResize adderResize;
 
     private Tool getToolFor(MouseEvent e) {
       if (menuOn) {
@@ -938,6 +950,15 @@ public class Canvas extends JPanel
     //
     @Override
     public void keyPressed(KeyEvent e) {
+      if (adderResize != null) {
+        if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
+          adderResize = null;
+          restoreToolCursor();
+          Canvas.this.repaint();
+        }
+        e.consume();
+        return;
+      }
       if (e.isControlDown()) { // If CTRL is pressed, check for + or -
         final var ml = Canvas.this.getMousePosition(); // Determine mouse location
         if (ml != null) { // Handle the Cursor not being on the component
@@ -991,6 +1012,12 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      if (adderResize != null) {
+        adderResize.update(e);
+        Canvas.this.repaint();
+        e.consume();
+        return;
+      }
       if (rightPanPress != null) {
         final var screen = e.getLocationOnScreen();
         if (!rightPanning && screen.distance(rightPanLastScreen) < RIGHT_PAN_THRESHOLD) {
@@ -1019,7 +1046,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseEntered(MouseEvent e) {
-      if (rightPanPress != null) return;
+      if (rightPanPress != null || adderResize != null) return;
       if (dragTool != null) {
         dragTool.mouseEntered(Canvas.this, getGraphics(), e);
       } else {
@@ -1032,7 +1059,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
-      if (rightPanPress != null) return;
+      if (rightPanPress != null || adderResize != null) return;
       if (dragTool != null) {
         dragTool.mouseExited(Canvas.this, getGraphics(), e);
       } else {
@@ -1062,7 +1089,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
-      if (rightPanPress != null) {
+      if (rightPanPress != null || adderResize != null) {
         e.consume();
         return;
       }
@@ -1079,7 +1106,29 @@ public class Canvas extends JPanel
         rightPanning = false;
         return;
       }
+      if (e.getButton() == MouseEvent.BUTTON1 && !menuOn && dragTool == null
+          && !e.isShiftDown() && !e.isControlDown() && !e.isAltDown()
+          && (e.getModifiersEx() & (InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK)) == 0
+          && (proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) {
+        adderResize = AdderResize.begin(Canvas.this, e);
+        if (adderResize != null) {
+          Canvas.this.requestFocusInWindow();
+          stopAutoPan();
+          final var b = selection.getAnchoredComponents().iterator().next().getBounds();
+          final var left = Math.abs(e.getX() - b.getX()) <= 4;
+          final var top = Math.abs(e.getY() - b.getY()) <= 4;
+          final int cursor = left == top ? Cursor.NW_RESIZE_CURSOR : Cursor.NE_RESIZE_CURSOR;
+          setCursor(Cursor.getPredefinedCursor(cursor));
+          e.consume();
+          return;
+        }
+      }
       handleMousePressed(e);
+    }
+
+    private void restoreToolCursor() {
+      final var tool = proj.getTool();
+      setCursor(tool == null ? Cursor.getDefaultCursor() : tool.getCursor());
     }
 
     private void handleMousePressed(MouseEvent e) {
@@ -1126,6 +1175,18 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseReleased(MouseEvent e) {
+      if (adderResize != null) {
+        if (e.getButton() == MouseEvent.BUTTON1) {
+          final var resize = adderResize;
+          adderResize = null;
+          resize.update(e);
+          restoreToolCursor();
+          resize.finish(Canvas.this);
+          Canvas.this.repaint();
+        }
+        e.consume();
+        return;
+      }
       if (rightPanPress != null) {
         if (e.getButton() != MouseEvent.BUTTON3) {
           e.consume();
@@ -1186,7 +1247,8 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
-      if (canvasPane == null || rightPanPress != null || mwe.getWheelRotation() == 0) {
+      if (canvasPane == null || rightPanPress != null || adderResize != null
+          || mwe.getWheelRotation() == 0) {
         mwe.consume();
         return;
       }
