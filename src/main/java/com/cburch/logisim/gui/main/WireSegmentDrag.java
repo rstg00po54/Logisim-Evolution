@@ -1,0 +1,198 @@
+/*
+ * Logisim-evolution - digital logic design tool and simulator
+ * This is free software released under GNU GPLv3 license
+ */
+package com.cburch.logisim.gui.main;
+
+import com.cburch.logisim.circuit.Circuit;
+import com.cburch.logisim.circuit.CircuitMutation;
+import com.cburch.logisim.circuit.Wire;
+import com.cburch.logisim.data.Location;
+import com.cburch.logisim.util.StringGetter;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Moves an orthogonal wire segment without moving its electrical connections. */
+final class WireSegmentDrag {
+  private final Circuit circuit;
+  private final Wire wire;
+  private final MouseEvent press;
+  private final Set<Wire> removed = new HashSet<>();
+  private final Location anchor0;
+  private final Location anchor1;
+  private List<Wire> preview = List.of();
+  private boolean valid = true;
+  private boolean moved;
+  private int offset;
+
+  private WireSegmentDrag(Circuit circuit, Wire wire, MouseEvent press) {
+    this.circuit = circuit;
+    this.wire = wire;
+    this.press = press;
+    removed.add(wire);
+    anchor0 = findAnchor(wire.getEnd0());
+    anchor1 = findAnchor(wire.getEnd1());
+  }
+
+  static WireSegmentDrag begin(Canvas canvas, MouseEvent e) {
+    final var circuit = canvas.getCircuit();
+    if (circuit == null || !canvas.getProject().getLogisimFile().contains(circuit)) return null;
+    final var raw = Location.create(e.getX(), e.getY(), false);
+    final var p = Location.create(e.getX(), e.getY(), true);
+    if (!circuit.getNonWires(p).isEmpty() || !circuit.getAllContaining(raw).stream()
+        .noneMatch(c -> !(c instanceof Wire))) return null;
+    Wire found = null;
+    for (final var w : circuit.getWires()) {
+      if (!w.contains(p) || !w.contains(raw) || w.endsAt(p)) continue;
+      if (found != null) return null;
+      found = w;
+    }
+    if (found == null) return null;
+    // A crossing or junction is still a wiring point, not a draggable segment.
+    for (final var w : circuit.getWires()) {
+      if (w != found && w.contains(p)) return null;
+      if (w != found && (interior(found, w.getEnd0()) || interior(found, w.getEnd1()))) return null;
+    }
+    for (final var c : circuit.getNonWires()) {
+      for (final var end : c.getEnds()) if (interior(found, end.getLocation())) return null;
+    }
+    return new WireSegmentDrag(circuit, found, e);
+  }
+
+  private static boolean interior(Wire w, Location p) {
+    return w.contains(p) && !w.endsAt(p);
+  }
+
+  private Location findAnchor(Location end) {
+    if (!circuit.getNonWires(end).isEmpty()) return end;
+    Wire neighbor = null;
+    for (final var w : circuit.getWires()) {
+      if (w.equals(wire) || !w.contains(end)) continue;
+      if (neighbor != null || !w.endsAt(end) || w.isVertical() == wire.isVertical()) return end;
+      neighbor = w;
+    }
+    if (neighbor == null) return end;
+    for (final var w : circuit.getWires()) {
+      if (!w.equals(neighbor) && (interior(neighbor, w.getEnd0()) || interior(neighbor, w.getEnd1()))) return end;
+    }
+    for (final var c : circuit.getNonWires()) {
+      for (final var port : c.getEnds()) if (interior(neighbor, port.getLocation())) return end;
+    }
+    if (!removed.add(neighbor)) return end;
+    return neighbor.getEnd0().equals(end) ? neighbor.getEnd1() : neighbor.getEnd0();
+  }
+
+  MouseEvent pressEvent() {
+    return press;
+  }
+
+  boolean isClick() {
+    return !moved;
+  }
+
+  boolean isVertical() {
+    return wire.isVertical();
+  }
+
+  void update(MouseEvent e) {
+    final int dx = e.getX() - press.getX();
+    final int dy = e.getY() - press.getY();
+    moved |= Math.abs(dx) > 3 || Math.abs(dy) > 3;
+    offset = wire.isVertical() ? Canvas.snapXToGrid(dx) : Canvas.snapYToGrid(dy);
+    if (offset == 0) {
+      preview = List.of();
+      valid = true;
+      return;
+    }
+    final var p = shifted(wire.getEnd0());
+    final var q = shifted(wire.getEnd1());
+    final List<Wire> next = new ArrayList<>();
+    add(next, anchor0, p);
+    add(next, p, q);
+    add(next, q, anchor1);
+    preview = next;
+    valid = clear(next);
+  }
+
+  private Location shifted(Location p) {
+    return Location.create(p.getX() + (wire.isVertical() ? offset : 0),
+        p.getY() + (wire.isVertical() ? 0 : offset), false);
+  }
+
+  private static void add(List<Wire> list, Location a, Location b) {
+    if (!a.equals(b)) list.add(Wire.create(a, b));
+  }
+
+  private boolean clear(List<Wire> next) {
+    final Set<Location> occupied = new HashSet<>();
+    for (final var w : next) {
+      final var a = w.getEnd0();
+      final var b = w.getEnd1();
+      if (a.getX() < 0 || a.getY() < 0 || b.getX() < 0 || b.getY() < 0) return false;
+      final int dx = Integer.compare(b.getX(), a.getX()) * 10;
+      final int dy = Integer.compare(b.getY(), a.getY()) * 10;
+      if (a.getX() % 10 != 0 || a.getY() % 10 != 0 || b.getX() % 10 != 0 || b.getY() % 10 != 0) return false;
+      final long length = Math.abs((long) b.getX() - a.getX()) + Math.abs((long) b.getY() - a.getY());
+      if (length > 20000) return false;
+      int x = a.getX(), y = a.getY();
+      while (true) {
+        final var p = Location.create(x, y, false);
+        final boolean anchor = p.equals(anchor0) || p.equals(anchor1);
+        if (!occupied.add(p) && !w.endsAt(p)) return false;
+        if (!anchor) {
+          for (final var old : circuit.getWires()) {
+            if (!removed.contains(old) && old.contains(p)) return false;
+          }
+          for (final var c : circuit.getNonWires()) {
+            if (c.getEnd(p) != null) return false;
+            final var bds = c.getBounds();
+            if (x > bds.getX() && x < bds.getX() + bds.getWidth()
+                && y > bds.getY() && y < bds.getY() + bds.getHeight()) return false;
+          }
+        }
+        if (x == b.getX() && y == b.getY()) break;
+        x += dx;
+        y += dy;
+      }
+    }
+    return true;
+  }
+
+  void paint(Graphics2D g) {
+    if (offset == 0) return;
+    g.setColor(valid ? new Color(0x25, 0x63, 0xeb) : new Color(0xdc, 0x26, 0x26));
+    g.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+        10.0f, new float[] {5.0f, 3.0f}, 0.0f));
+    for (final var w : preview) {
+      final var a = w.getEnd0();
+      final var b = w.getEnd1();
+      g.drawLine(a.getX(), a.getY(), b.getX(), b.getY());
+    }
+  }
+
+  void finish(Canvas canvas) {
+    if (offset == 0 || canvas.getCircuit() != circuit
+        || !canvas.getProject().getLogisimFile().contains(circuit)) return;
+    if (!valid || !circuit.getWires().containsAll(removed) || !clear(preview)) {
+      canvas.setErrorMessage(message("Cannot move wire: the new route would conflict."));
+      return;
+    }
+    final var mutation = new CircuitMutation(circuit);
+    mutation.removeAll(removed);
+    mutation.addAll(preview);
+    canvas.setErrorMessage(null);
+    canvas.getProject().doAction(mutation.toAction(message("Move wire segment")));
+  }
+
+  private static StringGetter message(String text) {
+    return new StringGetter() {
+      @Override public String toString() { return text; }
+    };
+  }
+}
