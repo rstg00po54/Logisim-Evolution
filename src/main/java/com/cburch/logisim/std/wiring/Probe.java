@@ -129,6 +129,84 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
     return Bounds.create(x, y, bwidth, bheight);
   }
 
+  // Compact schematic symbols use whole ten-unit cells. The port remains at
+  // the original anchor, centered on the appropriate edge of the body.
+  static final int COMPACT_CELL = 10;
+
+  static Bounds getCompactBounds(Direction dir, BitWidth width, RadixOption radix) {
+    final int bits = Math.max(1, width.getWidth());
+    final boolean binary = radix == null || radix == RadixOption.RADIX_2;
+    final int cols = binary ? Math.min(8, bits)
+        : Math.max(1, radix.getMaxLength(BitWidth.create(bits))) + 1;
+    final int rows = binary ? (bits + 7) / 8 : 1;
+    final int w = cols * COMPACT_CELL, h = rows * COMPACT_CELL;
+    if (dir == Direction.EAST) return Bounds.create(-w, -h / 2, w, h);
+    if (dir == Direction.WEST) return Bounds.create(0, -h / 2, w, h);
+    if (dir == Direction.SOUTH) return Bounds.create(-w / 2, -h, w, h);
+    return Bounds.create(-w / 2, 0, w, h);
+  }
+
+  static void paintCompactFrame(Graphics g, Bounds b, Color color) {
+    g.setColor(color);
+    GraphicsUtil.switchToWidth(g, 1);
+    g.drawRect(b.getX(), b.getY(), b.getWidth(), b.getHeight());
+  }
+
+  static int compactDigitRight(Bounds b, RadixOption radix) {
+    return b.getX() + b.getWidth()
+        - (radix == null || radix == RadixOption.RADIX_2 ? 0 : COMPACT_CELL);
+  }
+
+  static void paintCompactValue(InstancePainter painter, Value value, Bounds b, int bits) {
+    final var g = painter.getGraphics().create();
+    try {
+      final var base = new Color(AppPreferences.COMPONENT_COLOR.get());
+      g.setFont(Pin.CANVAS_VALUE_FONT.deriveFont(8f));
+      g.setColor(base);
+      final var radix = painter.getAttributeValue(RadixOption.ATTRIBUTE);
+      final int right = compactDigitRight(b, radix);
+      final int bottom = b.getY() + b.getHeight();
+      if (!painter.getShowState()) {
+        GraphicsUtil.drawCenteredText(g, bits <= 1 ? "1" : "x" + bits,
+            b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2);
+        return;
+      }
+      if (value.getWidth() == 0) {
+        GraphicsUtil.drawCenteredText(g, "-", b.getX() + b.getWidth() / 2,
+            b.getY() + b.getHeight() / 2);
+        return;
+      }
+      if (radix == null || radix == RadixOption.RADIX_2) {
+        for (int k = 0; k < value.getWidth(); k++) {
+          final int x = right - 5 - COMPACT_CELL * (k % 8);
+          final int y = bottom - 5 - COMPACT_CELL * (k / 8);
+          if (x < b.getX() || y < b.getY()) continue;
+          final var bit = value.get(k);
+          g.setColor(bit.isFullyDefined() ? base : bit.getColor());
+          GraphicsUtil.drawCenteredText(g, bit.toDisplayString(), x, y);
+        }
+      } else {
+        final String digits = radix.toString(value);
+        g.setColor(value.isFullyDefined() ? base : value.getColor());
+        if (radix == RadixOption.RADIX_16 || radix == RadixOption.RADIX_8) {
+          for (int k = 0; k < digits.length(); k++) {
+            final int x = right - 5 - COMPACT_CELL * k;
+            if (x < b.getX()) break;
+            GraphicsUtil.drawCenteredText(g, digits.substring(digits.length() - 1 - k,
+                digits.length() - k), x, bottom - 5);
+          }
+        } else {
+          GraphicsUtil.drawCenteredText(g, digits, (b.getX() + right) / 2, bottom - 5);
+        }
+        g.setColor(new Color(0x8298a8));
+        g.setFont(Pin.CANVAS_VALUE_FONT.deriveFont(6f));
+        GraphicsUtil.drawCenteredText(g, radix.getIndexChar(), right + 5, bottom - 5);
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
   public static Value getValue(InstanceState state) {
     StateData data = (StateData) state.getData();
     return data == null ? Value.NIL : data.curValue;
@@ -303,12 +381,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   @Override
   public Bounds getOffsetBounds(AttributeSet attrsBase) {
     ProbeAttributes attrs = (ProbeAttributes) attrsBase;
-    return getOffsetBounds(
-        attrs.facing,
-        attrs.width,
-        attrs.radix,
-        attrs.appearance == ProbeAttributes.APPEAR_EVOLUTION_NEW,
-        false);
+    return getCompactBounds(attrs.facing, attrs.width, attrs.radix);
   }
 
   @Override
@@ -333,41 +406,18 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   //
   @Override
   public void paintGhost(InstancePainter painter) {
-    Graphics g = painter.getGraphics();
-    Bounds bds = painter.getOffsetBounds();
-    GraphicsUtil.switchToWidth(g, 1);
-    g.drawRect(bds.getX() + 1, bds.getY() + 1, bds.getWidth() - 1, bds.getHeight() - 1);
+    final var loc = painter.getLocation();
+    final var b = painter.getOffsetBounds().translate(loc.getX(), loc.getY());
+    paintCompactFrame(painter.getGraphics(), b, Color.GRAY);
   }
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    Value value = getValue(painter);
-
-    Graphics g = painter.getGraphics();
-    Bounds bds = painter.getBounds(); // intentionally with no graphics
-    // object - we don't want label
-    // included
-    int x = bds.getX();
-    int y = bds.getY();
-    final var foreground = new Color(AppPreferences.COMPONENT_COLOR.get());
-    GraphicsUtil.switchToWidth(g, 1);
-    g.setColor(foreground);
-    g.drawRect(x + 1, y + 1, bds.getWidth() - 2, bds.getHeight() - 2);
+    final var b = painter.getInstance().getBounds();
+    final var value = getValue(painter);
+    paintCompactFrame(painter.getGraphics(), b, new Color(AppPreferences.COMPONENT_COLOR.get()));
+    paintCompactValue(painter, value, b, value.getWidth());
     painter.drawLabel();
-    g.setColor(foreground);
-
-    if (!painter.getShowState()) {
-      if (value.getWidth() > 0) {
-        GraphicsUtil.drawCenteredText(
-            g,
-            "x" + value.getWidth(),
-            bds.getX() + bds.getWidth() / 2,
-            bds.getY() + bds.getHeight() / 2);
-      }
-    } else {
-      paintValue(painter, value);
-    }
-
     painter.drawPorts();
   }
 
