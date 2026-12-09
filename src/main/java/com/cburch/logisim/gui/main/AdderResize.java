@@ -262,10 +262,10 @@ final class AdderResize {
       final var a = path.get(i - 1);
       final var b = path.get(i);
       if ((a.getX() != b.getX() && a.getY() != b.getY())
-          || a.getX() % 10 != 0 || a.getY() % 10 != 0
-          || b.getX() % 10 != 0 || b.getY() % 10 != 0) return false;
-      final int dx = Integer.compare(b.getX(), a.getX()) * 10;
-      final int dy = Integer.compare(b.getY(), a.getY()) * 10;
+          || a.getX() % 5 != 0 || a.getY() % 5 != 0
+          || b.getX() % 5 != 0 || b.getY() % 5 != 0) return false;
+      final int dx = Integer.compare(b.getX(), a.getX()) * 5;
+      final int dy = Integer.compare(b.getY(), a.getY()) * 5;
       int x = a.getX(), y = a.getY();
       if (i > 1) {
         x += dx;
