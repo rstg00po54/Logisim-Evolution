@@ -431,64 +431,21 @@ public class Pin extends InstanceFactory {
     int bitPressed = -1;
     int bitCaret = -1;
 
-    private int getRow(InstanceState state, MouseEvent e) {
-      int row = 0;
-      Direction dir = state.getAttributeValue(StdAttr.FACING);
-      Bounds bds = state.getInstance().getBounds();
-      if (dir == Direction.EAST || dir == Direction.WEST)
-        row = (bds.getY() + bds.getHeight() - e.getY()) / 20;
-      else if (dir == Direction.NORTH) row = (bds.getX() + bds.getWidth() - e.getX()) / 20;
-      else row = (e.getX() - bds.getX()) / 20;
-      return row;
-    }
-
-    private int getColumn(InstanceState state, MouseEvent e, boolean isBinair) {
-      int col = 0;
-      int distance = isBinair ? 10 : DIGIT_WIDTH;
-      Direction dir = state.getAttributeValue(StdAttr.FACING);
-      Bounds bds = state.getInstance().getBounds();
-      if (dir == Direction.EAST || dir == Direction.WEST) {
-        int offset = dir == Direction.EAST ? 20 : 10;
-        col = (bds.getX() + bds.getWidth() - e.getX() - offset) / distance;
-      } else if (dir == Direction.NORTH) col = (e.getY() - bds.getY() - 20) / distance;
-      else col = (bds.getY() + bds.getHeight() - e.getY() - 20) / distance;
-
-      return col;
-    }
-
     private int getBit(InstanceState state, MouseEvent e) {
-      RadixOption radix = state.getAttributeValue(RadixOption.ATTRIBUTE);
-      BitWidth width = state.getAttributeValue(StdAttr.WIDTH);
-      int r;
-      if (radix == RadixOption.RADIX_16) {
-        r = 4;
-      } else if (radix == RadixOption.RADIX_8) {
-        r = 3;
-      } else if (radix == RadixOption.RADIX_2) {
-        r = 1;
-      } else {
-        return -1;
-      }
-      if (width.getWidth() <= r) {
-        return 0;
-      } else {
-        Bounds bds = state.getInstance().getBounds();
-        int i, j;
-        if (state.getAttributeValue(ProbeAttributes.PROBEAPPEARANCE)
-            == ProbeAttributes.APPEAR_EVOLUTION_NEW) {
-          i = getColumn(state, e, r == 1);
-          j = getRow(state, e);
-        } else {
-          i = (bds.getX() + bds.getWidth() - e.getX() - (r == 1 ? 0 : 4)) / (r == 1 ? 10 : 8);
-          j = (bds.getY() + bds.getHeight() - e.getY() - 2) / 14;
-        }
-        int bit = (r == 1) ? 8 * j + i : i * r;
-        if (bit < 0 || bit >= width.getWidth()) {
-          return -1;
-        } else {
-          return bit;
-        }
-      }
+      final var radix = state.getAttributeValue(RadixOption.ATTRIBUTE);
+      final int bits = state.getAttributeValue(StdAttr.WIDTH).getWidth();
+      final int r = radix == RadixOption.RADIX_16 ? 4
+          : radix == RadixOption.RADIX_8 ? 3 : radix == RadixOption.RADIX_2 ? 1 : 0;
+      if (r == 0) return -1;
+      final var b = state.getInstance().getBounds();
+      final int right = Probe.compactDigitRight(b, radix);
+      final int bottom = b.getY() + b.getHeight();
+      if (e.getX() < b.getX() || e.getX() >= right
+          || e.getY() < b.getY() || e.getY() >= bottom) return -1;
+      final int col = (right - 1 - e.getX()) / Probe.COMPACT_CELL;
+      final int row = (bottom - 1 - e.getY()) / Probe.COMPACT_CELL;
+      final int bit = r == 1 ? 8 * row + col : r * col;
+      return bit < bits ? bit : -1;
     }
 
     private boolean handleBitPress(
@@ -622,56 +579,24 @@ public class Pin extends InstanceFactory {
     @Override
     public void paint(InstancePainter painter) {
       if (bitCaret < 0) return;
-      BitWidth width = painter.getAttributeValue(StdAttr.WIDTH);
-      RadixOption radix = painter.getAttributeValue(RadixOption.ATTRIBUTE);
-      if (radix == RadixOption.RADIX_10_SIGNED || radix == RadixOption.RADIX_10_UNSIGNED) return;
-      int r = (radix == RadixOption.RADIX_16 ? 4 : (radix == RadixOption.RADIX_8 ? 3 : 1));
-      if (width.getWidth() <= r) return;
-      Bounds bds = painter.getBounds();
-      Graphics g = painter.getGraphics();
-      g.setColor(Color.RED);
-      int y = bds.getY() + bds.getHeight();
-      int x = bds.getX() + bds.getWidth();
-      if (painter.getAttributeValue(ProbeAttributes.PROBEAPPEARANCE)
-          == ProbeAttributes.APPEAR_EVOLUTION_NEW) {
-        Direction dir = painter.getAttributeValue(StdAttr.FACING);
-        int distance = radix == RadixOption.RADIX_2 ? 10 : DIGIT_WIDTH;
-        int bwidth = 15;
-        int bheight = distance - 1;
-        if (dir == Direction.EAST || dir == Direction.WEST) {
-          int offset = dir == Direction.EAST ? 20 : 10;
-          x -= offset + distance * (radix == RadixOption.RADIX_2 ? bitCaret % 8 : bitCaret / r);
-          y -= radix == RadixOption.RADIX_2 ? 20 * (bitCaret / 8) : 0;
-          bwidth = distance - 1;
-          bheight = 15;
-          x -= bwidth;
-          y -= 18;
-        } else if (dir == Direction.NORTH) {
-          y =
-              bds.getY()
-                  + 21
-                  + distance * (radix == RadixOption.RADIX_2 ? bitCaret % 8 : bitCaret / r);
-          x -= 18 + (radix == RadixOption.RADIX_2 ? 20 * (bitCaret / 8) : 0);
-        } else {
-          y -=
-              19
-                  + distance
-                  + distance * (radix == RadixOption.RADIX_2 ? bitCaret % 8 : bitCaret / r);
-          x = bds.getX() + 3 + (radix == RadixOption.RADIX_2 ? 20 * (bitCaret / 8) : 0);
-        }
-        g.drawRect(x, y, bwidth, bheight);
-      } else {
-        if (radix == RadixOption.RADIX_2) {
-          x -= 2 + 10 * (bitCaret % 8);
-          y -= 2 + 14 * (bitCaret / 8);
-        } else {
-          x -= 4 + DIGIT_WIDTH * (bitCaret / r);
-          y -= 4;
-        }
-        GraphicsUtil.switchToWidth(g, 2);
-        g.drawLine(x - 6, y, x, y);
+      final var radix = painter.getAttributeValue(RadixOption.ATTRIBUTE);
+      final int bits = painter.getAttributeValue(StdAttr.WIDTH).getWidth();
+      final int r = radix == RadixOption.RADIX_16 ? 4
+          : radix == RadixOption.RADIX_8 ? 3 : radix == RadixOption.RADIX_2 ? 1 : 0;
+      if (r == 0 || bits <= r) return;
+      final var b = painter.getInstance().getBounds();
+      final int x = Probe.compactDigitRight(b, radix)
+          - Probe.COMPACT_CELL * (1 + (r == 1 ? bitCaret % 8 : bitCaret / r));
+      final int y = b.getY() + b.getHeight()
+          - Probe.COMPACT_CELL * (1 + (r == 1 ? bitCaret / 8 : 0));
+      final var g = painter.getGraphics().create();
+      try {
+        g.setColor(new Color(0x5296b8));
+        GraphicsUtil.switchToWidth(g, 1);
+        g.drawLine(x + 2, y + 9, x + 8, y + 9);
+      } finally {
+        g.dispose();
       }
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     }
   }
 
@@ -796,10 +721,7 @@ public class Pin extends InstanceFactory {
   public Bounds getOffsetBounds(AttributeSet attrs) {
     Direction facing = attrs.getValue(StdAttr.FACING);
     BitWidth width = attrs.getValue(StdAttr.WIDTH);
-    boolean NewLayout =
-        attrs.getValue(ProbeAttributes.PROBEAPPEARANCE) == ProbeAttributes.APPEAR_EVOLUTION_NEW;
-    return Probe.getOffsetBounds(
-        facing, width, attrs.getValue(RadixOption.ATTRIBUTE), NewLayout, true);
+    return Probe.getCompactBounds(facing, width, attrs.getValue(RadixOption.ATTRIBUTE));
   }
 
   /** Edit the live simulation value, without changing the pin's reset value or label. */
@@ -1197,32 +1119,9 @@ public class Pin extends InstanceFactory {
 
   @Override
   public void paintGhost(InstancePainter painter) {
-    PinAttributes attrs = (PinAttributes) painter.getAttributeSet();
-    Location loc = painter.getLocation();
-    Bounds bds = painter.getOffsetBounds();
-    int x = loc.getX();
-    int y = loc.getY();
-    Graphics g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 1);
-    if (attrs.isOutput()) {
-      drawOutputShape(
-          painter,
-          x + bds.getX(),
-          y + bds.getY(),
-          bds.getWidth(),
-          bds.getHeight(),
-          Color.GRAY,
-          true);
-    } else {
-      drawInputShape(
-          painter,
-          x + bds.getX(),
-          y + bds.getY(),
-          bds.getWidth(),
-          bds.getHeight(),
-          Color.GRAY,
-          true);
-    }
+    final var loc = painter.getLocation();
+    final var b = painter.getOffsetBounds().translate(loc.getX(), loc.getY());
+    Probe.paintCompactFrame(painter.getGraphics(), b, Color.GRAY);
   }
 
   @Override
@@ -1301,23 +1200,12 @@ public class Pin extends InstanceFactory {
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    PinAttributes attrs = (PinAttributes) painter.getAttributeSet();
-    Graphics g = painter.getGraphics();
-    Bounds bds = painter.getInstance().getBounds(); // intentionally with no graphics object - we don't want label included
-    boolean IsOutput = attrs.type == OUTPUT;
-    PinState state = getState(painter);
-    Value found = state.foundValue;
-    int x = bds.getX();
-    int y = bds.getY();
-    GraphicsUtil.switchToWidth(g, 1);
-    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    if (IsOutput) {
-      drawOutputShape(
-          painter, x + 1, y + 1, bds.getWidth() - 1, bds.getHeight() - 1, found.getColor(), false);
-    } else {
-      drawInputShape(
-          painter, x + 1, y + 1, bds.getWidth() - 1, bds.getHeight() - 1, found.getColor(), false);
-    }
+    final var b = painter.getInstance().getBounds();
+    final var state = getState(painter);
+    Probe.paintCompactFrame(painter.getGraphics(), b,
+        new Color(AppPreferences.COMPONENT_COLOR.get()));
+    Probe.paintCompactValue(painter, state.intendedValue, b,
+        painter.getAttributeValue(StdAttr.WIDTH).getWidth());
     painter.drawLabel();
     painter.drawPorts();
   }
