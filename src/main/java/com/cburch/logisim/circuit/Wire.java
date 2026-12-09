@@ -25,10 +25,10 @@ import com.cburch.logisim.data.Location;
 import com.cburch.logisim.fpga.designrulecheck.Netlist;
 import com.cburch.logisim.tools.CustomHandles;
 import com.cburch.logisim.util.Cache;
-import com.cburch.logisim.util.GraphicsUtil;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Stroke;
 import java.util.AbstractList;
 import java.util.Arrays;
@@ -56,6 +56,19 @@ public final class Wire implements Component, AttributeSet, CustomHandles, Itera
   public static final int WIDTH = 1;
 
   public static final int WIDTH_BUS = 2;
+  public static final float RENDER_BUS_WIDTH = 1.35f;
+
+  /** Keep wiring readable when zoomed out and thin even when zoomed in. */
+  public static void useRenderStroke(Graphics graphics, boolean bus, boolean highlighted) {
+    if (graphics instanceof Graphics2D g) {
+      final var transform = g.getTransform();
+      final double scale = Math.hypot(transform.getScaleX(), transform.getShearY());
+      final float desired = (bus ? RENDER_BUS_WIDTH : 1.0f) + (highlighted ? 0.8f : 0f);
+      final double cap = (bus ? 2.7 : 2.0) + (highlighted ? 1.0 : 0.0);
+      final float width = scale > 0 ? (float) Math.min(desired, cap / scale) : desired;
+      g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+    }
+  }
   public static final int HIGHLIGHTED_WIDTH = 3;
   public static final int HIGHLIGHTED_WIDTH_BUS = 4;
   public static final Stroke HIGHLIGHTED_STROKE = new BasicStroke(3, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[] {7}, 0);
@@ -151,8 +164,9 @@ public final class Wire implements Component, AttributeSet, CustomHandles, Itera
   public void draw(ComponentDrawContext context) {
     final var state = context.getCircuitState();
     final var g = context.getGraphics();
-    GraphicsUtil.switchToWidth(g, WIDTH);
-    g.setColor(state.getValue(e0).getColor());
+    final var value = state.getValue(e0);
+    useRenderStroke(g, value.getWidth() > 1, false);
+    g.setColor(value.getColor());
     g.drawLine(e0.getX(), e0.getY(), e1.getX(), e1.getY());
   }
 
