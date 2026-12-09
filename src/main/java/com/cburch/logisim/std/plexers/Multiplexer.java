@@ -186,7 +186,7 @@ public class Multiplexer extends InstanceFactory {
     int inputs = 1 << select.getWidth();
 
     // draw stubs for select/enable inputs that aren't on instance boundary
-    GraphicsUtil.switchToWidth(g, 3);
+    GraphicsUtil.switchToWidth(g, 1);
     final var vertical = facing != Direction.NORTH && facing != Direction.SOUTH;
     Object selectLoc = painter.getAttributeValue(StdAttr.SELECT_LOC);
     final var selMult = selectLoc == StdAttr.SELECT_BOTTOM_LEFT ? 1 : -1;
