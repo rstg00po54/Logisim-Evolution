@@ -681,12 +681,13 @@ public class Canvas extends JPanel
     try {
       super.paintComponent(g);
       painter.paintContents(g, proj);
-      if (myListener.adderResize != null) {
+      if (myListener.adderResize != null || myListener.wireSegmentDrag != null) {
         final var previewGraphics = (Graphics2D) g.create();
         try {
           final var zoom = getZoomFactor();
           previewGraphics.scale(zoom, zoom);
-          myListener.adderResize.paint(previewGraphics);
+          if (myListener.adderResize != null) myListener.adderResize.paint(previewGraphics);
+          if (myListener.wireSegmentDrag != null) myListener.wireSegmentDrag.paint(previewGraphics);
         } finally {
           previewGraphics.dispose();
         }
@@ -931,6 +932,7 @@ public class Canvas extends JPanel
     private Point rightPanLastScreen;
     private boolean rightPanning;
     private AdderResize adderResize;
+    private WireSegmentDrag wireSegmentDrag;
 
     private Tool getToolFor(MouseEvent e) {
       if (menuOn) {
@@ -950,9 +952,10 @@ public class Canvas extends JPanel
     //
     @Override
     public void keyPressed(KeyEvent e) {
-      if (adderResize != null) {
+      if (adderResize != null || wireSegmentDrag != null) {
         if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
           adderResize = null;
+          wireSegmentDrag = null;
           restoreToolCursor();
           Canvas.this.repaint();
         }
@@ -1012,6 +1015,12 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      if (wireSegmentDrag != null) {
+        wireSegmentDrag.update(e);
+        Canvas.this.repaint();
+        e.consume();
+        return;
+      }
       if (adderResize != null) {
         adderResize.update(e);
         Canvas.this.repaint();
@@ -1046,7 +1055,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseEntered(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null) return;
+      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseEntered(Canvas.this, getGraphics(), e);
       } else {
@@ -1059,7 +1068,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null) return;
+      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseExited(Canvas.this, getGraphics(), e);
       } else {
@@ -1089,7 +1098,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null) {
+      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null) {
         e.consume();
         return;
       }
@@ -1121,6 +1130,17 @@ public class Canvas extends JPanel
           setCursor(Cursor.getPredefinedCursor(cursor));
           e.consume();
           return;
+        }
+        if (proj.getTool() instanceof EditTool) {
+          wireSegmentDrag = WireSegmentDrag.begin(Canvas.this, e);
+          if (wireSegmentDrag != null) {
+            Canvas.this.requestFocusInWindow();
+            stopAutoPan();
+            setCursor(Cursor.getPredefinedCursor(wireSegmentDrag.isVertical()
+                ? Cursor.E_RESIZE_CURSOR : Cursor.N_RESIZE_CURSOR));
+            e.consume();
+            return;
+          }
         }
       }
       handleMousePressed(e);
@@ -1175,6 +1195,23 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseReleased(MouseEvent e) {
+      if (wireSegmentDrag != null) {
+        if (e.getButton() == MouseEvent.BUTTON1) {
+          final var gesture = wireSegmentDrag;
+          wireSegmentDrag = null;
+          gesture.update(e);
+          restoreToolCursor();
+          if (gesture.isClick()) {
+            handleMousePressed(gesture.pressEvent());
+            handleMouseReleased(e);
+          } else {
+            gesture.finish(Canvas.this);
+          }
+          Canvas.this.repaint();
+        }
+        e.consume();
+        return;
+      }
       if (adderResize != null) {
         if (e.getButton() == MouseEvent.BUTTON1) {
           final var resize = adderResize;
@@ -1248,7 +1285,7 @@ public class Canvas extends JPanel
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
       if (canvasPane == null || rightPanPress != null || adderResize != null
-          || mwe.getWheelRotation() == 0) {
+          || wireSegmentDrag != null || mwe.getWheelRotation() == 0) {
         mwe.consume();
         return;
       }
