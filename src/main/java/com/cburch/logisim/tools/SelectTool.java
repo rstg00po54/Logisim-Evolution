@@ -181,7 +181,7 @@ public class SelectTool extends Tool {
         if (result != null) {
           final var wiresToAdd = result.getWiresToAdd();
           final var g = context.getGraphics();
-          GraphicsUtil.switchToWidth(g, 3);
+          GraphicsUtil.switchToWidth(g, 1);
           g.setColor(Color.GRAY);
           for (final var w : wiresToAdd) {
             final var loc0 = w.getEnd0();
