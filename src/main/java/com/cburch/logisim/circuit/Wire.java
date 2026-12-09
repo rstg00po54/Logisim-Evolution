@@ -53,9 +53,9 @@ public final class Wire implements Component, AttributeSet, CustomHandles, Itera
   }
 
   /** Stroke width when drawing wires. */
-  public static final int WIDTH = 3;
+  public static final int WIDTH = 2;
 
-  public static final int WIDTH_BUS = 4;
+  public static final int WIDTH_BUS = 3;
   public static final int HIGHLIGHTED_WIDTH = 4;
   public static final int HIGHLIGHTED_WIDTH_BUS = 5;
   public static final Stroke HIGHLIGHTED_STROKE = new BasicStroke(3, BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL, 0, new float[] {7}, 0);
