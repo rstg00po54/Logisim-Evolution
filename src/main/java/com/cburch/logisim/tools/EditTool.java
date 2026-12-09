@@ -164,11 +164,24 @@ public class EditTool extends Tool {
       final var x = loc.getX();
       final var y = loc.getY();
       final var g = context.getGraphics();
-      g.setColor(Value.trueColor);
-      GraphicsUtil.switchToWidth(g, 2);
-      g.drawOval(x - 5, y - 5, 10, 10);
-      g.setColor(Color.BLACK);
-      GraphicsUtil.switchToWidth(g, 1);
+      final var marker = g.create();
+      try {
+        marker.setColor(new java.awt.Color(0x38a3c7));
+        GraphicsUtil.switchToWidth(marker, 1);
+        int radius = 3;
+        if (marker instanceof java.awt.Graphics2D g2) {
+          final var tx = g2.getTransform();
+          final double scale = Math.hypot(tx.getScaleX(), tx.getShearY());
+          if (scale > 0) {
+            radius = Math.max(1, Math.min(3, (int) Math.round(4 / scale)));
+            g2.setStroke(new java.awt.BasicStroke((float) Math.min(1, 1.5 / scale)));
+          }
+        }
+        marker.drawLine(x - radius, y, x + radius, y);
+        marker.drawLine(x, y - radius, x, y + radius);
+      } finally {
+        marker.dispose();
+      }
     }
     current.draw(canvas, context);
   }
