@@ -48,7 +48,7 @@ final class WireSegmentDrag {
     final var circuit = canvas.getCircuit();
     if (circuit == null || !canvas.getProject().getLogisimFile().contains(circuit)) return null;
     final var raw = Location.create(e.getX(), e.getY(), false);
-    final var p = Location.create(e.getX(), e.getY(), true);
+    final var p = Canvas.snapWiringLocation(canvas, e.getX(), e.getY());
     if (!circuit.getNonWires(p).isEmpty() || circuit.getAllContaining(raw).stream()
         .anyMatch(c -> !(c instanceof Wire))) return null;
     Wire found = null;
@@ -147,9 +147,9 @@ final class WireSegmentDrag {
       final var a = w.getEnd0();
       final var b = w.getEnd1();
       if (a.getX() < 0 || a.getY() < 0 || b.getX() < 0 || b.getY() < 0) return false;
-      final int dx = Integer.compare(b.getX(), a.getX()) * 10;
-      final int dy = Integer.compare(b.getY(), a.getY()) * 10;
-      if (a.getX() % 10 != 0 || a.getY() % 10 != 0 || b.getX() % 10 != 0 || b.getY() % 10 != 0) return false;
+      final int dx = Integer.compare(b.getX(), a.getX()) * 5;
+      final int dy = Integer.compare(b.getY(), a.getY()) * 5;
+      if (a.getX() % 5 != 0 || a.getY() % 5 != 0 || b.getX() % 5 != 0 || b.getY() % 5 != 0) return false;
       final long length = Math.abs((long) b.getX() - a.getX()) + Math.abs((long) b.getY() - a.getY());
       if (length > 20000) return false;
       int x = a.getX(), y = a.getY();
