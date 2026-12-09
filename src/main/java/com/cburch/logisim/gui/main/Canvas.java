@@ -301,16 +301,35 @@ public class Canvas extends JPanel
   //
   // static methods
   //
+  private static int snapCoordinate(int value, int step) {
+    return (int) (Math.round(Math.abs((long) value) / (double) step)
+        * step * (value < 0 ? -1 : 1));
+  }
+
   public static int snapXToGrid(int x) {
-    return x < 0
-        ? -((-x + 5) / 10) * 10
-        : ((x + 5) / 10) * 10;
+    return snapCoordinate(x, AppPreferences.LAYOUT_GRID_SPACING.get() == 10.0 ? 10 : 5);
   }
 
   public static int snapYToGrid(int y) {
-    return y < 0
-        ? -((-y + 5) / 10) * 10
-        : ((y + 5) / 10) * 10;
+    return snapXToGrid(y);
+  }
+
+  /** Existing fine-grid terminals remain reachable even in the coarse grid mode. */
+  public static Location snapWiringLocation(Canvas canvas, int x, int y) {
+    final var fine = Location.create(snapCoordinate(x, 5), snapCoordinate(y, 5), false);
+    final var circuit = canvas.getCircuit();
+    if (circuit != null) {
+      if (!circuit.getComponents(fine).isEmpty()) return fine;
+      for (final var wire : circuit.getWires()) {
+        if (wire.contains(fine)) return fine;
+      }
+    }
+    return Location.create(snapXToGrid(x), snapYToGrid(y), false);
+  }
+
+  public static void snapWiringToGrid(Canvas canvas, MouseEvent e) {
+    final var loc = snapWiringLocation(canvas, e.getX(), e.getY());
+    e.translatePoint(loc.getX() - e.getX(), loc.getY() - e.getY());
   }
 
   public CanvasPane getCanvasPane() {
