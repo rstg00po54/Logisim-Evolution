@@ -61,10 +61,10 @@ public final class AvoidanceMap {
     var y0 = bds.getY() + dy;
     final var x1 = x0 + bds.getWidth();
     final var y1 = y0 + bds.getHeight();
-    x0 += 9 - (x0 + 9) % 10;
-    y0 += 9 - (y0 + 9) % 10;
-    for (var x = x0; x <= x1; x += 10) {
-      for (var y = y0; y <= y1; y += 10) {
+    x0 += Math.floorMod(-x0, 5);
+    y0 += Math.floorMod(-y0, 5);
+    for (var x = x0; x <= x1; x += 5) {
+      for (var y = y0; y <= y1; y += 5) {
         final var loc = Location.create(x, y, false);
         // loc is most likely in the component, so go ahead and
         // put it into the map as if it is - and in the rare event
