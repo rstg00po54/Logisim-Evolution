@@ -915,6 +915,10 @@ public class Canvas extends JPanel
           MouseWheelListener {
 
     boolean menuOn = false;
+    private static final int RIGHT_PAN_THRESHOLD = 4;
+    private MouseEvent rightPanPress;
+    private Point rightPanLastScreen;
+    private boolean rightPanning;
 
     private Tool getToolFor(MouseEvent e) {
       if (menuOn) {
@@ -987,6 +991,23 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      if (rightPanPress != null) {
+        final var screen = e.getLocationOnScreen();
+        if (!rightPanning && screen.distance(rightPanLastScreen) < RIGHT_PAN_THRESHOLD) {
+          return;
+        }
+        if (!rightPanning) {
+          rightPanning = true;
+          setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+        // Screen coordinates do not change when the viewport scrolls or zooms.
+        setScrollBar(
+            getHorizontalScrollBar() + rightPanLastScreen.x - screen.x,
+            getVerticalScrollBar() + rightPanLastScreen.y - screen.y);
+        rightPanLastScreen = screen;
+        e.consume();
+        return;
+      }
       if (dragTool != null) {
         dragTool.mouseDragged(Canvas.this, getGraphics(), e);
         final var zoomModel = proj.getFrame().getZoomModel();
@@ -998,6 +1019,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseEntered(MouseEvent e) {
+      if (rightPanPress != null) return;
       if (dragTool != null) {
         dragTool.mouseEntered(Canvas.this, getGraphics(), e);
       } else {
@@ -1010,6 +1032,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
+      if (rightPanPress != null) return;
       if (dragTool != null) {
         dragTool.mouseExited(Canvas.this, getGraphics(), e);
       } else {
@@ -1039,6 +1062,27 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
+      if (rightPanPress != null) {
+        e.consume();
+        return;
+      }
+      if (e.getButton() == MouseEvent.BUTTON3
+          && canvasPane != null
+          && !menuOn
+          && dragTool == null
+          && tempTool == null
+          && (e.getModifiersEx() & (InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK)) == 0) {
+        Canvas.this.requestFocus();
+        stopAutoPan();
+        rightPanPress = e;
+        rightPanLastScreen = e.getLocationOnScreen();
+        rightPanning = false;
+        return;
+      }
+      handleMousePressed(e);
+    }
+
+    private void handleMousePressed(MouseEvent e) {
       int button = e.getButton();
       if (button >= 4 && button <= 7) {
         if (canvasPane != null) {
@@ -1082,6 +1126,34 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseReleased(MouseEvent e) {
+      if (rightPanPress != null) {
+        if (e.getButton() != MouseEvent.BUTTON3) {
+          e.consume();
+          return;
+        }
+        // Account for a final movement even if no drag event was delivered.
+        if (rightPanning
+            || e.getLocationOnScreen().distance(rightPanLastScreen) >= RIGHT_PAN_THRESHOLD) {
+          mouseDragged(e);
+        }
+        final var press = rightPanPress;
+        final var wasPanning = rightPanning;
+        rightPanPress = null;
+        rightPanLastScreen = null;
+        rightPanning = false;
+        if (wasPanning) {
+          final var tool = proj.getTool();
+          setCursor(tool == null ? Cursor.getDefaultCursor() : tool.getCursor());
+          e.consume();
+          return;
+        }
+        // A stationary right click keeps the original mouse-tool mapping/menu.
+        handleMousePressed(press);
+      }
+      handleMouseReleased(e);
+    }
+
+    private void handleMouseReleased(MouseEvent e) {
       if ((e.getButton() == MouseEvent.BUTTON1
               && viewport.zoomButtonVisible
               && autoZoomButtonClicked(
@@ -1114,21 +1186,23 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
+      if (canvasPane == null || rightPanPress != null || mwe.getWheelRotation() == 0) {
+        mwe.consume();
+        return;
+      }
       final var tool = proj.getTool();
-      if (mwe.isControlDown()) {
-        repairMouseEvent(mwe);
-        doZoom(mwe.getPoint(), mwe.getWheelRotation() < 0);
-      } else if (tool instanceof PokeTool && ((PokeTool) tool).isScrollable()) {
+      if (mwe.isShiftDown() && !mwe.isControlDown()) {
+        final var bar = canvasPane.getHorizontalScrollBar();
+        bar.setValue(scrollValue(bar, mwe.getWheelRotation()));
+      } else if (mwe.isAltDown() && tool instanceof PokeTool pokeTool && pokeTool.isScrollable()) {
         final var id = (mwe.getWheelRotation() < 0) ? KeyEvent.VK_UP : KeyEvent.VK_DOWN;
         final var e = new KeyEvent(mwe.getComponent(), KeyEvent.KEY_PRESSED, mwe.getWhen(), 0, id, '\0');
         tool.keyPressed(Canvas.this, e);
       } else {
-        if (mwe.isShiftDown()) {
-          canvasPane.getHorizontalScrollBar().setValue(scrollValue(canvasPane.getHorizontalScrollBar(), mwe.getWheelRotation()));
-        } else {
-          canvasPane.getVerticalScrollBar().setValue(scrollValue(canvasPane.getVerticalScrollBar(), mwe.getWheelRotation()));
-        }
+        repairMouseEvent(mwe);
+        doZoom(mwe.getPoint(), mwe.getWheelRotation() < 0);
       }
+      mwe.consume();
     }
 
     //
