@@ -105,19 +105,18 @@ public class EditTool extends Tool {
   /* This function will try to rotate if the componenent allows it
    * There is some duplication code here. The function attemptReface
    * can be merged with this one */
-  private void attemptRotate(Canvas canvas, KeyEvent e) {
+  static void attemptRotate(Canvas canvas, KeyEvent e) {
     final var circuit = canvas.getCircuit();
+    if (circuit == null || !canvas.getProject().getLogisimFile().contains(circuit)) return;
     final var sel = canvas.getSelection();
     final var act = new SetAttributeAction(circuit, S.getter("selectionRefaceAction"));
     for (final var comp : sel.getComponents()) {
       if (!(comp instanceof Wire)) {
         final var attr = getFacingAttribute(comp);
-        var d = comp.getAttributeSet().getValue(StdAttr.FACING);
-        if (d != null) {
-          d = d.getRight();
-          if (attr != null) {
-            act.set(comp, attr, d);
-          }
+        final var attrs = comp.getAttributeSet();
+        if (attr != null && !attrs.isReadOnly(attr)) {
+          final var direction = attrs.getValue(attr);
+          if (direction != null) act.set(comp, attr, direction.getRight());
         }
       }
     }
@@ -204,7 +203,7 @@ public class EditTool extends Tool {
     return S.get("editTool");
   }
 
-  private Attribute<Direction> getFacingAttribute(Component comp) {
+  private static Attribute<Direction> getFacingAttribute(Component comp) {
     final var attrs = comp.getAttributeSet();
     Object key = ComponentFactory.FACING_ATTRIBUTE_KEY;
     Attribute<?> a = (Attribute<?>) comp.getFactory().getFeature(key, attrs);
@@ -306,12 +305,10 @@ public class EditTool extends Tool {
       updateLocation(canvas, e);
       e.consume();
     } else if (code == KeyEvent.VK_SPACE) {
-      /* Check if ctrl was pressed or not */
-      if ((e.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) == KeyEvent.CTRL_DOWN_MASK) {
+      if (modifier == 0 || modifier == KeyEvent.CTRL_DOWN_MASK) {
         attemptRotate(canvas, e);
-      } else {
-        select.keyPressed(canvas, e);
       }
+      if (!e.isConsumed()) select.keyPressed(canvas, e);
     } else {
       select.keyPressed(canvas, e);
     }
