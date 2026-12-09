@@ -36,6 +36,7 @@ import javax.swing.DefaultBoundedRangeModel;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
@@ -48,6 +49,7 @@ public class ZoomControl extends JPanel {
   private final JSlider slider;
   private final GridIcon grid;
   private final Canvas canvas;
+  private final JComboBox<String> gridSpacing;
   private final JButton plus;
   private final JButton minus;
   public final AutoZoomButton zoomButton;
@@ -93,6 +95,25 @@ public class ZoomControl extends JPanel {
     predefinedZoom3 = new PredefinedZoomButton(model, "×" + "2", 2.0);
     zoomContainer.add(predefinedZoom3);
     this.add(zoomContainer, BorderLayout.CENTER);
+
+    gridSpacing = new JComboBox<>(new String[] {
+        "Grid 10", "Grid 5", "Grid 2.5 (snap 5)", "Grid 1 (snap 5)"});
+    final double[] spacings = {10, 5, 2.5, 1};
+    final double configured = AppPreferences.LAYOUT_GRID_SPACING.get();
+    for (int i = 0; i < spacings.length; i++) {
+      if (configured == spacings[i]) gridSpacing.setSelectedIndex(i);
+    }
+    gridSpacing.setToolTipText("Grid spacing; fine display modes keep safe 5-unit electrical snapping");
+    gridSpacing.setFocusable(false);
+    gridSpacing.addActionListener(e -> {
+      final int selected = gridSpacing.getSelectedIndex();
+      if (selected >= 0) {
+        AppPreferences.LAYOUT_GRID_SPACING.set(spacings[selected]);
+        canvas.repaint();
+        canvas.requestFocusInWindow();
+      }
+    });
+    this.add(gridSpacing, BorderLayout.SOUTH);
 
     model.addPropertyChangeListener(ZoomModel.SHOW_GRID, grid);
     model.addPropertyChangeListener(ZoomModel.ZOOM, sliderModel);
@@ -190,6 +211,7 @@ public class ZoomControl extends JPanel {
   public void setAutoZoomButtonEnabled(boolean val) {
     zoomButton.setEnabled(val);
     predefinedZoom1.setEnabled(val);
+    gridSpacing.setEnabled(val);
   }
 
   public void setZoomModel(ZoomModel value) {
