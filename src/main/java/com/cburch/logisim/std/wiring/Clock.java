@@ -291,7 +291,7 @@ public class Clock extends InstanceFactory {
     g2.rotate(rotation);
     GraphicsUtil.switchToWidth(g, Wire.WIDTH);
     if (!ghost) g.drawLine(-5, 0, 0, 0);
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     int[] xPoints = new int[] {-rwidth, -15, -5, -15, -rwidth};
     int yBottom = rheight / 2;
     int yTop = -yBottom;
@@ -311,7 +311,7 @@ public class Clock extends InstanceFactory {
     final var newAppear = painter.getAttributeValue(ProbeAttributes.PROBEAPPEARANCE).equals(ProbeAttributes.APPEAR_EVOLUTION_NEW);
     final var dir = painter.getAttributeValue(StdAttr.FACING);
     Graphics g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     g.setColor(Color.GRAY);
     if (newAppear) {
       paintNewShape(painter, x, y, width, height, dir, true);
@@ -333,7 +333,7 @@ public class Clock extends InstanceFactory {
     final var height = bds.getHeight();
     final var newAppear = painter.getAttributeValue(ProbeAttributes.PROBEAPPEARANCE).equals(ProbeAttributes.APPEAR_EVOLUTION_NEW);
     final var dir = painter.getAttributeValue(StdAttr.FACING);
-    GraphicsUtil.switchToWidth(g, 2);
+    GraphicsUtil.switchToWidth(g, 1);
     final var shapeColor = new Color(AppPreferences.COMPONENT_COLOR.get());
     g.setColor(shapeColor);
     if (newAppear) {
