@@ -144,11 +144,16 @@ final class ViewportRasterCache {
     final var copy = (Graphics2D) g.create();
     try {
       copy.clip(area);
-      // The raster is rendered at device resolution, not at a fixed 1x scale.
-      final var tx = new java.awt.geom.AffineTransform();
-      tx.translate(region.x, region.y);
-      tx.scale(1 / scaleX, 1 / scaleY);
-      copy.drawImage(image, tx, null);
+      // Upload only the pixels that will actually be visible. In particular,
+      // do not submit the entire overscan raster to the Java2D affine blitter.
+      final var b = area.getBounds().intersection(region);
+      if (b.isEmpty()) return;
+      final int sx0 = (int) Math.round((b.x - region.x) * scaleX);
+      final int sy0 = (int) Math.round((b.y - region.y) * scaleY);
+      final int sx1 = (int) Math.round((b.x + b.width - region.x) * scaleX);
+      final int sy1 = (int) Math.round((b.y + b.height - region.y) * scaleY);
+      copy.drawImage(image, b.x, b.y, b.x + b.width, b.y + b.height,
+          sx0, sy0, sx1, sy1, null);
     } finally {
       copy.dispose();
     }
