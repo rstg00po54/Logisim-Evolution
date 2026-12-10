@@ -32,6 +32,12 @@ public class PinTextShape extends DynamicElement {
   private static final int HEIGHT = 20;
   private static final String DEFAULT_MAPPING = "0=空闲;1=加;2=减";
   private static final Font DEFAULT_FONT = new Font("SansSerif", Font.PLAIN, 10);
+  private static final Attribute<String> SOURCE = Attributes.forString(
+      "sourcePin", new com.cburch.logisim.util.StringGetter() {
+        @Override public String toString() {
+          return chinese() ? "绑定引脚" : "Source pin";
+        }
+      });
   private static final Attribute<String> MAPPING = Attributes.forString(
       "valueMapping", new com.cburch.logisim.util.StringGetter() {
         @Override public String toString() {
@@ -86,13 +92,14 @@ public class PinTextShape extends DynamicElement {
   @Override
   public List<Attribute<?>> getAttributes() {
     return UnmodifiableList.create(new Attribute<?>[] {
-        MAPPING, WIDTH, StdAttr.LABEL_FONT, StdAttr.LABEL_COLOR
+        SOURCE, MAPPING, WIDTH, StdAttr.LABEL_FONT, StdAttr.LABEL_COLOR
     });
   }
 
   @Override
   @SuppressWarnings("unchecked")
   public <V> V getValue(Attribute<V> attr) {
+    if (attr == SOURCE) return (V) sourceDescription(true);
     if (attr == MAPPING) return (V) mapping;
     if (attr == WIDTH) return (V) Integer.valueOf(bounds.getWidth());
     return super.getValue(attr);
@@ -110,8 +117,44 @@ public class PinTextShape extends DynamicElement {
     }
   }
 
+  @Override
+  public boolean isReadOnly(Attribute<?> attr) {
+    return attr == SOURCE || super.isReadOnly(attr);
+  }
+
+  @Override
+  public boolean isToSave(Attribute<?> attr) {
+    return attr != SOURCE && super.isToSave(attr);
+  }
+
+  private String sourceDescription(boolean full) {
+    final var leaf = path.leaf();
+    final var pin = (Pin) leaf.getFactory();
+    final boolean input = pin.isInputPin(leaf.getInstance());
+    final String direction = chinese() ? (input ? "输入" : "输出") : (input ? "IN" : "OUT");
+    final String name = leaf.getAttributeSet().getValue(StdAttr.LABEL);
+    final var loc = leaf.getLocation();
+    final String coordinate = "(" + loc.getX() + "," + loc.getY() + ")";
+    final String shortName = direction + " "
+        + (name == null || name.isBlank() ? coordinate : name);
+    if (!full) return shortName;
+    final var result = new StringBuilder();
+    for (int i = 0; i < path.elt.length - 1; i++) {
+      final var part = path.elt[i];
+      result.append(part.getFactory().getName()).append(part.getLocation()).append(" / ");
+    }
+    result.append(shortName);
+    if (name != null && !name.isBlank()) result.append(" ").append(coordinate);
+    return result.toString();
+  }
+
+  @Override
+  public String getDisplayNameAndLabel() {
+    return getDisplayName() + " — " + sourceDescription(true);
+  }
+
   private String textFor(CircuitState state) {
-    if (state == null) return chinese() ? "动态文字" : "OP";
+    if (state == null) return sourceDescription(false);
     if (getData(state) == null) return "?";
     final var pinState = getInstanceState(state);
     if (pinState == null || !(path.leaf().getFactory() instanceof Pin pin)) return "?";
