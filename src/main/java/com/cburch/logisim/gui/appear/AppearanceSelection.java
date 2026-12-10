@@ -12,9 +12,21 @@ package com.cburch.logisim.gui.appear;
 import com.cburch.draw.canvas.Selection;
 import com.cburch.draw.model.CanvasObject;
 import com.cburch.logisim.circuit.appear.AppearanceElement;
+import com.cburch.logisim.circuit.appear.AppearancePort;
+import com.cburch.logisim.instance.Instance;
+import com.cburch.logisim.std.wiring.PinTextShape;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Collections;
 
 public class AppearanceSelection extends Selection {
+  private final AppearanceCanvas canvas;
+
+  public AppearanceSelection(AppearanceCanvas canvas) {
+    this.canvas = canvas;
+  }
+
   @Override
   public void setMovingDelta(int dx, int dy) {
     if (shouldSnap(getSelected())) {
@@ -30,7 +42,25 @@ public class AppearanceSelection extends Selection {
       dx = Math.round(dx / 10.0f) * 10;
       dy = Math.round(dy / 10.0f) * 10;
     }
-    super.setMovingShapes(shapes, dx, dy);
+    // Move every directly bound dynamic label with its selected port.
+    // The label itself remains independently selectable and movable.
+    final var moving = new HashSet<CanvasObject>(shapes);
+    final var pins = Collections.newSetFromMap(new IdentityHashMap<Instance, Boolean>());
+    for (final var obj : shapes) {
+      if (obj instanceof AppearancePort port && port.getPin() != null) {
+        pins.add(port.getPin());
+      }
+    }
+    final var model = canvas.getModel();
+    if (!pins.isEmpty() && model != null) {
+      for (final var obj : model.getObjectsFromBottom()) {
+        if (obj instanceof PinTextShape text && text.getPath().elt.length == 1
+            && pins.contains(text.getPath().leaf().getInstance())) {
+          moving.add(text);
+        }
+      }
+    }
+    super.setMovingShapes(moving, dx, dy);
   }
 
   private boolean shouldSnap(Collection<? extends CanvasObject> shapes) {
