@@ -11,17 +11,20 @@ package com.cburch.logisim.gui.main;
 
 import com.cburch.logisim.circuit.CircuitEvent;
 import com.cburch.logisim.circuit.CircuitListener;
+import com.cburch.logisim.circuit.Wire;
 import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.comp.ComponentDrawContext;
 import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Location;
+import com.cburch.logisim.data.Value;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.proj.Action;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.proj.ProjectEvent;
 import com.cburch.logisim.proj.ProjectListener;
 import com.cburch.logisim.tools.CustomHandles;
+import com.cburch.logisim.util.GraphicsUtil;
 
 import java.awt.Color;
 import java.awt.Graphics;
@@ -73,6 +76,18 @@ public class Selection extends SelectionBase {
       if (!suppressHandles.contains(comp) && !hidden.contains(comp)) {
         final var gfxNew = g.create();
         context.setGraphics(gfxNew);
+        // Highlight unconnected terminals above the cached circuit layer.
+        // Keep driven terminals in their original logic-state colors.
+        if (!(comp instanceof Wire) && selected.contains(comp) && context.getShowState()
+            && context.getCircuitState() != null) {
+          gfxNew.setColor(Value.nilColor.brighter());
+          for (final var end : comp.getEnds()) {
+            final var pt = end.getLocation();
+            if (Value.NIL.equals(context.getCircuitState().getValue(pt))) {
+              GraphicsUtil.fillConnectionDot(gfxNew, pt.getX(), pt.getY(), 6.0, 8.0);
+            }
+          }
+        }
         CustomHandles handler = (CustomHandles) comp.getFeature(CustomHandles.class);
         if (handler == null) {
           context.drawHandles(comp);
