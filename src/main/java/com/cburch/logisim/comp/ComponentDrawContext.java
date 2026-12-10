@@ -154,20 +154,20 @@ public class ComponentDrawContext {
     final double cap;
     switch (appearance) {
       case AppPreferences.PIN_APPEAR_DOT_MEDIUM -> {
-        diameter = 3.0;
-        cap = 4.0;
+        diameter = 4.5;
+        cap = 6.5;
       }
       case AppPreferences.PIN_APPEAR_DOT_BIG -> {
-        diameter = 4.0;
-        cap = 5.0;
+        diameter = 5.5;
+        cap = 7.0;
       }
       case AppPreferences.PIN_APPEAR_DOT_BIGGER -> {
-        diameter = 5.0;
-        cap = 6.0;
+        diameter = 6.5;
+        cap = 8.0;
       }
       default -> {
-        diameter = 2.5;
-        cap = 3.5;
+        diameter = 4.0;
+        cap = 6.0;
       }
     }
     GraphicsUtil.fillConnectionDot(g, x, y, diameter, cap);
