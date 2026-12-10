@@ -132,13 +132,16 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   // Compact schematic symbols use whole ten-unit cells. The port remains at
   // the original anchor, centered on the appropriate edge of the body.
   static final int COMPACT_CELL = 10;
+  static final int COMPACT_DIGITS_PER_ROW = 4;
 
   static Bounds getCompactBounds(Direction dir, BitWidth width, RadixOption radix) {
     final int bits = Math.max(1, width.getWidth());
     final boolean binary = radix == null || radix == RadixOption.RADIX_2;
-    final int cols = binary ? Math.min(8, bits)
-        : Math.max(1, radix.getMaxLength(BitWidth.create(bits))) + 1;
-    final int rows = binary ? (bits + 7) / 8 : 1;
+    final boolean wrapped = binary || radix == RadixOption.RADIX_16 || radix == RadixOption.RADIX_8;
+    final int digits = binary ? bits : Math.max(1, radix.getMaxLength(BitWidth.create(bits)));
+    final int cols = (wrapped ? Math.min(COMPACT_DIGITS_PER_ROW, digits) : digits)
+        + (binary ? 0 : 1);
+    final int rows = wrapped ? (digits + COMPACT_DIGITS_PER_ROW - 1) / COMPACT_DIGITS_PER_ROW : 1;
     final int w = cols * COMPACT_CELL, h = rows * COMPACT_CELL;
     if (dir == Direction.EAST) return Bounds.create(-w, -h / 2, w, h);
     if (dir == Direction.WEST) return Bounds.create(0, -h / 2, w, h);
@@ -178,8 +181,8 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
       }
       if (radix == null || radix == RadixOption.RADIX_2) {
         for (int k = 0; k < value.getWidth(); k++) {
-          final int x = right - 5 - COMPACT_CELL * (k % 8);
-          final int y = bottom - 5 - COMPACT_CELL * (k / 8);
+          final int x = right - COMPACT_CELL / 2 - COMPACT_CELL * (k % COMPACT_DIGITS_PER_ROW);
+          final int y = bottom - COMPACT_CELL / 2 - COMPACT_CELL * (k / COMPACT_DIGITS_PER_ROW);
           if (x < b.getX() || y < b.getY()) continue;
           final var bit = value.get(k);
           g.setColor(bit.isFullyDefined() ? base : bit.getColor());
@@ -190,10 +193,11 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
         g.setColor(value.isFullyDefined() ? base : value.getColor());
         if (radix == RadixOption.RADIX_16 || radix == RadixOption.RADIX_8) {
           for (int k = 0; k < digits.length(); k++) {
-            final int x = right - 5 - COMPACT_CELL * k;
-            if (x < b.getX()) break;
+            final int x = right - COMPACT_CELL / 2 - COMPACT_CELL * (k % COMPACT_DIGITS_PER_ROW);
+            final int y = bottom - COMPACT_CELL / 2 - COMPACT_CELL * (k / COMPACT_DIGITS_PER_ROW);
+            if (x < b.getX() || y < b.getY()) continue;
             GraphicsUtil.drawVisualCenteredText(g, digits.substring(digits.length() - 1 - k,
-                digits.length() - k), x, bottom - 5);
+                digits.length() - k), x, y);
           }
         } else {
           GraphicsUtil.drawVisualCenteredText(g, digits, (b.getX() + right) / 2, bottom - 5);
