@@ -315,6 +315,11 @@ abstract class AbstractFlipFlop extends InstanceFactory {
     int x = loc.getX();
     int y = loc.getY();
     final var baseColor = new Color(AppPreferences.COMPONENT_COLOR.get());
+    final boolean schematicPalette = (baseColor.getRGB() & 0xffffff)
+        == (AppPreferences.DARK_COMPONENT_COLOR & 0xffffff);
+    final var leadColor = schematicPalette ? new Color(0x259a9a) : baseColor;
+    final var oldFont = g.getFont();
+    g.setFont(oldFont.deriveFont(8.0f));
 
     // Draw outer rectangle
     g.setColor(baseColor);
@@ -326,7 +331,7 @@ abstract class AbstractFlipFlop extends InstanceFactory {
       final var myState = (StateData) painter.getData();
       if (myState != null) {
         g.setColor(myState.curValue.isFullyDefined() ? baseColor : myState.curValue.getColor());
-        GraphicsUtil.drawCenteredText(g, myState.curValue.toDisplayString(), x + 20, y + 28);
+        GraphicsUtil.drawCenteredText(g, myState.curValue.toDisplayString(), x + 20, y + 30);
         g.setColor(baseColor);
       }
     }
@@ -340,9 +345,12 @@ abstract class AbstractFlipFlop extends InstanceFactory {
     // Draw input ports (J/K, S/R, D, T)
     for (var i = 0; i < n; i++) {
       GraphicsUtil.switchToWidth(g, GraphicsUtil.DATA_SINGLE_WIDTH);
-      g.drawLine(x - 10, y + 10 + i * 20, x - 1, y + 10 + i * 20);
+      g.setColor(leadColor);
+      g.drawLine(x - 10, y + 10 + i * 20, x, y + 10 + i * 20);
       painter.drawPort(i);
-      GraphicsUtil.drawCenteredText(g, getInputName(i), x + 8, y + 8 + i * 20);
+      g.setColor(baseColor);
+      GraphicsUtil.drawText(g, getInputName(i), x + 4, y + 10 + i * 20,
+          GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
     }
 
     final var trigger = painter.getAttributeValue(triggerAttribute);
@@ -356,21 +364,34 @@ abstract class AbstractFlipFlop extends InstanceFactory {
     // Draw regular/negated input
     if (trigger.equals(StdAttr.TRIG_RISING) || trigger.equals(StdAttr.TRIG_HIGH)) {
       GraphicsUtil.switchToWidth(g, GraphicsUtil.CONTROL_WIDTH);
-      g.drawLine(x - 10, y + 50, x - 1, y + 50);
+      g.setColor(leadColor);
+      g.drawLine(x - 10, y + 50, x, y + 50);
     } else {
       GraphicsUtil.switchToWidth(g, GraphicsUtil.NEGATED_WIDTH);
-      g.drawOval(x - 10, y + 45, 10, 10);
+      g.setColor(leadColor);
+      g.drawLine(x - 10, y + 50, x - 4, y + 50);
+      g.setColor(baseColor);
+      g.drawOval(x - 4, y + 48, 4, 4);
     }
     painter.drawPort(n);
 
     // Draw output ports
     GraphicsUtil.switchToWidth(g, GraphicsUtil.DATA_SINGLE_WIDTH);
-    g.drawLine(x + 41, y + 10, x + 50, y + 10);
-    GraphicsUtil.drawCenteredText(g, "Q", x + 31, y + 8);
+    g.setColor(leadColor);
+    g.drawLine(x + 40, y + 10, x + 50, y + 10);
+    g.setColor(baseColor);
+    GraphicsUtil.drawText(g, "Q", x + 36, y + 10,
+        GraphicsUtil.H_RIGHT, GraphicsUtil.V_CENTER);
     painter.drawPort(n + 1);
     GraphicsUtil.switchToWidth(g, GraphicsUtil.NEGATED_WIDTH);
-    g.drawOval(x + 40, y + 45, 10, 10);
+    g.drawOval(x + 40, y + 48, 4, 4);
+    g.setColor(leadColor);
+    g.drawLine(x + 44, y + 50, x + 50, y + 50);
     painter.drawPort(n + 2);
+    g.setColor(baseColor);
+    GraphicsUtil.drawText(g, "Q\u0305", x + 36, y + 50,
+        GraphicsUtil.H_RIGHT, GraphicsUtil.V_CENTER);
+    g.setFont(oldFont);
 
     // Reset width
     GraphicsUtil.switchToWidth(g, 1);
