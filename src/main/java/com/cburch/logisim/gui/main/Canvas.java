@@ -97,6 +97,8 @@ public class Canvas extends JPanel
   private static final long serialVersionUID = 1L;
   // pixels shown in canvas beyond outermost boundaries
   private static final int THRESH_SIZE_UPDATE = 10;
+  // Virtual canvas: one million world units on each side of the origin.
+  public static final int VIRTUAL_ORIGIN = 1_000_000;
   private static final int BUTTONS_MASK =
       InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
   private static final int AUTO_PAN_MARGIN = 32;
@@ -189,8 +191,8 @@ public class Canvas extends JPanel
     }
     final var zoom = getZoomFactor();
     return new Rectangle(
-        location.x + (int) Math.round(bounds.x * zoom),
-        location.y + (int) Math.round(bounds.y * zoom),
+        location.x + worldToCanvasPixel(bounds.x),
+        location.y + worldToCanvasPixel(bounds.y),
         Math.max(1, (int) Math.ceil(bounds.width * zoom)),
         Math.max(1, (int) Math.ceil(bounds.height * zoom)));
   }
@@ -352,29 +354,32 @@ public class Canvas extends JPanel
 
   @Override
   public void center() {
+    if (canvasPane == null || proj.getCurrentCircuit() == null) return;
     final var g = getGraphics();
-    final var bounds = (g != null)
-        ? proj.getCurrentCircuit().getBounds(getGraphics())
-        : proj.getCurrentCircuit().getBounds();
-    if (bounds.getHeight() == 0 || bounds.getWidth() == 0) {
-      setScrollBar(0, 0);
-      return;
+    final Bounds bounds;
+    try {
+      bounds = g == null ? proj.getCurrentCircuit().getBounds()
+          : proj.getCurrentCircuit().getBounds(g);
+    } finally {
+      if (g != null) g.dispose();
     }
-    final var xpos =
-        (int)
-            (Math.round(
-                bounds.getX() * getZoomFactor()
-                    - (canvasPane.getViewport().getSize().getWidth()
-                            - bounds.getWidth() * getZoomFactor())
-                        / 2));
-    final var ypos =
-        (int)
-            (Math.round(
-                bounds.getY() * getZoomFactor()
-                    - (canvasPane.getViewport().getSize().getHeight()
-                            - bounds.getHeight() * getZoomFactor())
-                        / 2));
-    setScrollBar(xpos, ypos);
+    final var extent = canvasPane.getViewport().getExtentSize();
+    final int cx = bounds.getX() + bounds.getWidth() / 2;
+    final int cy = bounds.getY() + bounds.getHeight() / 2;
+    setScrollBar(worldToCanvasPixel(cx) - extent.width / 2,
+        worldToCanvasPixel(cy) - extent.height / 2);
+  }
+
+  public int getCanvasOriginPixels() {
+    return canvasPane == null ? 0 : (int) Math.round(VIRTUAL_ORIGIN * getZoomFactor());
+  }
+
+  public int worldToCanvasPixel(int coordinate) {
+    return getCanvasOriginPixels() + (int) Math.round(coordinate * getZoomFactor());
+  }
+
+  public int canvasPixelToWorld(int coordinate) {
+    return (int) Math.round((coordinate - getCanvasOriginPixels()) / getZoomFactor());
   }
 
   public void closeCanvas() {
@@ -398,15 +403,12 @@ public class Canvas extends JPanel
     final var bounds = (g != null)
             ? proj.getCurrentCircuit().getBounds(getGraphics())
             : proj.getCurrentCircuit().getBounds();
-    var height = 0;
-    var width = 0;
-    if (bounds != null && viewport != null) {
-      width = bounds.getX() + bounds.getWidth() + viewport.getWidth();
-      height = bounds.getY() + bounds.getHeight() + viewport.getHeight();
-    }
-    final var dim = (canvasPane == null)
-            ? new Dimension(width, height)
-            : canvasPane.supportPreferredSize(width, height);
+    final int width = Math.max(2 * VIRTUAL_ORIGIN,
+        VIRTUAL_ORIGIN + bounds.getX() + bounds.getWidth() + 10_000);
+    final int height = Math.max(2 * VIRTUAL_ORIGIN,
+        VIRTUAL_ORIGIN + bounds.getY() + bounds.getHeight() + 10_000);
+    final var dim = canvasPane == null ? new Dimension(width, height)
+        : canvasPane.supportPreferredSize(width, height);
     if (!immediate) {
       final var old = oldPreferredSize;
       if (old != null
@@ -432,20 +434,14 @@ public class Canvas extends JPanel
   }
 
   public Rectangle getViewableRect() {
-    Rectangle viewable;
-    Rectangle viewableBase = getViewableBaseRect();
+    final var view = getViewableBaseRect();
     final var zoom = getZoomFactor();
-    if (zoom == 1.0) {
-      viewable = viewableBase;
-    } else {
-      viewable =
-          new Rectangle(
-              (int) (viewableBase.x / zoom),
-              (int) (viewableBase.y / zoom),
-              (int) (viewableBase.width / zoom),
-              (int) (viewableBase.height / zoom));
-    }
-    return viewable;
+    final var origin = getCanvasOriginPixels();
+    final int x = (int) Math.floor((view.x - origin) / zoom);
+    final int y = (int) Math.floor((view.y - origin) / zoom);
+    final int right = (int) Math.ceil((view.x + view.width - origin) / zoom);
+    final int bottom = (int) Math.ceil((view.y + view.height - origin) / zoom);
+    return new Rectangle(x, y, right - x, bottom - y);
   }
 
   void computeViewportContents() {
@@ -495,10 +491,9 @@ public class Canvas extends JPanel
       return;
     }
 
-    final var zoom = getZoomFactor();
     final var view = canvasPane.getViewport().getViewRect();
-    final var deltaX = autoPanDelta((int) Math.round(x * zoom), view.x, view.width);
-    final var deltaY = autoPanDelta((int) Math.round(y * zoom), view.y, view.height);
+    final var deltaX = autoPanDelta(worldToCanvasPixel(x), view.x, view.width);
+    final var deltaY = autoPanDelta(worldToCanvasPixel(y), view.y, view.height);
     autoPanDeltaX = deltaX;
     autoPanDeltaY = deltaY;
 
@@ -602,7 +597,7 @@ public class Canvas extends JPanel
 
   @Override
   public Dimension getPreferredScrollableViewportSize() {
-    return getPreferredSize();
+    return new Dimension(1000, 700);
   }
 
   public Project getProject() {
@@ -704,6 +699,7 @@ public class Canvas extends JPanel
         final var previewGraphics = (Graphics2D) g.create();
         try {
           final var zoom = getZoomFactor();
+          previewGraphics.translate(getCanvasOriginPixels(), getCanvasOriginPixels());
           previewGraphics.scale(zoom, zoom);
           if (myListener.adderResize != null) myListener.adderResize.paint(previewGraphics);
           if (myListener.wireSegmentDrag != null) myListener.wireSegmentDrag.paint(previewGraphics);
@@ -743,37 +739,23 @@ public class Canvas extends JPanel
   @Override
   public void repaint(int x, int y, int width, int height) {
     final var zoom = getZoomFactor();
-    if (zoom < 1.0) {
-      final var newX = (int) Math.floor(x * zoom);
-      final var newY = (int) Math.floor(y * zoom);
-      width += x - newX;
-      height += y - newY;
-      x = newX;
-      y = newY;
-    } else if (zoom > 1.0) {
-      final var x1 = (int) Math.ceil((x + width) * zoom);
-      final var y1 = (int) Math.ceil((y + height) * zoom);
-      width = x1 - x;
-      height = y1 - y;
-    }
-    super.repaint(x, y, width, height);
+    final int origin = getCanvasOriginPixels();
+    final int left = origin + (int) Math.floor(x * zoom);
+    final int top = origin + (int) Math.floor(y * zoom);
+    final int right = origin + (int) Math.ceil((x + (double) width) * zoom);
+    final int bottom = origin + (int) Math.ceil((y + (double) height) * zoom);
+    super.repaint(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
   }
 
   @Override
   public void repaint(Rectangle r) {
-    final var zoom = getZoomFactor();
-    if (zoom == 1.0) {
-      super.repaint(r);
-    } else {
-      this.repaint(r.x, r.y, r.width, r.height);
-    }
+    this.repaint(r.x, r.y, r.width, r.height);
   }
 
   private void repairMouseEvent(MouseEvent e) {
-    final var zoom = getZoomFactor();
-    if (zoom != 1.0) {
-      zoomEvent(e, zoom);
-    }
+    final int x = canvasPixelToWorld(e.getX());
+    final int y = canvasPixelToWorld(e.getY());
+    e.translatePoint(x - e.getX(), y - e.getY());
   }
 
   public void updateArrows() {
@@ -793,10 +775,8 @@ public class Canvas extends JPanel
       viewport.repaint();
       return;
     }
-    var x = circBds.getX();
-    var y = circBds.getY();
-    if (x < 0) x = 0;
-    if (y < 0) y = 0;
+    final var x = circBds.getX();
+    final var y = circBds.getY();
     setArrows(x, y, x + circBds.getWidth(), y + circBds.getHeight());
   }
 
@@ -810,28 +790,7 @@ public class Canvas extends JPanel
     if (clear) {
       viewport.clearArrows();
     }
-    Rectangle viewableBase;
-    Rectangle viewable;
-    if (canvasPane != null) {
-      viewableBase = canvasPane.getViewport().getViewRect();
-    } else {
-      final var g = getGraphics();
-      final var bds = (g != null)
-            ? proj.getCurrentCircuit().getBounds(getGraphics())
-            : proj.getCurrentCircuit().getBounds();
-      viewableBase = new Rectangle(0, 0, bds.getWidth(), bds.getHeight());
-    }
-    double zoom = getZoomFactor();
-    if (zoom == 1.0) {
-      viewable = viewableBase;
-    } else {
-      viewable =
-          new Rectangle(
-              (int) (viewableBase.x / zoom),
-              (int) (viewableBase.y / zoom),
-              (int) (viewableBase.width / zoom),
-              (int) (viewableBase.height / zoom));
-    }
+    final var viewable = getViewableRect();
     final var isWest = x0 < viewable.x;
     final var isEast = x1 >= viewable.x + viewable.width;
     final var isNorth = y0 < viewable.y;
@@ -872,21 +831,17 @@ public class Canvas extends JPanel
   }
 
   public void showPopupMenu(JPopupMenu menu, int x, int y) {
-    final var zoom = getZoomFactor();
-    if (zoom != 1.0) {
-      x = (int) Math.round(x * zoom);
-      y = (int) Math.round(y * zoom);
-    }
+    x = worldToCanvasPixel(x);
+    y = worldToCanvasPixel(y);
     myListener.menuOn = true;
     menu.addPopupMenuListener(myListener);
     menu.show(this, x, y);
   }
 
   private void unrepairMouseEvent(MouseEvent e) {
-    final var zoom = getZoomFactor();
-    if (zoom != 1.0) {
-      zoomEvent(e, 1.0 / zoom);
-    }
+    final int x = worldToCanvasPixel(e.getX());
+    final int y = worldToCanvasPixel(e.getY());
+    e.translatePoint(x - e.getX(), y - e.getY());
   }
 
   private void waitForRepaintDone() {
@@ -900,13 +855,6 @@ public class Canvas extends JPanel
     }
   }
 
-  private void zoomEvent(MouseEvent e, double zoom) {
-    final var oldx = e.getX();
-    final var oldy = e.getY();
-    final var newx = (int) Math.round(e.getX() / zoom);
-    final var newy = (int) Math.round(e.getY() / zoom);
-    e.translatePoint(newx - oldx, newy - oldy);
-  }
 
   @Override
   public void adjustmentValueChanged(AdjustmentEvent e) {
@@ -917,6 +865,7 @@ public class Canvas extends JPanel
     var zoomControl = proj.getFrame().getZoomControl();
     final var oldView = getViewableBaseRect();
     final var oldZoom = getZoomFactor();
+    final var oldOrigin = getCanvasOriginPixels();
     if (zoomIn) {
       zoomControl.zoomIn();
     } else {
@@ -925,12 +874,10 @@ public class Canvas extends JPanel
     if (mouseLocation != null) {
       final var newZoom = getZoomFactor();
 
-      final var mouseInViewX = ((mouseLocation.x * oldZoom) - oldView.x) / oldView.width;
-      final var mouseInViewY = ((mouseLocation.y * oldZoom) - oldView.y) / oldView.height;
-
-      final var newView = getViewableBaseRect();
-      final var newViewOffsetX = (mouseLocation.x * newZoom) - (newView.width * mouseInViewX);
-      final var newViewOffsetY = (mouseLocation.y * newZoom) - (newView.height * mouseInViewY);
+      final var mouseInViewX = oldOrigin + mouseLocation.x * oldZoom - oldView.x;
+      final var mouseInViewY = oldOrigin + mouseLocation.y * oldZoom - oldView.y;
+      final var newViewOffsetX = getCanvasOriginPixels() + mouseLocation.x * newZoom - mouseInViewX;
+      final var newViewOffsetY = getCanvasOriginPixels() + mouseLocation.y * newZoom - mouseInViewY;
 
       viewport.doLayout();
       setHorizontalScrollBar((int) Math.round(newViewOffsetX));
@@ -986,8 +933,8 @@ public class Canvas extends JPanel
         if (ml != null) { // Handle the Cursor not being on the component
           final var oldx = ml.x;
           final var oldy = ml.y;
-          final var newx = (int) Math.round(ml.getX() / getZoomFactor());
-          final var newy = (int) Math.round(ml.getY() / getZoomFactor());
+          final var newx = canvasPixelToWorld(ml.x);
+          final var newy = canvasPixelToWorld(ml.y);
           ml.translate(newx - oldx, newy - oldy);
         }
         switch (e.getKeyCode()) {
@@ -1065,10 +1012,8 @@ public class Canvas extends JPanel
       }
       if (dragTool != null) {
         dragTool.mouseDragged(Canvas.this, getGraphics(), e);
-        final var zoomModel = proj.getFrame().getZoomModel();
-        double zoomFactor = zoomModel.getZoomFactor();
-        scrollRectToVisible(
-            new Rectangle((int) (e.getX() * zoomFactor), (int) (e.getY() * zoomFactor), 1, 1));
+        scrollRectToVisible(new Rectangle(
+            worldToCanvasPixel(e.getX()), worldToCanvasPixel(e.getY()), 1, 1));
       }
     }
 
@@ -1194,8 +1139,8 @@ public class Canvas extends JPanel
           && viewport.zoomButtonVisible
           && autoZoomButtonClicked(
               viewport.getSize(),
-              e.getX() * getZoomFactor() - getHorizontalScrollBar(),
-              e.getY() * getZoomFactor() - getVerticalScrollBar())) {
+              worldToCanvasPixel(e.getX()) - getHorizontalScrollBar(),
+              worldToCanvasPixel(e.getY()) - getVerticalScrollBar())) {
         viewport.zoomButtonColor = DEFAULT_ZOOM_BUTTON_COLOR.darker();
         viewport.repaint();
       } else {
@@ -1275,8 +1220,8 @@ public class Canvas extends JPanel
               && viewport.zoomButtonVisible
               && autoZoomButtonClicked(
                   viewport.getSize(),
-                  e.getX() * getZoomFactor() - getHorizontalScrollBar(),
-                  e.getY() * getZoomFactor() - getVerticalScrollBar())
+                  worldToCanvasPixel(e.getX()) - getHorizontalScrollBar(),
+                  worldToCanvasPixel(e.getY()) - getVerticalScrollBar())
               && viewport.zoomButtonColor != DEFAULT_ZOOM_BUTTON_COLOR)
           || (AppPreferences.RECENTER_ON_DOUBLE_MIDDLE_MOUSE.get()
               && e.getButton() == MouseEvent.BUTTON2
