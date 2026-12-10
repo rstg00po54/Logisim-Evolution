@@ -155,20 +155,37 @@ public class Canvas extends JPanel
 
   private void paintRegisterLabelGuides(Graphics2D g) {
     final var drag = myListener.labelDrag;
-    if (drag != null && drag.moved) {
-      if (drag.circuit == getCircuit()) drag.paint(g, getZoomFactor());
-      return;
-    }
-    // Guides are an editing aid, not a permanent part of the schematic.
     if (!(proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) return;
-    for (final var comp : selection.getAnchoredComponents()) {
+    final var circuit = getCircuit();
+    if (circuit == null) return;
+    // A manually placed label keeps its guide even after deselection.
+    // Normal labels only show a guide while selected.
+    for (final var comp : circuit.getNonWires()) {
       if (!(comp instanceof InstanceComponent instance)
           || !instance.getAttributeSet().containsAttribute(Register.ATTR_LABEL_OFFSET)) continue;
+      if (drag != null && drag.moved && drag.component == instance) continue;
+      final var offset = instance.getAttributeSet().getValue(Register.ATTR_LABEL_OFFSET);
+      if ((offset == null || offset.isBlank())
+          && !selection.getAnchoredComponents().contains(instance)) continue;
       final var label = instance.getLabelBounds(g);
       if (label.getWidth() > 0 && label.getHeight() > 0) {
-        drawRegisterLabelGuide(g, label, instance.getBounds(), getZoomFactor());
+        drawRegisterLabelGuide(g, label, registerVisibleBody(instance), getZoomFactor());
       }
     }
+    if (drag != null && drag.moved && drag.circuit == circuit) {
+      drag.paint(g, getZoomFactor());
+    }
+  }
+
+  private static Bounds registerVisibleBody(InstanceComponent component) {
+    if (component.getFactory() instanceof Register
+        && component.getAttributeSet().getValue(StdAttr.APPEARANCE) != StdAttr.APPEAR_CLASSIC) {
+      final var loc = component.getLocation();
+      // Match Register.drawRegisterEvolution's actual rectangle, not the
+      // larger hit box which also includes leads and empty label space.
+      return Bounds.create(loc.getX() + 10, loc.getY() + 20, 40, 60);
+    }
+    return component.getBounds();
   }
 
   private static void drawRegisterLabelGuide(Graphics2D g, Bounds label, Bounds body, double zoom) {
@@ -179,23 +196,28 @@ public class Canvas extends JPanel
     final double by = body.getY() + body.getHeight() / 2.0;
     final double dx = bx - lx, dy = by - ly;
     if (dx == 0 && dy == 0) return;
-    final double pad = 3.0 / zoom;
+    final double pad = 1.0 / zoom;
     final double a = Math.min(
         dx == 0 ? Double.POSITIVE_INFINITY : (label.getWidth() / 2.0 + pad) / Math.abs(dx),
         dy == 0 ? Double.POSITIVE_INFINITY : (label.getHeight() / 2.0 + pad) / Math.abs(dy));
     final double b = Math.min(
         dx == 0 ? Double.POSITIVE_INFINITY : (body.getWidth() / 2.0) / Math.abs(dx),
         dy == 0 ? Double.POSITIVE_INFINITY : (body.getHeight() / 2.0) / Math.abs(dy));
-    if (a + b >= 1) return;
+    // When the label overlaps the body, point farther into the body
+    // instead of dropping the guide solely because the rectangles touch.
+    final double end = a + b < 1 ? 1 - b : 1;
+    if (end <= a) return;
+    final double length = Math.hypot(dx, dy) * (end - a) * zoom;
+    final float dash = (float) (Math.min(6.0, Math.max(1.0, length / 3.0)) / zoom);
     final var copy = (Graphics2D) g.create();
     try {
       final var bg = new Color(AppPreferences.GRID_BG_COLOR.get());
       final boolean dark = 299 * bg.getRed() + 587 * bg.getGreen() + 114 * bg.getBlue() < 128000;
-      copy.setColor(dark ? new Color(0xdddddd) : new Color(0x606060));
-      copy.setStroke(new BasicStroke((float) (1.0 / zoom), BasicStroke.CAP_ROUND,
-          BasicStroke.JOIN_ROUND, 10f, new float[] {(float) (6 / zoom), (float) (4 / zoom)}, 0));
+      copy.setColor(dark ? new Color(0xf0f0f0) : new Color(0x505050));
+      copy.setStroke(new BasicStroke((float) (1.5 / zoom), BasicStroke.CAP_BUTT,
+          BasicStroke.JOIN_ROUND, 10f, new float[] {dash, dash * 0.7f}, 0));
       copy.draw(new Line2D.Double(lx + a * dx, ly + a * dy,
-          bx - b * dx, by - b * dy));
+          lx + end * dx, ly + end * dy));
     } finally {
       copy.dispose();
     }
@@ -265,7 +287,7 @@ public class Canvas extends JPanel
       final var fm = g.getFontMetrics();
       final int w = fm.stringWidth(text), h = fm.getAscent() + fm.getDescent();
       drawRegisterLabelGuide(g, Bounds.create(x - w / 2, y - h / 2, w, h),
-          component.getBounds(), zoom);
+          registerVisibleBody(component), zoom);
       g.setColor(StdAttr.getDefaultLabelColor());
       GraphicsUtil.drawText(g, text, x, y, GraphicsUtil.H_CENTER, GraphicsUtil.V_CENTER_OVERALL);
     }
@@ -836,7 +858,8 @@ public class Canvas extends JPanel
       super.paintComponent(g);
       painter.paintContents(g, proj);
       if (myListener.adderResize != null || myListener.wireSegmentDrag != null
-          || myListener.labelDrag != null || !selection.getAnchoredComponents().isEmpty()) {
+          || myListener.labelDrag != null
+          || proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool) {
         final var previewGraphics = (Graphics2D) g.create();
         try {
           final var zoom = getZoomFactor();
