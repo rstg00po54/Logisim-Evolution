@@ -93,6 +93,18 @@ public class Selection {
     return Location.create(moveDx, moveDy, false);
   }
 
+  public boolean isTranslating(CanvasObject shape) {
+    return TRANSLATING.equals(suppressed.get(shape));
+  }
+
+  public Set<CanvasObject> getMovingShapes() {
+    final var moving = new HashSet<CanvasObject>();
+    for (final var entry : suppressed.entrySet()) {
+      if (TRANSLATING.equals(entry.getValue())) moving.add(entry.getKey());
+    }
+    return moving;
+  }
+
   public Set<CanvasObject> getSelected() {
     return selectedView;
   }
