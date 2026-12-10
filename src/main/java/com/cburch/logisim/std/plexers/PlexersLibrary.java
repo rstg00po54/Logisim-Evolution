@@ -123,6 +123,15 @@ public class PlexersLibrary extends Library {
       Attributes.forBoolean("enable", S.getter("plexerEnableAttr"));
   public static final Object DEFAULT_ENABLE = Boolean.FALSE;
 
+  // Retain logical pin indices when reflecting the physical data-port order.
+  public static final Attribute<Boolean> ATTR_REVERSE_PORTS =
+      Attributes.forBoolean("reversePorts", new com.cburch.logisim.util.StringGetter() {
+        @Override
+        public String toString() {
+          return "Reverse port order";
+        }
+      });
+
   public static final int DELAY = 3;
 
   private static final FactoryDescription[] DESCRIPTIONS = {
