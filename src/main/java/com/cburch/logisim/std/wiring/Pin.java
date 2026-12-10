@@ -447,14 +447,15 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
       final var full = state.getInstance().getBounds();
       if (bits == 1) return full.contains(e.getX(), e.getY()) ? 0 : -1;
       final var b = pinTextBounds(full, state.getAttributeSet());
-      final int right = Probe.compactDigitRight(b, radix);
+      final int right = Probe.compactDigitRight(b, radix, bits);
       final int bottom = b.getY() + b.getHeight();
       if (e.getX() < b.getX() || e.getX() >= right
           || e.getY() < b.getY() || e.getY() >= bottom) return -1;
-      final int col = (right - 1 - e.getX()) / Probe.COMPACT_CELL;
+      final int col = r == 1 ? (right - 1 - e.getX()) / Probe.COMPACT_CELL
+          : Probe.groupedDigitAt(right, e.getX());
       final int row = (bottom - 1 - e.getY()) / Probe.COMPACT_CELL;
-      if (col >= Probe.COMPACT_DIGITS_PER_ROW) return -1;
-      final int bit = r * (Probe.COMPACT_DIGITS_PER_ROW * row + col);
+      if (col < 0 || (r == 1 && col >= Probe.COMPACT_BINARY_COLS)) return -1;
+      final int bit = r == 1 ? Probe.COMPACT_BINARY_COLS * row + col : r * col;
       return bit < bits ? bit : -1;
     }
 
@@ -596,15 +597,17 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
       if (r == 0 || bits <= r) return;
       final var b = pinTextBounds(painter.getInstance().getBounds(), painter.getAttributeSet());
       final int digit = bitCaret / r;
-      final int x = Probe.compactDigitRight(b, radix)
-          - Probe.COMPACT_CELL * (1 + digit % Probe.COMPACT_DIGITS_PER_ROW);
+      final int right = Probe.compactDigitRight(b, radix, bits);
+      final int x = r == 1 ? right - Probe.COMPACT_CELL * (1 + digit % Probe.COMPACT_BINARY_COLS)
+          : Probe.groupedDigitLeft(right, digit);
       final int y = b.getY() + b.getHeight()
-          - Probe.COMPACT_CELL * (1 + digit / Probe.COMPACT_DIGITS_PER_ROW);
+          - Probe.COMPACT_CELL * (1 + (r == 1 ? digit / Probe.COMPACT_BINARY_COLS : 0));
+      final int cellWidth = r == 1 ? Probe.COMPACT_CELL : Probe.GROUPED_DIGIT_WIDTH;
       final var g = painter.getGraphics().create();
       try {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
-        g.drawLine(x + 2, y + 9, x + 8, y + 9);
+        g.drawLine(x + 1, y + 9, x + cellWidth - 1, y + 9);
       } finally {
         g.dispose();
       }
