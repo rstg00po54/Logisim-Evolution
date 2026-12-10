@@ -203,7 +203,10 @@ class CanvasPainter implements PropertyChangeListener {
       gfxScaled.dispose();
       return;
     }
-    drawWithUserState(g, gfxScaled, proj);
+    GraphicsUtil.withSchematicStrokes(() -> {
+      GraphicsUtil.switchToWidth(gfxScaled, 1);
+      drawWithUserState(g, gfxScaled, proj);
+    });
     drawWidthIncompatibilityData(g, gfxScaled, proj);
 
     final var circState = proj.getCircuitState();
