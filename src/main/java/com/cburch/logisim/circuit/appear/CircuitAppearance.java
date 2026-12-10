@@ -201,7 +201,13 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
     for (final var obj : getObjectsFromBottom()) {
       if (obj instanceof AppearanceElement appEl) {
         final var loc = appEl.getLocation();
-        if (obj instanceof AppearanceAnchor) offset = loc;
+        if (obj instanceof AppearanceAnchor) {
+          offset = loc;
+          // The anchor sets the instance origin but is not painted in the
+          // parent circuit. Keep it in editor bounds only, so a remote
+          // anchor does not inflate the visible component's selection box.
+          if (relativeToAnchor) continue;
+        }
         ret = (ret == null) ? Bounds.create(loc) : ret.add(loc);
       } else {
         ret = (ret == null) ? obj.getBounds() : ret.add(obj.getBounds());
