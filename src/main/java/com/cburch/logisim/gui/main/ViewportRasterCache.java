@@ -46,6 +46,13 @@ final class ViewportRasterCache {
   // Access-order LRU; the budget includes invalid images kept for reuse.
   private final LinkedHashMap<Key, Tile> tiles = new LinkedHashMap<>(32, 0.75f, true);
   private long generation;
+  // Repaint requests may arrive from the simulator thread. Only the EDT
+  // mutates tiles; a bounded pending invalidation is handed off under a lock.
+  private final Object dirtyLock = new Object();
+  private boolean allDirty;
+  private Rectangle dirtyRegion;
+  private Rectangle lastView;
+  private int directionX, directionY;
   private Object circuit, state;
   private double zoom, scaleX, scaleY;
   private Font font;
@@ -76,7 +83,54 @@ final class ViewportRasterCache {
     project = null;
     pending = null;
     circuit = state = null;
+    lastView = null;
+    directionX = directionY = 0;
     generation++;
+  }
+
+  void invalidateAll() {
+    synchronized (dirtyLock) {
+      allDirty = true;
+      dirtyRegion = null;
+    }
+  }
+
+  void invalidateRegion(Rectangle r) {
+    if (r.isEmpty()) return;
+    synchronized (dirtyLock) {
+      if (allDirty) return;
+      if (dirtyRegion == null) dirtyRegion = new Rectangle(r);
+      else dirtyRegion.add(r);
+    }
+  }
+
+  private void applyInvalidations() {
+    final boolean all;
+    final Rectangle region;
+    synchronized (dirtyLock) {
+      all = allDirty;
+      region = dirtyRegion;
+      allDirty = false;
+      dirtyRegion = null;
+    }
+    if (all) generation++;
+    else if (region != null) {
+      for (final var entry : tiles.entrySet()) {
+        final var key = entry.getKey();
+        if (region.intersects(key.x(), key.y(), TILE, TILE)) entry.getValue().generation = -1;
+      }
+    }
+  }
+
+  private void trackView(Rectangle view) {
+    if (lastView != null) {
+      final int dx = view.x - lastView.x, dy = view.y - lastView.y;
+      if (dx != 0 || dy != 0) {
+        directionX = Integer.signum(dx);
+        directionY = Integer.signum(dy);
+      }
+    }
+    lastView = new Rectangle(view);
   }
 
   private Rectangle view() {
@@ -173,19 +227,26 @@ final class ViewportRasterCache {
     }
   }
 
-  // A direct repaint may reflect circuit edits, simulation or tool changes.
-  // Invalidate all content conservatively but retain compatible allocations.
+  // Exposure/scroll paints do not themselves change circuit content.
+  // Explicit repaint requests and project/simulation events invalidate tiles.
   private void prepare(Graphics g, Project proj) {
-    fillTimer.stop();
-    pending = null;
-    generation++;
+    applyInvalidations();
+    if (canvas.getDragTool() != null) {
+      generation++;
+      fillTimer.stop();
+      pending = null;
+      return;
+    }
     if (!(g instanceof Graphics2D g2) || !canvas.isShowing()
         || canvas.getCanvasPane() == null || proj.getCurrentCircuit() == null
         || canvas.getDragTool() != null) return;
     pending = request(g2, proj);
     if (pending == null) return;
-    fillTimer.setInitialDelay(IDLE_DELAY);
-    fillTimer.restart();
+    // Do not starve incremental prefetch on exposure-only repaints.
+    if (!fillTimer.isRunning()) {
+      fillTimer.setInitialDelay(IDLE_DELAY);
+      fillTimer.start();
+    }
   }
 
   boolean paint(Graphics g, Project proj, boolean pan, boolean measure) {
@@ -202,6 +263,8 @@ final class ViewportRasterCache {
     long started = measure ? System.nanoTime() : 0;
     final var view = view();
     if (view.isEmpty() || !ensure(request(g2, proj)) || tileCount(view) > tileLimit) return false;
+    trackView(view);
+    applyInvalidations();
     final var clip = g.getClipBounds();
     final var dirty = clip == null ? view : clip.intersection(view);
     if (dirty.isEmpty()) return true;
@@ -221,6 +284,8 @@ final class ViewportRasterCache {
     for (final var key : missing) render(key, measure);
     if (measure) renderMs = (System.nanoTime() - started) / 1_000_000.0;
     started = measure ? System.nanoTime() : 0;
+    // A simulator event may have arrived during a tile render.
+    applyInvalidations();
     // Validate all images before presenting any cached pixels.
     for (final var key : visible) if (!valid(tiles.get(key))) return false;
     for (final var key : visible) {
@@ -241,8 +306,10 @@ final class ViewportRasterCache {
     }
     if (project == null || project.getCurrentCircuit() != circuit
         || project.getCircuitState() != state || canvas.getZoomFactor() != zoom) return;
+    applyInvalidations();
     final var view = view();
     if (view.isEmpty() || tileCount(view) > tileLimit) return;
+    trackView(view);
     final var target = new Rectangle(view);
     target.grow(PAD, PAD);
     final var clipped = target.intersection(new Rectangle(0, 0, canvas.getWidth(), canvas.getHeight()));
@@ -250,7 +317,13 @@ final class ViewportRasterCache {
     final var visible = keys(view);
     final var ordered = new ArrayList<>(visible);
     if (tileCount(clipped) <= tileLimit) {
-      for (final var key : keys(clipped)) if (!visible.contains(key)) ordered.add(key);
+      final var margin = keys(clipped);
+      margin.removeAll(visible);
+      final double focusX = view.getCenterX() + directionX * PAD;
+      final double focusY = view.getCenterY() + directionY * PAD;
+      margin.sort(java.util.Comparator.comparingDouble(key ->
+          Math.hypot(key.x() + TILE / 2.0 - focusX, key.y() + TILE / 2.0 - focusY)));
+      ordered.addAll(margin);
     }
     // Refresh access order for the whole working set before allocations.
     for (final var key : ordered) tiles.get(key);
