@@ -139,7 +139,7 @@ public class GridPainter implements PropertyChangeListener {
     if (spacing != 10 && spacing != 5 && spacing != 2.5 && spacing != 1) spacing = 10;
     final int bg = AppPreferences.GRID_BG_COLOR.get();
     final int dot = AppPreferences.GRID_DOT_COLOR.get();
-    if (layoutTile == null || tileZoom != zoom || tileSpacing != spacing
+    if (tileZoom != zoom || tileSpacing != spacing
         || tileBackground != bg || tileDot != dot) {
       layoutTile = createLayoutTile(zoom, spacing, bg, dot,
           destination instanceof AppearanceCanvas ? 384 : 96);
@@ -148,8 +148,13 @@ public class GridPainter implements PropertyChangeListener {
       tileBackground = bg;
       tileDot = dot;
     }
-    final int w = layoutTile.getWidth();
     final int origin = destination instanceof Canvas canvas ? canvas.getCanvasOriginPixels() : 0;
+    if (layoutTile == null) {
+      // No exact bounded repeat exists: render the visible grid from world coordinates.
+      paintUncachedGrid(g, clip, origin, zoom, spacing, bg, dot);
+      return;
+    }
+    final int w = layoutTile.getWidth();
     final long x0 = origin + Math.floorDiv((long) clip.x - origin, w) * w;
     final long y0 = origin + Math.floorDiv((long) clip.y - origin, w) * w;
     final long x1 = (long) clip.x + clip.width;
@@ -169,17 +174,19 @@ public class GridPainter implements PropertyChangeListener {
     if (minor < 3) minor = major * Math.ceil(3 / major);
     // Match the major grid period at the supported percentage zoom settings.
     final double period = major < 3 ? minor : major;
-    int periods = 1;
-    for (int i = 1; i <= 100 && i * period <= 512; i++) {
+    final int maxTileSize = 1024;
+    int base = 0;
+    for (int i = 1; i <= 100 && i * period <= maxTileSize + 0.000001; i++) {
       final double width = i * period;
-      if (Math.abs(width - Math.rint(width)) < 0.00001) {
-        periods = i;
+      if (Math.abs(width - Math.rint(width)) < 0.0000001) {
+        base = (int) Math.round(width);
         break;
       }
     }
-    final double base = periods * period;
-    final double span = base * Math.max(1, Math.ceil(targetTileSize / base));
-    final int w = (int) Math.max(1, Math.min(512, Math.round(span)));
+    if (base <= 0) return null;
+    final int multiples = Math.max(1, Math.min(maxTileSize / base,
+        (targetTileSize + base - 1) / base));
+    final int w = base * multiples;
     final var tile = new BufferedImage(w, w, BufferedImage.TYPE_INT_RGB);
     final var pixels = new int[w * w];
     Arrays.fill(pixels, bg);
@@ -194,6 +201,43 @@ public class GridPainter implements PropertyChangeListener {
     }
     tile.setRGB(0, 0, w, w, pixels, 0, w);
     return tile;
+  }
+
+  private static void paintUncachedGrid(Graphics g, java.awt.Rectangle clip, int origin,
+      double zoom, double spacing, int bg, int dot) {
+    final var copy = g.create();
+    try {
+      copy.setColor(new java.awt.Color(bg));
+      copy.fillRect(clip.x, clip.y, clip.width, clip.height);
+      final double major = 10 * zoom;
+      double minor = spacing * zoom;
+      if (minor < 3) minor = major;
+      if (minor < 3) minor = major * Math.ceil(3 / major);
+      if (minor < major) {
+        copy.setColor(new java.awt.Color(blendDot(dot, bg, 23)));
+        paintVisibleDots(copy, clip, origin, minor, 1);
+      }
+      copy.setColor(new java.awt.Color(dot));
+      paintVisibleDots(copy, clip, origin, major >= 3 ? major : minor, major >= 28 ? 2 : 1);
+    } finally {
+      copy.dispose();
+    }
+  }
+
+  private static void paintVisibleDots(Graphics g, java.awt.Rectangle clip, int origin,
+      double step, int size) {
+    if (!Double.isFinite(step) || step < 3) return;
+    final long firstX = (long) Math.floor(((double) clip.x - origin - size) / step);
+    final long firstY = (long) Math.floor(((double) clip.y - origin - size) / step);
+    final long endX = (long) Math.ceil(((double) clip.x + clip.width - origin) / step);
+    final long endY = (long) Math.ceil(((double) clip.y + clip.height - origin) / step);
+    for (long iy = firstY; iy <= endY; iy++) {
+      final int y = (int) (origin + Math.round(iy * step));
+      for (long ix = firstX; ix <= endX; ix++) {
+        final int x = (int) (origin + Math.round(ix * step));
+        g.fillRect(x, y, size, size);
+      }
+    }
   }
 
   private static void paintTileDots(int[] pixels, int w, double spacing, int color, int size) {
