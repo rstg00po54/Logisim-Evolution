@@ -122,6 +122,10 @@ public class ProjectExplorer extends JTree implements LocaleListener {
     renderer.setOpenIcon(new TreeIcon(false));
   }
 
+  public Icon getToolIcon(Tool tool) {
+    return new ToolIcon(tool);
+  }
+
   public Tool getSelectedTool() {
     final var path = getSelectionPath();
     if (path == null) return null;
