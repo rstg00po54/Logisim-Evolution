@@ -1002,10 +1002,10 @@ public class CircuitWires {
             }
             g.setColor(color);
 
-            final int diameter = (wb.isBus() ? 4 : 3)
-                + (highlighted.containsLocation(loc) ? 2 : 0);
-            g.fillOval(loc.getX() - diameter / 2, loc.getY() - diameter / 2,
-                diameter, diameter);
+            final boolean marked = highlighted.containsLocation(loc);
+            GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
+                (wb.isBus() ? 3.0 : 2.5) + (marked ? 1.0 : 0.0),
+                (wb.isBus() ? 4.5 : 3.5) + (marked ? 1.0 : 0.0));
           }
         }
       }
@@ -1054,10 +1054,10 @@ public class CircuitWires {
               } else {
                 g.setColor(wireBundle.isBus() ? Value.multiColor : Color.BLACK);
               }
-              final int diameter = (wireBundle.isBus() ? 4 : 3)
-                  + (highlighted.containsLocation(loc) ? 2 : 0);
-              g.fillOval(loc.getX() - diameter / 2, loc.getY() - diameter / 2,
-                  diameter, diameter);
+              final boolean marked = highlighted.containsLocation(loc);
+              GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
+                  (wireBundle.isBus() ? 3.0 : 2.5) + (marked ? 1.0 : 0.0),
+                  (wireBundle.isBus() ? 4.5 : 3.5) + (marked ? 1.0 : 0.0));
             }
           }
         }
