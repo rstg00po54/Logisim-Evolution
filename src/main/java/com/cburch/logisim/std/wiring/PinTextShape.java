@@ -7,19 +7,25 @@
 
 package com.cburch.logisim.std.wiring;
 
+import com.cburch.draw.model.HandleGesture;
 import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.logisim.circuit.CircuitState;
 import com.cburch.logisim.circuit.appear.DynamicElement;
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.data.Bounds;
+import com.cburch.logisim.data.Location;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.util.LocaleManager;
 import com.cburch.logisim.util.UnmodifiableList;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.geom.Line2D;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -137,7 +143,7 @@ public class PinTextShape extends DynamicElement {
     final String coordinate = "(" + loc.getX() + "," + loc.getY() + ")";
     final String shortName = direction + " "
         + (name == null || name.isBlank() ? coordinate : name);
-    if (!full) return shortName;
+    if (!full) return name == null || name.isBlank() ? coordinate : name;
     final var result = new StringBuilder();
     for (int i = 0; i < path.elt.length - 1; i++) {
       final var part = path.elt[i];
@@ -164,26 +170,76 @@ public class PinTextShape extends DynamicElement {
     return labels.getOrDefault(number, Long.toUnsignedString(number));
   }
 
+  private static boolean darkCanvas() {
+    final var bg = new Color(AppPreferences.GRID_BG_COLOR.get());
+    return 299 * bg.getRed() + 587 * bg.getGreen() + 114 * bg.getBlue() < 128000;
+  }
+
+  private void fitFont(Graphics g, String text) {
+    g.setFont(labelFont);
+    final var fm = g.getFontMetrics();
+    final int w = bounds.getWidth(), h = bounds.getHeight();
+    final int textWidth = fm.stringWidth(text);
+    if (textWidth > Math.max(1, w - 4) || fm.getHeight() > h - 2) {
+      final float scale = Math.min((float) Math.max(1, w - 4) / Math.max(1, textWidth),
+          (float) (h - 2) / Math.max(1, fm.getHeight()));
+      g.setFont(labelFont.deriveFont(Math.max(1.0f, labelFont.getSize2D() * scale)));
+    }
+  }
+
+  @Override
+  public void paint(Graphics g, HandleGesture gesture) {
+    paintText(g, sourceDescription(false), true);
+  }
+
   @Override
   public void paintDynamic(Graphics g, CircuitState state) {
+    paintText(g, textFor(state), false);
+  }
+
+  private void paintText(Graphics g, String text, boolean editor) {
     final var copy = g.create();
     try {
-      final String text = textFor(state);
       final int x = bounds.getX(), y = bounds.getY();
       final int w = bounds.getWidth(), h = bounds.getHeight();
       copy.clipRect(x, y, w, h);
-      copy.setColor(DrawAttr.appearanceColor(labelColor, true));
-      copy.setFont(labelFont);
-      var fm = copy.getFontMetrics();
-      final int textWidth = fm.stringWidth(text);
-      if (textWidth > Math.max(1, w - 4) || fm.getHeight() > h - 2) {
-        final float scale = Math.min((float) Math.max(1, w - 4) / Math.max(1, textWidth),
-            (float) (h - 2) / Math.max(1, fm.getHeight()));
-        copy.setFont(labelFont.deriveFont(Math.max(1.0f, labelFont.getSize2D() * scale)));
-        fm = copy.getFontMetrics();
-      }
+      copy.setColor(editor ? (darkCanvas() ? new Color(0x00e5ed) : new Color(0x007e8c))
+          : DrawAttr.appearanceColor(labelColor, true));
+      fitFont(copy, text);
+      final var fm = copy.getFontMetrics();
       copy.drawString(text, x + (w - fm.stringWidth(text)) / 2,
           y + (h - fm.getHeight()) / 2 + fm.getAscent());
+    } finally {
+      copy.dispose();
+    }
+  }
+
+  /** Editor-only association guide. Never part of the symbol, its bounds, or its nets. */
+  public void paintBindingGuide(Graphics2D g, Location port, double zoom) {
+    if (!Double.isFinite(zoom) || zoom <= 0) return;
+    final var copy = (Graphics2D) g.create();
+    try {
+      final String text = sourceDescription(false);
+      fitFont(copy, text);
+      final var fm = copy.getFontMetrics();
+      final double cx = bounds.getX() + bounds.getWidth() / 2.0;
+      final double cy = bounds.getY() + bounds.getHeight() / 2.0;
+      final double dx = port.getX() - cx, dy = port.getY() - cy;
+      if (dx == 0 && dy == 0) return;
+      // Start just beyond the visible text rather than covering its glyphs.
+      final double pad = Math.max(1.0, 3.0 / zoom);
+      final double halfW = Math.min(bounds.getWidth(), fm.stringWidth(text)) / 2.0 + pad;
+      final double halfH = Math.min(bounds.getHeight(), fm.getHeight()) / 2.0 + pad;
+      final double t = Math.min(dx == 0 ? Double.POSITIVE_INFINITY : halfW / Math.abs(dx),
+          dy == 0 ? Double.POSITIVE_INFINITY : halfH / Math.abs(dy));
+      if (t >= 1) return;
+      final float width = (float) Math.min(1.0, 1.5 / zoom);
+      final float dash = (float) (9.0 / zoom);
+      final float gap = (float) (6.0 / zoom);
+      copy.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+          10.0f, new float[] {dash, gap}, 0));
+      copy.setColor(darkCanvas() ? new Color(0xeeeeee) : new Color(0x606060));
+      copy.draw(new Line2D.Double(cx + t * dx, cy + t * dy, port.getX(), port.getY()));
     } finally {
       copy.dispose();
     }
