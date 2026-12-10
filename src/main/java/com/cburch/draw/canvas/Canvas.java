@@ -11,18 +11,19 @@ package com.cburch.draw.canvas;
 
 import com.cburch.draw.model.CanvasModel;
 import com.cburch.draw.model.CanvasObject;
-import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.draw.undo.UndoAction;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.prefs.AppPreferences;
-import com.cburch.logisim.util.GraphicsUtil;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.MouseEvent;
+import java.util.Objects;
+import javax.swing.UIManager;
 import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
 
@@ -101,25 +102,55 @@ public class Canvas extends JComponent {
   }
 
   public void setTooltip(Location loc, String name) {
+    if (Objects.equals(tooltipLocation, loc) && Objects.equals(tooltipName, name)) return;
     tooltipLocation = loc;
     tooltipName = name;
+    repaint(getVisibleRect());
   }
 
   private void paintTooltip(Graphics g) {
-    if (tooltipLocation == null || tooltipName == null) return;
-    g.setColor(Color.YELLOW);
-    final var x = (int) (tooltipLocation.getX() * getZoomFactor());
-    final var y = (int) (tooltipLocation.getY() * getZoomFactor());
-    final var width =
-        (int) ((tooltipName.length() * DrawAttr.FIXED_FONT_CHAR_WIDTH) * getZoomFactor());
-    final var height =
-        (int) ((DrawAttr.FIXED_FONT_HEIGHT + DrawAttr.FIXED_FONT_HEIGHT >> 1) * getZoomFactor());
-    g.fillRect(x, y, width, height);
-    g.setColor(Color.BLUE);
-    g.setFont(
-        DrawAttr.DEFAULT_FIXED_PICH_FONT.deriveFont(
-            (float) (getZoomFactor() * DrawAttr.FIXED_FONT_HEIGHT)));
-    GraphicsUtil.drawText(g, tooltipName, x + 2, y, GraphicsUtil.H_LEFT, GraphicsUtil.V_TOP);
+    if (tooltipLocation == null || tooltipName == null || tooltipName.isBlank()) return;
+    final var view = getVisibleRect();
+    if (view.width < 20 || view.height < 20) return;
+    final var copy = g.create();
+    try {
+      // Tooltips are UI overlays, not schematic shapes: never scale their font with zoom.
+      final var uiFont = UIManager.getFont("ToolTip.font");
+      copy.setFont(uiFont == null ? new Font(Font.SANS_SERIF, Font.PLAIN, 12) : uiFont);
+      if (copy instanceof Graphics2D g2) {
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+            RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      }
+      final var fm = copy.getFontMetrics();
+      String text = tooltipName;
+      final int maxTextWidth = Math.max(1, view.width - 20);
+      if (fm.stringWidth(text) > maxTextWidth) {
+        while (text.length() > 1 && fm.stringWidth(text + "…") > maxTextWidth) {
+          text = text.substring(0, text.offsetByCodePoints(text.length(), -1));
+        }
+        text += "…";
+      }
+      final int width = Math.min(view.width - 4, fm.stringWidth(text) + 12);
+      final int height = Math.min(view.height - 4, fm.getHeight() + 8);
+      final int anchorX = (int) Math.round(tooltipLocation.getX() * getZoomFactor());
+      final int anchorY = (int) Math.round(tooltipLocation.getY() * getZoomFactor());
+      int x = anchorX + 12;
+      int y = anchorY + 12;
+      if (x + width > view.x + view.width - 2) x = anchorX - width - 12;
+      if (y + height > view.y + view.height - 2) y = anchorY - height - 12;
+      x = Math.max(view.x + 2, Math.min(x, view.x + view.width - width - 2));
+      y = Math.max(view.y + 2, Math.min(y, view.y + view.height - height - 2));
+      final boolean dark = AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+      copy.setColor(dark ? new Color(0x242a2d) : new Color(0xf5f5f5));
+      copy.fillRoundRect(x, y, width, height, 8, 8);
+      copy.setColor(dark ? new Color(0x59666c) : new Color(0xaaaaaa));
+      copy.drawRoundRect(x, y, width - 1, height - 1, 8, 8);
+      copy.setColor(dark ? new Color(0xe6e9e6) : new Color(0x222222));
+      copy.clipRect(x + 4, y + 2, Math.max(1, width - 8), Math.max(1, height - 4));
+      copy.drawString(text, x + 6, y + 4 + fm.getAscent());
+    } finally {
+      copy.dispose();
+    }
   }
 
   protected void paintForeground(Graphics g) {
