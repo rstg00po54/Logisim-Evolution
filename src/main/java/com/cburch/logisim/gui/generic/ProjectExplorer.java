@@ -83,13 +83,20 @@ public class ProjectExplorer extends JTree implements LocaleListener {
   /** Expansion state the tree had before filtering started, to be brought back once it is over. */
   private List<TreePath> unfilteredExpandedPaths = null;
 
+  public enum View { ALL, CIRCUITS, LIBRARIES }
+
   public ProjectExplorer(Project proj, boolean showMouseTools) {
+    this(proj, showMouseTools, View.ALL);
+  }
+
+  public ProjectExplorer(Project proj, boolean showMouseTools, View view) {
     super();
     this.proj = proj;
 
-    setModel(new ProjectExplorerModel(proj, this, showMouseTools));
+    setModel(new ProjectExplorerModel(proj, this, showMouseTools, view));
     getModel().addTreeModelListener(myListener);
-    setRootVisible(true);
+    setRootVisible(view != View.LIBRARIES);
+    setShowsRootHandles(true);
     addMouseListener(myListener);
     addKeyListener(myListener);
     ToolTipManager.sharedInstance().registerComponent(this);
