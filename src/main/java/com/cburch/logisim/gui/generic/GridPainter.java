@@ -143,8 +143,9 @@ public class GridPainter implements PropertyChangeListener {
       tileDot = dot;
     }
     final int w = layoutTile.getWidth();
-    final long x0 = (long) Math.floorDiv(clip.x, w) * w;
-    final long y0 = (long) Math.floorDiv(clip.y, w) * w;
+    final int origin = destination instanceof Canvas canvas ? canvas.getCanvasOriginPixels() : 0;
+    final long x0 = origin + Math.floorDiv((long) clip.x - origin, w) * w;
+    final long y0 = origin + Math.floorDiv((long) clip.y - origin, w) * w;
     final long x1 = (long) clip.x + clip.width;
     final long y1 = (long) clip.y + clip.height;
     for (long y = y0; y < y1; y += w) {
