@@ -60,7 +60,7 @@ class Toolbox extends JPanel {
   private final ProjectExplorer toolbox;
   private final ProjectExplorer libraries;
   private final JPanel libraryPanel = new JPanel(new BorderLayout());
-  private final JTabbedPane categories = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
+  private final JTabbedPane categories = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.WRAP_TAB_LAYOUT);
   private final ToolboxManip libraryManip;
   private final ArrayList<ProjectExplorerLibraryNode> categoryNodes = new ArrayList<>();
   private final ArrayList<JList<ProjectExplorerToolNode>> palettes = new ArrayList<>();
@@ -82,6 +82,9 @@ class Toolbox extends JPanel {
     libraryManip = new ToolboxManip(proj, libraries);
     libraries.setListener(libraryManip);
     categories.setMinimumSize(new Dimension(0, 0));
+    categories.setFont(categories.getFont().deriveFont(
+        (float) AppPreferences.getScaled(11)));
+    categories.putClientProperty("JTabbedPane.tabWidthMode", "compact");
     libraryPanel.add(categories, BorderLayout.CENTER);
     libraryPanel.add(new FilterPanel(), BorderLayout.SOUTH);
     libraryPanel.setMinimumSize(new Dimension(0, 0));
