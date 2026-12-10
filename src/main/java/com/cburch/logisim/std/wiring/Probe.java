@@ -134,8 +134,11 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   static final int COMPACT_CELL = 10;
   static final int COMPACT_BINARY_COLS = 8;
   private static final int DIGIT_GROUP = 4;
-  static final int GROUPED_DIGIT_WIDTH = 6;
-  private static final int GROUP_GAP = 4;
+  // The 8-unit monospaced font advances about five units per digit.
+  static final int GROUPED_DIGIT_WIDTH = 5;
+  private static final int GROUP_GAP = 3;
+  private static final int GROUPED_SUFFIX_WIDTH = 5;
+  private static final int GROUPED_PADDING = 1;
 
   static boolean isGroupedRadix(RadixOption radix) {
     return radix == RadixOption.RADIX_16 || radix == RadixOption.RADIX_8;
@@ -163,7 +166,9 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
     final boolean binary = radix == null || radix == RadixOption.RADIX_2;
     final int digits = binary ? bits : Math.max(1, radix.getMaxLength(BitWidth.create(bits)));
     final int contentWidth = binary ? Math.min(COMPACT_BINARY_COLS, bits) * COMPACT_CELL
-        : (isGroupedRadix(radix) ? groupedWidth(digits) : digits * COMPACT_CELL) + COMPACT_CELL;
+        : isGroupedRadix(radix)
+            ? groupedWidth(digits) + GROUPED_SUFFIX_WIDTH + 2 * GROUPED_PADDING
+            : (digits + 1) * COMPACT_CELL;
     final int w = ((contentWidth + COMPACT_CELL - 1) / COMPACT_CELL) * COMPACT_CELL;
     final int h = (binary ? (bits + COMPACT_BINARY_COLS - 1) / COMPACT_BINARY_COLS : 1)
         * COMPACT_CELL;
@@ -180,12 +185,16 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   }
 
   static int compactDigitRight(Bounds b, RadixOption radix, int bits) {
-    final int right = b.getX() + b.getWidth()
-        - (radix == null || radix == RadixOption.RADIX_2 ? 0 : COMPACT_CELL);
-    if (!isGroupedRadix(radix)) return right;
+    if (!isGroupedRadix(radix)) {
+      return b.getX() + b.getWidth()
+          - (radix == null || radix == RadixOption.RADIX_2 ? 0 : COMPACT_CELL);
+    }
     final int digits = Math.max(1, radix.getMaxLength(BitWidth.create(Math.max(1, bits))));
-    // Center the compact digit run in the grid-rounded body, excluding the suffix.
-    return right - Math.max(0, (right - b.getX() - groupedWidth(digits)) / 2);
+    final int digitWidth = groupedWidth(digits);
+    // Center the digits and suffix as a single run. The suffix directly
+    // follows the least significant digit instead of occupying a grid cell.
+    return b.getX() + Math.max(0, (b.getWidth() - digitWidth - GROUPED_SUFFIX_WIDTH) / 2)
+        + digitWidth;
   }
 
   static void paintCompactValue(InstancePainter painter, Value value, Bounds b, int bits) {
@@ -221,7 +230,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
         g.setColor(value.isFullyDefined() ? base : value.getColor());
         if (isGroupedRadix(radix)) {
           for (int k = 0; k < digits.length(); k++) {
-            final int x = groupedDigitLeft(right, k) + GROUPED_DIGIT_WIDTH / 2;
+            final double x = groupedDigitLeft(right, k) + GROUPED_DIGIT_WIDTH / 2.0;
             if (x < b.getX()) break;
             GraphicsUtil.drawVisualCenteredText(g, digits.substring(digits.length() - 1 - k,
                 digits.length() - k), x, bottom - COMPACT_CELL / 2);
@@ -231,8 +240,9 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
         }
         g.setColor(new Color(0x8298a8));
         g.setFont(Pin.CANVAS_VALUE_FONT.deriveFont(6f));
-        GraphicsUtil.drawVisualCenteredText(g, radix.getIndexChar(),
-            b.getX() + b.getWidth() - COMPACT_CELL / 2, bottom - COMPACT_CELL / 2);
+        final double suffixX = isGroupedRadix(radix) ? right + GROUPED_SUFFIX_WIDTH / 2.0
+            : b.getX() + b.getWidth() - COMPACT_CELL / 2.0;
+        GraphicsUtil.drawVisualCenteredText(g, radix.getIndexChar(), suffixX, bottom - COMPACT_CELL / 2);
       }
     } finally {
       g.dispose();
