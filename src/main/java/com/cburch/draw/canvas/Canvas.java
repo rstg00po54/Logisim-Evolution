@@ -84,6 +84,10 @@ public class Canvas extends JComponent {
     return 1.0; // subclass will have to override this
   }
 
+  public int worldToCanvasPixel(int coordinate) {
+    return (int) Math.round(coordinate * getZoomFactor());
+  }
+
   protected void paintBackground(Graphics g) {
     if (AppPreferences.AntiAliassing.getBoolean()) {
       final var g2 = (Graphics2D) g;
@@ -132,8 +136,8 @@ public class Canvas extends JComponent {
       }
       final int width = Math.min(view.width - 4, fm.stringWidth(text) + 12);
       final int height = Math.min(view.height - 4, fm.getHeight() + 8);
-      final int anchorX = (int) Math.round(tooltipLocation.getX() * getZoomFactor());
-      final int anchorY = (int) Math.round(tooltipLocation.getY() * getZoomFactor());
+      final int anchorX = worldToCanvasPixel(tooltipLocation.getX());
+      final int anchorY = worldToCanvasPixel(tooltipLocation.getY());
       int x = anchorX + 12;
       int y = anchorY + 12;
       if (x + width > view.x + view.width - 2) x = anchorX - width - 12;
