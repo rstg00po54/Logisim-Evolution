@@ -32,6 +32,7 @@ public class CanvasPane extends JScrollPane {
   private final ZoomListener zoomListener;
   private ZoomModel zoomModel;
   private Point appearanceZoomAnchor;
+  private Point layoutZoomAnchor;
   private static final boolean PROFILE_APPEARANCE = Boolean.getBoolean("logisim.appearance.profile");
 
   public CanvasPane(CanvasPaneContents contents) {
@@ -98,6 +99,39 @@ public class CanvasPane extends JScrollPane {
     return contents instanceof com.cburch.logisim.gui.appear.AppearanceCanvas;
   }
 
+  // Anchor is in viewport pixels, not world or virtual canvas coordinates.
+  public void zoomLayoutSteps(Point anchor, int steps) {
+    if (zoomModel == null || steps == 0) return;
+    final var choices = zoomModel.getZoomOptions();
+    double target = zoomModel.getZoomFactor();
+    final int direction = Integer.signum(steps);
+    for (int n = 0; n < Math.min(32, Math.abs(steps)); n++) {
+      final double old = target;
+      if (direction > 0) {
+        for (final var choice : choices) {
+          if (choice > target * 100.0 * 1.001) {
+            target = choice / 100.0;
+            break;
+          }
+        }
+      } else {
+        for (int i = choices.size() - 1; i >= 0; i--) {
+          if (choices.get(i) < target * 100.0 * 0.999) {
+            target = choices.get(i) / 100.0;
+            break;
+          }
+        }
+      }
+      if (old == target) break;
+    }
+    layoutZoomAnchor = anchor;
+    try {
+      zoomModel.setZoomFactor(target);
+    } finally {
+      layoutZoomAnchor = null;
+    }
+  }
+
   private void updateAppearanceZoom(double oldZoom, double newZoom) {
     final long started = PROFILE_APPEARANCE ? System.nanoTime() : 0L;
     final var viewport = getViewport();
@@ -151,6 +185,28 @@ public class CanvasPane extends JScrollPane {
           return;
         }
         final var oldZoom = (Double) e.getOldValue();
+        if (contents instanceof com.cburch.logisim.gui.main.Canvas canvas) {
+          final var viewport = getViewport();
+          final var before = viewport.getViewRect();
+          final var anchor = layoutZoomAnchor != null ? layoutZoomAnchor
+              : new Point(before.width / 2, before.height / 2);
+          final double newZoom = (Double) e.getNewValue();
+          final double ratio = newZoom / oldZoom;
+          final int oldOrigin = (int) Math.round(com.cburch.logisim.gui.main.Canvas.VIRTUAL_ORIGIN * oldZoom);
+          final int newOrigin = canvas.getCanvasOriginPixels();
+          final int x = (int) Math.round(
+              newOrigin + (before.x + (double) anchor.x - oldOrigin) * ratio - anchor.x);
+          final int y = (int) Math.round(
+              newOrigin + (before.y + (double) anchor.y - oldOrigin) * ratio - anchor.y);
+          contents.recomputeSize();
+          final var size = viewport.getView().getPreferredSize();
+          final var extent = viewport.getExtentSize();
+          if (!size.equals(viewport.getViewSize())) viewport.setViewSize(size);
+          viewport.setViewPosition(new Point(
+              Math.max(0, Math.min(x, size.width - extent.width)),
+              Math.max(0, Math.min(y, size.height - extent.height))));
+          return;
+        }
         var r = getViewport().getViewRect();
         final var cx = (r.x + r.width / 2) / oldZoom;
         final var cy = (r.y + r.height / 2) / oldZoom;
@@ -160,10 +216,6 @@ public class CanvasPane extends JScrollPane {
         final var hv = (int) (cx * newZoom) - r.width / 2;
         final var vv = (int) (cy * newZoom) - r.height / 2;
         contents.recomputeSize();
-        if (contents instanceof com.cburch.logisim.gui.main.Canvas) {
-          getViewport().setViewSize(getViewport().getView().getPreferredSize());
-          getViewport().doLayout();
-        }
         getHorizontalScrollBar().setValue(hv);
         getVerticalScrollBar().setValue(vv);
       } else if (prop.equals(ZoomModel.CENTER)) {
