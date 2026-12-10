@@ -13,6 +13,7 @@ import com.cburch.hex.HexModel;
 import com.cburch.hex.HexModelListener;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.instance.InstanceData;
+import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.util.GraphicsUtil;
 import com.cburch.logisim.util.StringUtil;
 import java.awt.Color;
@@ -223,11 +224,26 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
       calculateDisplayParameters(g, offsetX, offsetY, displayWidth, displayHeight);
     final var blockHeight = nrOfLines * (charHeight + 2);
     final var totalNrOfEntries = (1 << getAddrBits());
-    g.setColor(Color.LIGHT_GRAY);
+    // Match the schematic canvas rather than the native window theme.
+    // This also preserves the light palette when print-view colors are active.
+    final var canvasColor = new Color(AppPreferences.GRID_BG_COLOR.get());
+    final boolean dark = 299 * canvasColor.getRed() + 587 * canvasColor.getGreen()
+        + 114 * canvasColor.getBlue() < 128000;
+    final var panelColor = dark ? new Color(0x101617) : Color.LIGHT_GRAY;
+    final var addressBackground = dark ? new Color(0x152122) : panelColor;
+    final var dividerColor = dark ? new Color(0x344b4c) : Color.DARK_GRAY;
+    final var dataColor = dark ? new Color(0xdadfda) : Color.BLACK;
+    final var addressColor = dark ? new Color(0x83c6cb) : Color.BLACK;
+    final var activeColor = dark ? new Color(0x185b56) : Color.DARK_GRAY;
+    g.setColor(panelColor);
     g.fillRect(leftX + xOffset, topY + yOffset, dataBlockSize + addrBlockSize, blockHeight);
-    g.setColor(Color.DARK_GRAY);
+    if (dark) {
+      g.setColor(addressBackground);
+      g.fillRect(leftX + xOffset, topY + yOffset, addrBlockSize, blockHeight);
+    }
+    g.setColor(dividerColor);
     g.drawRect(leftX + xOffset + addrBlockSize, topY + yOffset, dataBlockSize, blockHeight);
-    g.setColor(Color.BLACK);
+    g.setColor(dataColor);
     /* draw the addresses */
     int addr = (int) curScroll;
     if ((addr + (nrOfLines * nrDataSymbolsEachLine)) > totalNrOfEntries) {
@@ -241,6 +257,7 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
     int firstx = leftX + getFirstXoffset();
     for (var i = 0; i < nrOfLines; i++) {
       /* Draw address */
+      g.setColor(addressColor);
       GraphicsUtil.drawText(
           g,
           StringUtil.toHexString(getAddrBits(), addr),
@@ -249,13 +266,14 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
           GraphicsUtil.H_CENTER,
           GraphicsUtil.V_CENTER);
       /* Draw data */
+      g.setColor(dataColor);
       for (var j = 0; j < nrDataSymbolsEachLine; j++) {
         long value = contents.get(addr + j);
         if (isValidAddr(addr + j)) {
 
           if (highLight((addr + j), nrItemsToHighlight)) {
             final var dataBounds = getDataBound(leftX, topY, i, j);
-            g.setColor(Color.DARK_GRAY);
+            g.setColor(activeColor);
             g.fillRect(
                 dataBounds.getX(),
                 dataBounds.getY(),
@@ -269,7 +287,7 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
                 firsty + i * yinc,
                 GraphicsUtil.H_CENTER,
                 GraphicsUtil.V_CENTER);
-            g.setColor(Color.BLACK);
+            g.setColor(dataColor);
           } else {
             GraphicsUtil.drawText(
                 g,
