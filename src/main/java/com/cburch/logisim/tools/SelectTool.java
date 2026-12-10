@@ -402,17 +402,19 @@ public class SelectTool extends Tool {
     final var result = gesture.forceRequest(dx, dy);
     clearCanvasMessage(canvas, dx, dy);
     if (result == null) return;
-    if (!result.getUnconnectedLocations().isEmpty()) {
+    // Match mouse dragging: apply the best available reroute even if some
+    // connections cannot be maintained. Warn rather than block small nudges.
+    final boolean incomplete = !result.getUnconnectedLocations().isEmpty();
+    canvas.setErrorMessage(null);
+    proj.doAction(SelectionActions.translate(sel, dx, dy, result.getReplacementMap()));
+    if (incomplete) {
       canvas.setErrorMessage(new StringGetter() {
         @Override
         public String toString() {
-          return "Cannot move selection without disconnecting wires.";
+          return "Moved selection; some wires may need reconnecting.";
         }
       });
-      return;
     }
-    canvas.setErrorMessage(null);
-    proj.doAction(SelectionActions.translate(sel, dx, dy, result.getReplacementMap()));
     proj.repaintCanvas();
   }
 
