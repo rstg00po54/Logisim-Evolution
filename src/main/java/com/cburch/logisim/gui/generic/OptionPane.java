@@ -15,6 +15,8 @@ import java.awt.Component;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Objects;
 import javax.swing.Icon;
 import javax.swing.JOptionPane;
@@ -219,6 +221,20 @@ public class OptionPane {
       area.height = Math.max(1, area.height - insets.top - insets.bottom);
       dialog.setLocation(area.x + Math.max(0, (area.width - dialog.getWidth()) / 2),
           area.y + Math.max(0, (area.height - dialog.getHeight()) / 2));
+      // A startup dialog may have no visible owner or taskbar entry. Keep it
+      // above other windows until answered, instead of silently blocking startup.
+      if (dialog.isAlwaysOnTopSupported()) {
+        dialog.setAlwaysOnTop(true);
+      }
+      dialog.setAutoRequestFocus(true);
+      dialog.addWindowListener(new WindowAdapter() {
+        @Override
+        public void windowOpened(WindowEvent event) {
+          dialog.toFront();
+          dialog.requestFocus();
+          pane.selectInitialValue();
+        }
+      });
       pane.selectInitialValue();
       dialog.setVisible(true);
       final var selected = pane.getValue();
