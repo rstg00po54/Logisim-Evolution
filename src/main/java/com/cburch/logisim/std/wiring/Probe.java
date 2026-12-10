@@ -307,6 +307,9 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
 
   @Override
   public Object getDefaultAttributeValue(Attribute<?> attr, LogisimVersion ver) {
+    // Keep the historical XML default: old probes without a radix attribute
+    // are binary, and new hexadecimal probes are saved with an explicit radix.
+    if (attr == RadixOption.ATTRIBUTE) return RadixOption.RADIX_2;
     return attr.equals(ProbeAttributes.PROBEAPPEARANCE)
         ? ProbeAttributes.getDefaultProbeAppearance()
         : super.getDefaultAttributeValue(attr, ver);
@@ -416,6 +419,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   @Override
   public AttributeSet createAttributeSet() {
     AttributeSet attrs = new ProbeAttributes();
+    attrs.setValue(RadixOption.ATTRIBUTE, RadixOption.RADIX_16);
     attrs.setValue(ProbeAttributes.PROBEAPPEARANCE, ProbeAttributes.getDefaultProbeAppearance());
     return attrs;
   }
