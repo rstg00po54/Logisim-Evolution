@@ -11,6 +11,7 @@ package com.cburch.logisim.std.memory;
 
 import static com.cburch.logisim.std.Strings.S;
 
+import com.cburch.logisim.circuit.Wire;
 import com.cburch.logisim.circuit.appear.DynamicElement;
 import com.cburch.logisim.circuit.appear.DynamicElementProvider;
 import com.cburch.logisim.data.Attribute;
@@ -70,74 +71,83 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
       boolean negActive,
       boolean hasWE,
       Value value) {
-    final var dq_widtdqWidth = (nrOfBits == 1) ? 2 : 5;
-    final var len = (nrOfBits + 3) / 4;
-    final var wid = 8 * len + 2;
-    final var xoff = (60 - wid) / 2;
-    final var g = painter.getGraphics();
-    if (painter.getShowState() && (value != null)) {
-      if (value.isFullyDefined()) g.setColor(Color.LIGHT_GRAY);
-      else if (value.isErrorValue()) g.setColor(Color.RED);
-      else g.setColor(Color.BLUE);
-      g.fillRect(x + xoff, y + 1, wid, 16);
-      if (value.isFullyDefined()) g.setColor(Color.DARK_GRAY);
-      else g.setColor(Color.YELLOW);
-      var str = "";
-      if (value.isFullyDefined()) str = StringUtil.toHexString(nrOfBits, value.toLongValue());
-      else {
-        for (int i = 0; i < len; i++) str = str.concat("?");
-      }
-      GraphicsUtil.drawCenteredText(g, str, x + 30, y + 8);
-    }
-    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    GraphicsUtil.switchToWidth(g, 2);
-    if (nrOfBits > 1) {
-      g.drawLine(x + 15, y + 80, x + 15, y + 85);
-      g.drawLine(x + 15, y + 85, x + 55, y + 85);
-      g.drawLine(x + 55, y + 25, x + 55, y + 85);
-      g.drawLine(x + 50, y + 25, x + 55, y + 25);
-      if (nrOfBits > 2) {
-        g.drawLine(x + 20, y + 85, x + 20, y + 90);
-        g.drawLine(x + 20, y + 90, x + 60, y + 90);
-        g.drawLine(x + 60, y + 30, x + 60, y + 90);
-        g.drawLine(x + 55, y + 30, x + 60, y + 30);
-      }
-      g.setColor(Value.multiColor);
-    }
-    GraphicsUtil.switchToWidth(g, dq_widtdqWidth);
-    g.drawLine(x, y + 30, x + 8, y + 30);
-    g.drawLine(x + 52, y + 30, x + 60, y + 30);
-    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    GraphicsUtil.switchToWidth(g, 2);
-    g.drawRect(x + 10, y + 20, 40, 60);
-    GraphicsUtil.switchToWidth(g, 1);
-    GraphicsUtil.drawCenteredText(g, "D", x + 18, y + 28);
-    GraphicsUtil.drawCenteredText(g, "Q", x + 41, y + 28);
-    GraphicsUtil.switchToWidth(g, 2);
-    g.drawLine(x + 30, y + 81, x + 30, y + 90);
-    GraphicsUtil.switchToWidth(g, 1);
-    g.setColor(new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()));
-    GraphicsUtil.drawCenteredText(g, "R", x + 30, y + 68);
-    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    if (hasWE) {
-      GraphicsUtil.drawCenteredText(g, "WE", x + 22, y + 48);
-      GraphicsUtil.switchToWidth(g, 2);
-      g.drawLine(x, y + 50, x + 9, y + 50);
+    final var g = painter.getGraphics().create();
+    try {
+      final var outline = new Color(AppPreferences.COMPONENT_COLOR.get());
+      final boolean dark = AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+      final var lead = dark ? new Color(0x259a9a) : outline;
+      final var text = dark ? new Color(0xe6e9e6) : Color.BLACK;
+      final var font = g.getFont();
+      final boolean bus = nrOfBits > 1;
+
+      // Keep the original component body and all electrical anchors.
+      g.setColor(outline);
       GraphicsUtil.switchToWidth(g, 1);
+      g.drawRect(x + 10, y + 20, 40, 60);
+
+      g.setColor(bus ? Value.multiColor : lead);
+      Wire.useRenderStroke(g, bus, false);
+      g.drawLine(x, y + 30, x + 10, y + 30);
+      g.drawLine(x + 50, y + 30, x + 60, y + 30);
+
+      g.setColor(lead);
+      Wire.useRenderStroke(g, false, false);
+      g.drawLine(x + 30, y + 80, x + 30, y + 90);
+      if (hasWE) g.drawLine(x, y + 50, x + 10, y + 50);
+      if (!negActive) {
+        g.drawLine(x, y + 70, x + 10, y + 70);
+      } else {
+        g.drawLine(x, y + 70, x + 6, y + 70);
+        g.setColor(outline);
+        GraphicsUtil.switchToWidth(g, 1);
+        g.drawOval(x + 6, y + 68, 4, 4);
+      }
+
+      g.setColor(text);
+      g.setFont(font.deriveFont(7.0f));
+      GraphicsUtil.drawText(g, "D", x + 14, y + 30,
+          GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
+      GraphicsUtil.drawText(g, "Q", x + 46, y + 30,
+          GraphicsUtil.H_RIGHT, GraphicsUtil.V_CENTER);
+      GraphicsUtil.drawCenteredText(g, "R", x + 30, y + 74);
+      if (hasWE) {
+        GraphicsUtil.drawText(g, "WE", x + 14, y + 50,
+            GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
+      }
+      if (!isLatch) {
+        g.setColor(outline);
+        GraphicsUtil.switchToWidth(g, 1);
+        g.drawPolyline(new int[] {x + 10, x + 16, x + 10},
+            new int[] {y + 66, y + 70, y + 74}, 3);
+      } else {
+        g.setColor(text);
+        GraphicsUtil.drawText(g, "E", x + 14, y + 70,
+            GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
+      }
+
+      // Display the current value inside the symbol, without a filled badge.
+      g.setColor(text);
+      if (painter.getShowState() && value != null) {
+        final int digits = (nrOfBits + 3) / 4;
+        final String str = value.isFullyDefined()
+            ? StringUtil.toHexString(nrOfBits, value.toLongValue())
+            : "?".repeat(digits);
+        if (!value.isFullyDefined()) g.setColor(value.getColor());
+        g.setFont(font.deriveFont(str.length() > 8 ? 6.0f : 8.0f));
+        final int rows = Math.max(1, (str.length() + 7) / 8);
+        for (int row = 0; row < rows; row++) {
+          final int start = row * 8;
+          final int end = Math.min(start + 8, str.length());
+          GraphicsUtil.drawCenteredText(g, str.substring(start, end),
+              x + 30, y + 40 + row * 8);
+        }
+      } else {
+        g.setFont(font.deriveFont(6.0f));
+        GraphicsUtil.drawCenteredText(g, nrOfBits + " bit", x + 30, y + 40);
+      }
+    } finally {
+      g.dispose();
     }
-    if (!isLatch) {
-      painter.drawClockSymbol(x + 10, y + 70);
-    } else {
-      GraphicsUtil.drawCenteredText(g, "E", x + 18, y + 68);
-    }
-    if (!negActive) {
-      GraphicsUtil.switchToWidth(g, 2);
-      g.drawLine(x, y + 70, x + 9, y + 70);
-    } else {
-      GraphicsUtil.switchToWidth(g, 2);
-      g.drawOval(x, y + 65, 10, 10);
-    }
-    GraphicsUtil.switchToWidth(g, 1);
   }
 
   public void drawRegisterClassic(InstancePainter painter) {
