@@ -70,6 +70,8 @@ public class SelectTool extends Tool {
   private static final Color COLOR_COMPUTING = new Color(96, 192, 96);
   private static final Color COLOR_RECT_SELECT = new Color(0, 64, 128, 255);
   private static final Color BACKGROUND_RECT_SELECT = new Color(192, 192, 255, 192);
+  private static final Color COLOR_CROSS_SELECT = new Color(32, 160, 96);
+  private static final Color BACKGROUND_CROSS_SELECT = new Color(32, 160, 96, 65);
 
   private static final SelectIcon ICON = new SelectIcon();
 
@@ -159,6 +161,24 @@ public class SelectTool extends Tool {
     moveGesture = null;
   }
 
+  private Bounds selectionBounds() {
+    return Bounds.create(Math.min(start.getX(), start.getX() + curDx),
+        Math.min(start.getY(), start.getY() + curDy),
+        Math.abs(curDx) + 1, Math.abs(curDy) + 1);
+  }
+
+  // Use the same test for preview, selection, and deselection. Right-to-left
+  // drags select intersecting objects; left-to-right drags require containment.
+  private boolean matchesSelection(Component component, Bounds area, Graphics g) {
+    final var b = component.getBounds(g);
+    if (curDx >= 0) return area.contains(b);
+    if (b == Bounds.EMPTY_BOUNDS) return false;
+    return area.getX() <= b.getX() + Math.max(1, b.getWidth()) - 1
+        && b.getX() <= area.getX() + area.getWidth() - 1
+        && area.getY() <= b.getY() + Math.max(1, b.getHeight()) - 1
+        && b.getY() <= area.getY() + area.getHeight() - 1;
+  }
+
   @Override
   public void draw(Canvas canvas, ComponentDrawContext context) {
     final var proj = canvas.getProject();
@@ -207,25 +227,29 @@ public class SelectTool extends Tool {
       }
 
       final var gBase = context.getGraphics();
+      final boolean crossing = dx < 0;
+      final var outline = crossing ? COLOR_CROSS_SELECT : COLOR_RECT_SELECT;
       int w = right - left - 1;
       int h = bot - top - 1;
       if (w > 2 && h > 2) {
-        gBase.setColor(BACKGROUND_RECT_SELECT);
+        gBase.setColor(crossing ? BACKGROUND_CROSS_SELECT : BACKGROUND_RECT_SELECT);
         gBase.fillRect(left + 1, top + 1, w - 1, h - 1);
       }
 
       final var circ = canvas.getCircuit();
-      final var bds = Bounds.create(left, top, right - left, bot - top);
-      for (final var c : circ.getAllWithin(bds)) {
+      final var bds = selectionBounds();
+      for (final var c : circ.getComponents()) {
+        if (!matchesSelection(c, bds, gBase)) continue;
         final var cloc = c.getLocation();
         final var gDup = gBase.create();
         context.setGraphics(gDup);
         c.getFactory()
-            .drawGhost(context, COLOR_RECT_SELECT, cloc.getX(), cloc.getY(), c.getAttributeSet());
+            .drawGhost(context, outline, cloc.getX(), cloc.getY(), c.getAttributeSet());
         gDup.dispose();
       }
+      context.setGraphics(gBase);
 
-      gBase.setColor(COLOR_RECT_SELECT);
+      gBase.setColor(outline);
       GraphicsUtil.switchToWidth(gBase, 2);
       if (w < 0) {
         w = 0;
@@ -520,12 +544,17 @@ public class SelectTool extends Tool {
       moveGesture = null;
       proj.repaintCanvas();
     } else if (state == RECT_SELECT) {
-      final var bds = Bounds.create(start).add(start.getX() + curDx, start.getY() + curDy);
+      curDx = e.getX() - start.getX();
+      curDy = e.getY() - start.getY();
+      final var bds = selectionBounds();
       final var circuit = canvas.getCircuit();
       final var sel = proj.getSelection();
-      final var inSel = sel.getComponentsWithin(bds, g);
-      for (final var comp : circuit.getAllWithin(bds, g)) {
-        if (!inSel.contains(comp)) {
+      final var inSel = new HashSet<Component>();
+      for (final var comp : sel.getComponents()) {
+        if (matchesSelection(comp, bds, g)) inSel.add(comp);
+      }
+      for (final var comp : circuit.getComponents()) {
+        if (matchesSelection(comp, bds, g) && !inSel.contains(comp)) {
           sel.add(comp);
         }
       }
