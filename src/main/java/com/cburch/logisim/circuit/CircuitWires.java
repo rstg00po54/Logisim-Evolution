@@ -931,7 +931,20 @@ public class CircuitWires {
     g.setColor(oldColor);
   }
 
+  private static boolean wireInClip(Wire wire, java.awt.Rectangle clip) {
+    if (clip == null) return true;
+    final int minX = Math.min(wire.e0.getX(), wire.e1.getX());
+    final int minY = Math.min(wire.e0.getY(), wire.e1.getY());
+    final int maxX = Math.max(wire.e0.getX(), wire.e1.getX());
+    final int maxY = Math.max(wire.e0.getY(), wire.e1.getY());
+    return clip.intersects(minX, minY, maxX - minX + 1, maxY - minY + 1);
+  }
+
   void draw(ComponentDrawContext context, Collection<Component> hidden) {
+    final var clip = context.getScreenCull();
+    final boolean measure = context.measuresRendering();
+    final long started = measure ? System.nanoTime() : 0;
+    int drawn = 0;
     final var showState = context.getShowState();
     final var state = context.getCircuitState();
     final var g = (Graphics2D) context.getGraphics();
@@ -943,6 +956,8 @@ public class CircuitWires {
     final var isValid = cmap.isValid();
     if (CollectionUtil.isNullOrEmpty(hidden)) {
       for (final var wire : wires) {
+        if (!wireInClip(wire, clip)) continue;
+        drawn++;
         final var s = wire.e0;
         final var t = wire.e1;
         final var wb = cmap.getBundleAt(s);
@@ -991,6 +1006,7 @@ public class CircuitWires {
       }
 
       for (final var loc : points.getAllLocations()) {
+        if (clip != null && !clip.contains(loc.getX(), loc.getY())) continue;
         if (points.getComponentCount(loc) > 2) {
           final var wb = cmap.getBundleAt(loc);
           if (wb != null) {
@@ -1011,7 +1027,8 @@ public class CircuitWires {
       }
     } else {
       for (final var wire : wires) {
-        if (!hidden.contains(wire)) {
+        if (!hidden.contains(wire) && wireInClip(wire, clip)) {
+          drawn++;
           final var s = wire.e0;
           final var t = wire.e1;
           final var wb = cmap.getBundleAt(s);
@@ -1039,6 +1056,7 @@ public class CircuitWires {
       // the problem is minor, and hidden only exists for a short
       // while at a time anyway.
       for (final var loc : points.getAllLocations()) {
+        if (clip != null && !clip.contains(loc.getX(), loc.getY())) continue;
         if (points.getComponentCount(loc) > 2) {
           var icount = 0;
           for (final var comp : points.getComponents(loc)) {
@@ -1063,6 +1081,7 @@ public class CircuitWires {
         }
       }
     }
+    if (measure) context.recordWires(drawn, wires.size(), System.nanoTime() - started);
   }
 
   // There are only two threads that need to use the connectivity map, I think:
