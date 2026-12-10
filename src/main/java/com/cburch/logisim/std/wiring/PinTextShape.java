@@ -26,6 +26,7 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.geom.Line2D;
+import java.awt.font.FontRenderContext;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +35,8 @@ import org.w3c.dom.Element;
 
 /** A display-only value-to-text label bound to a particular pin in each circuit instance. */
 public class PinTextShape extends DynamicElement {
-  private static final int DEFAULT_WIDTH = 60;
+  private static final int LEGACY_WIDTH = 60;
+  private static final FontRenderContext WIDTH_CONTEXT = new FontRenderContext(null, true, true);
   private static final int HEIGHT = 20;
   private static final String DEFAULT_MAPPING = "0=空闲;1=加;2=减";
   private static final Font DEFAULT_FONT = new Font("SansSerif", Font.PLAIN, 10);
@@ -53,17 +55,19 @@ public class PinTextShape extends DynamicElement {
   private static final Attribute<Integer> WIDTH = Attributes.forIntegerRange(
       "textWidth", new com.cburch.logisim.util.StringGetter() {
         @Override public String toString() {
-          return chinese() ? "显示宽度" : "Display width";
+          return chinese() ? "显示宽度 (0=自动)" : "Display width (0=auto)";
         }
-      }, 10, 1000);
+      }, 0, 1000);
 
+  private int manualWidth; // zero selects a stable, content-based width
   private String mapping = DEFAULT_MAPPING;
   private Map<Long, String> labels = parseMapping(DEFAULT_MAPPING);
 
   public PinTextShape(int x, int y, Path path) {
-    super(path, Bounds.create(x, y, DEFAULT_WIDTH, HEIGHT));
+    super(path, Bounds.create(x, y, LEGACY_WIDTH, HEIGHT));
     labelFont = DEFAULT_FONT;
     labelColor = Color.BLACK;
+    bounds = Bounds.create(x, y, automaticWidth(), HEIGHT);
   }
 
   private static boolean chinese() {
@@ -107,7 +111,7 @@ public class PinTextShape extends DynamicElement {
   public <V> V getValue(Attribute<V> attr) {
     if (attr == SOURCE) return (V) sourceDescription(true);
     if (attr == MAPPING) return (V) mapping;
-    if (attr == WIDTH) return (V) Integer.valueOf(bounds.getWidth());
+    if (attr == WIDTH) return (V) Integer.valueOf(manualWidth);
     return super.getValue(attr);
   }
 
@@ -116,10 +120,13 @@ public class PinTextShape extends DynamicElement {
     if (attr == MAPPING) {
       mapping = value == null ? "" : (String) value;
       labels = parseMapping(mapping);
+      updateWidth();
     } else if (attr == WIDTH) {
-      bounds = Bounds.create(bounds.getX(), bounds.getY(), (Integer) value, HEIGHT);
+      manualWidth = Math.max(0, Math.min(1000, (Integer) value));
+      updateWidth();
     } else {
       super.updateValue(attr, value);
+      if (attr == StdAttr.LABEL_FONT) updateWidth();
     }
   }
 
@@ -178,6 +185,27 @@ public class PinTextShape extends DynamicElement {
     }
     final long number = value.toLongValue();
     return labels.getOrDefault(number, Long.toUnsignedString(number));
+  }
+
+  private int automaticWidth() {
+    // Use configuration, not live values: subcircuit bounds are shared by
+    // all instances and must not change while the simulator is running.
+    double max = labelFont.getStringBounds(sourceDescription(false), WIDTH_CONTEXT).getWidth();
+    final var leaf = path.leaf();
+    if (leaf.getFactory() instanceof Pin pin) {
+      max = Math.max(max, labelFont.getStringBounds(undefinedText(pin), WIDTH_CONTEXT).getWidth());
+    }
+    for (final var label : labels.values()) {
+      max = Math.max(max, labelFont.getStringBounds(label, WIDTH_CONTEXT).getWidth());
+    }
+    return Math.max(10, Math.min(1000, (int) Math.ceil(max) + 4));
+  }
+
+  private void updateWidth() {
+    final int width = manualWidth == 0 ? automaticWidth() : Math.max(10, manualWidth);
+    // Keep the center of the label at the same position when its width changes.
+    final int x = bounds.getX() + Math.floorDiv(bounds.getWidth() - width, 2);
+    bounds = Bounds.create(x, bounds.getY(), width, HEIGHT);
   }
 
   private static boolean darkCanvas() {
@@ -259,17 +287,28 @@ public class PinTextShape extends DynamicElement {
   public Element toSvgElement(Document doc) {
     final var elt = super.toSvgElement(doc.createElement("visible-pin-text"));
     elt.setAttribute("mapping", mapping);
+    elt.setAttribute("text-width-mode", manualWidth == 0 ? "auto" : "manual");
     return elt;
   }
 
   @Override
   public void parseSvgElement(Element elt) {
     super.parseSvgElement(elt);
-    if (elt.hasAttribute("mapping")) updateValue(MAPPING, elt.getAttribute("mapping"));
-    if (elt.hasAttribute("width")) {
-      final int width = (int) Double.parseDouble(elt.getAttribute("width"));
-      updateValue(WIDTH, Math.max(10, Math.min(1000, width)));
+    if (elt.hasAttribute("mapping")) {
+      mapping = elt.getAttribute("mapping");
+      labels = parseMapping(mapping);
     }
+    final int savedWidth = elt.hasAttribute("width")
+        ? Math.max(10, Math.min(1000, (int) Double.parseDouble(elt.getAttribute("width"))))
+        : LEGACY_WIDTH;
+    // Legacy files did not distinguish the default 60-unit box from an
+    // explicitly chosen 60-unit width. Migrate that default to auto, and
+    // preserve other legacy widths as manual overrides.
+    final String mode = elt.getAttribute("text-width-mode");
+    manualWidth = "auto".equals(mode) || (mode.isEmpty() && savedWidth == LEGACY_WIDTH)
+        ? 0 : savedWidth;
+    bounds = Bounds.create(bounds.getX(), bounds.getY(), savedWidth, HEIGHT);
+    updateWidth();
   }
 
   @Override
