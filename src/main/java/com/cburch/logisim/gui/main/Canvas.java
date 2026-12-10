@@ -158,14 +158,12 @@ public class Canvas extends JPanel
     if (!(proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) return;
     final var circuit = getCircuit();
     if (circuit == null) return;
-    // Only manually positioned labels need a persistent association guide.
-    // Selecting a register with its automatic label must not draw a guide.
+    // Association guides belong to edit/select mode, not simulation mode.
+    // Show them for both automatic and manually positioned register labels.
     for (final var comp : circuit.getNonWires()) {
       if (!(comp instanceof InstanceComponent instance)
           || !instance.getAttributeSet().containsAttribute(Register.ATTR_LABEL_OFFSET)) continue;
       if (drag != null && drag.moved && drag.component == instance) continue;
-      final var offset = instance.getAttributeSet().getValue(Register.ATTR_LABEL_OFFSET);
-      if (offset == null || offset.isBlank()) continue;
       final var label = instance.getLabelBounds(g);
       if (label.getWidth() > 0 && label.getHeight() > 0) {
         drawRegisterLabelGuide(g, label, registerVisibleBody(instance), getZoomFactor());
@@ -1711,6 +1709,8 @@ public class Canvas extends JPanel
         }
       } else if (act == ProjectEvent.ACTION_SET_TOOL) {
         viewport.setErrorMessage(null, null);
+        // Immediately show or hide editor-only association guides.
+        repaintVisibleOnly();
 
         final var t = event.getTool();
         if (t == null) {
