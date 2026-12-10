@@ -110,9 +110,13 @@ public class GridPainter implements PropertyChangeListener {
   }
 
   public void paintGrid(Graphics g) {
+    paintGrid(g, true);
+  }
+
+  public void paintGrid(Graphics g, boolean restrictToVisible) {
     if (!showGrid) return;
     if (usesBufferedGrid()) {
-      paintLayoutGrid(g);
+      paintLayoutGrid(g, restrictToVisible);
       return;
     }
 
@@ -126,11 +130,11 @@ public class GridPainter implements PropertyChangeListener {
     }
   }
 
-  private void paintLayoutGrid(Graphics g) {
+  private void paintLayoutGrid(Graphics g, boolean restrictToVisible) {
     final var clip = g.getClipBounds();
     final double zoom = zoomFactor;
     if (clip == null || clip.isEmpty() || !Double.isFinite(zoom) || zoom <= 0) return;
-    if (destination instanceof javax.swing.JComponent component && component.isShowing()) {
+    if (restrictToVisible && destination instanceof javax.swing.JComponent component && component.isShowing()) {
       final var visible = clip.intersection(component.getVisibleRect());
       if (visible.isEmpty()) return;
       clip.setBounds(visible);
