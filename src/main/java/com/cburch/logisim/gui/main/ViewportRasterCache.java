@@ -16,8 +16,8 @@ import java.awt.image.BufferedImage;
 import javax.swing.Timer;
 
 /**
- * Bounded raster cache around the main viewport. Normal editing renders the dirty
- * clip; right-button panning blits the previously rendered pixels instead.
+ * Bounded raster cache for right-button panning only. Normal editing and zoom
+ * draw directly; idle time prepares the next pan snapshot.
  * All access to the live circuit stays on the Swing event thread.
  */
 final class ViewportRasterCache {
@@ -35,7 +35,14 @@ final class ViewportRasterCache {
   private Font font;
   private RenderingHints hints;
   private Project project;
-  private boolean panning;
+  private static final int IDLE_DELAY = 120;
+  private record Request(Project project, double sx, double sy, Font font, RenderingHints hints) {}
+  private Request pending;
+  private double ensureMs, renderMs, blitMs;
+
+  double getEnsureMs() { return ensureMs; }
+  double getRenderMs() { return renderMs; }
+  double getBlitMs() { return blitMs; }
 
   ViewportRasterCache(Canvas canvas, CanvasPainter painter) {
     this.canvas = canvas;
@@ -50,7 +57,7 @@ final class ViewportRasterCache {
     region = null;
     valid.reset();
     project = null;
-    panning = false;
+    pending = null;
   }
 
   private Rectangle view() {
@@ -58,15 +65,21 @@ final class ViewportRasterCache {
         new Rectangle(0, 0, canvas.getWidth(), canvas.getHeight()));
   }
 
-  private boolean ensure(Rectangle view, Graphics2D g, Project proj) {
-    final double sx = Math.abs(g.getTransform().getScaleX());
-    final double sy = Math.abs(g.getTransform().getScaleY());
+  private Request request(Graphics2D g, Project proj) {
+    return new Request(proj, Math.abs(g.getTransform().getScaleX()),
+        Math.abs(g.getTransform().getScaleY()), g.getFont(), g.getRenderingHints());
+  }
+
+  private boolean ensure(Rectangle view, Request req) {
+    final var proj = req.project();
+    final double sx = req.sx();
+    final double sy = req.sy();
     if (!(sx > 0 && sy > 0) || view.isEmpty()) return false;
     final var currentCircuit = proj.getCurrentCircuit();
     final var currentState = proj.getCircuitState();
     final double currentZoom = canvas.getZoomFactor();
-    final var currentFont = g.getFont();
-    final var currentHints = g.getRenderingHints();
+    final var currentFont = req.font();
+    final var currentHints = req.hints();
     final boolean same = image != null && circuit == currentCircuit && state == currentState
         && zoom == currentZoom && scaleX == sx && scaleY == sy
         && currentFont.equals(font) && currentHints.equals(hints);
@@ -159,38 +172,53 @@ final class ViewportRasterCache {
     }
   }
 
+  // Called before direct drawing, while the screen graphics still has its
+  // original font and transform. No allocation, raster drawing or blit here.
+  void prepare(Graphics g, Project proj) {
+    fillTimer.stop();
+    pending = null;
+    // A normal repaint may reflect any circuit or simulation change. Be
+    // conservative: invalidate the entire snapshot, including its margin.
+    valid.reset();
+    if (!(g instanceof Graphics2D g2) || !canvas.isShowing()
+        || canvas.getCanvasPane() == null || proj.getCurrentCircuit() == null
+        || canvas.getDragTool() != null) return;
+    pending = request(g2, proj);
+    fillTimer.setInitialDelay(IDLE_DELAY);
+    fillTimer.restart();
+  }
+
   boolean paint(Graphics g, Project proj, boolean pan, boolean measure) {
+    ensureMs = renderMs = blitMs = 0;
+    if (!pan) {
+      prepare(g, proj);
+      return false;
+    }
+    // No idle prefetch competes with input during a pan.
+    fillTimer.stop();
+    pending = null;
     if (!(g instanceof Graphics2D g2) || !canvas.isShowing() || canvas.getCanvasPane() == null
         || proj.getCurrentCircuit() == null) return false;
     final var view = view();
-    if (!ensure(view, g2, proj)) {
+    long started = measure ? System.nanoTime() : 0;
+    if (!ensure(view, request(g2, proj))) {
       clear();
       return false;
     }
-    panning = pan;
+    if (measure) ensureMs = (System.nanoTime() - started) / 1_000_000.0;
     final var clip = g.getClipBounds();
     final var dirty = clip == null ? view : clip.intersection(view);
     if (dirty.isEmpty()) return true;
     final var area = new Area(dirty);
-    if (!pan) {
-      // Normal edits and simulation updates must always use current circuit state.
-      // The surrounding snapshot is rebuilt lazily, so stale offscreen pixels
-      // cannot survive a normal repaint.
-      valid.intersect(new Area(view));
-      render(area, measure);
-      blit(g2, area);
-      if (canvas.getDragTool() == null) fillTimer.restart();
-      else fillTimer.stop();
-    } else {
-      // Never present an incomplete visible frame: paint the newly exposed
-      // pixels before blitting. Only the offscreen margin may be deferred.
-      // Existing covered pixels are reused, and the simulator keeps running.
-      final var missing = new Area(area);
-      missing.subtract(valid);
-      if (!missing.isEmpty()) render(missing, measure);
-      blit(g2, area);
-      if (!fillTimer.isRunning()) fillTimer.start();
-    }
+    final var missing = new Area(area);
+    missing.subtract(valid);
+    started = measure ? System.nanoTime() : 0;
+    // Visible cache misses must be painted before presentation.
+    if (!missing.isEmpty()) render(missing, measure);
+    if (measure) renderMs = (System.nanoTime() - started) / 1_000_000.0;
+    started = measure ? System.nanoTime() : 0;
+    blit(g2, area);
+    if (measure) blitMs = (System.nanoTime() - started) / 1_000_000.0;
     return true;
   }
 
@@ -212,16 +240,24 @@ final class ViewportRasterCache {
   }
 
   private void fillNext() {
-    if (image == null || !canvas.isShowing() || project == null
-        || project.getCurrentCircuit() != circuit || project.getCircuitState() != state
-        || canvas.getZoomFactor() != zoom || (!panning && canvas.getDragTool() != null)) return;
+    if (!canvas.isShowing() || canvas.isRightPanning() || canvas.getDragTool() != null) return;
     final var view = view();
+    if (pending != null) {
+      final var req = pending;
+      pending = null;
+      if (req.project().getCurrentCircuit() == null || !ensure(view, req)) {
+        clear();
+        return;
+      }
+    }
+    if (image == null || project == null || project.getCurrentCircuit() != circuit
+        || project.getCircuitState() != state || canvas.getZoomFactor() != zoom
+        || !region.contains(view)) return;
     Area missing = nextMissing(view);
     if (missing.isEmpty()) missing = nextMissing(region);
     if (missing.isEmpty()) return;
-    // Visible pixels are filled synchronously by paint(). Prefetching never
-    // publishes a partial screen or forces a redundant repaint during panning.
     render(missing, false);
+    fillTimer.setInitialDelay(35);
     fillTimer.start();
   }
 }
