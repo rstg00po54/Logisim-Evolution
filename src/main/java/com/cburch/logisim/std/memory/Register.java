@@ -133,13 +133,13 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
             ? StringUtil.toHexString(nrOfBits, value.toLongValue())
             : "?".repeat(digits);
         if (!value.isFullyDefined()) g.setColor(value.getColor());
-        g.setFont(font.deriveFont(str.length() > 8 ? 6.0f : 8.0f));
+        g.setFont(font.deriveFont(str.length() > 6 ? 6.0f : 8.0f));
         final int rows = Math.max(1, (str.length() + 7) / 8);
         for (int row = 0; row < rows; row++) {
           final int start = row * 8;
           final int end = Math.min(start + 8, str.length());
           GraphicsUtil.drawCenteredText(g, str.substring(start, end),
-              x + 30, y + 40 + row * 8);
+              x + 30, y + 40 + row * 20);
         }
       } else {
         g.setFont(font.deriveFont(6.0f));
