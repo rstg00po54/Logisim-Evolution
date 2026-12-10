@@ -50,7 +50,8 @@ public class Decoder extends InstanceFactory {
           PlexersLibrary.ATTR_SELECT,
           PlexersLibrary.ATTR_TRISTATE,
           PlexersLibrary.ATTR_DISABLED,
-          PlexersLibrary.ATTR_ENABLE
+          PlexersLibrary.ATTR_ENABLE,
+          PlexersLibrary.ATTR_REVERSE_PORTS
         },
         new Object[] {
           Direction.EAST,
@@ -58,7 +59,8 @@ public class Decoder extends InstanceFactory {
           PlexersLibrary.DEFAULT_SELECT,
           PlexersLibrary.DEFAULT_TRISTATE,
           PlexersLibrary.DISABLED_ZERO,
-          Boolean.TRUE
+          Boolean.TRUE,
+          Boolean.FALSE
         });
     setKeyConfigurator(new BitWidthConfigurator(PlexersLibrary.ATTR_SELECT, 1, 5, 0));
     setIcon(new PlexerIcon(true, false));
@@ -124,6 +126,7 @@ public class Decoder extends InstanceFactory {
   protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
     if (attr == StdAttr.FACING
         || attr == StdAttr.SELECT_LOC
+        || attr == PlexersLibrary.ATTR_REVERSE_PORTS
         || attr == PlexersLibrary.ATTR_SELECT) {
       instance.recomputeBounds();
       updatePorts(instance);
@@ -192,30 +195,11 @@ public class Decoder extends InstanceFactory {
     }
     GraphicsUtil.switchToWidth(g, 1);
 
-    // draw "0"
-    int x0;
-    int y0;
-    int halign;
-    if (facing == Direction.WEST) {
-      x0 = 3;
-      y0 = 15 + (outputs == 2 ? 5 : 0);
-      halign = GraphicsUtil.H_LEFT;
-    } else if (facing == Direction.NORTH) {
-      x0 = 10 + (outputs == 2 ? 5 : 0);
-      y0 = 15;
-      halign = GraphicsUtil.H_CENTER;
-    } else if (facing == Direction.SOUTH) {
-      x0 = 10 + (outputs == 2 ? 5 : 0);
-      y0 = bds.getHeight() - 3;
-      halign = GraphicsUtil.H_CENTER;
-    } else {
-      x0 = bds.getWidth() - 3;
-      y0 = 15 + (outputs == 2 ? 5 : 0);
-      halign = GraphicsUtil.H_RIGHT;
-    }
+    // The numbering marker follows logical port zero after a reflection.
+    final var zero = painter.getInstance().getPortLocation(0)
+        .translate(facing.reverse(), 6);
     g.setColor(Color.GRAY);
-    GraphicsUtil.drawText(
-        g, "0", bds.getX() + x0, bds.getY() + y0, halign, GraphicsUtil.V_BASELINE);
+    GraphicsUtil.drawCenteredText(g, "0", zero.getX(), zero.getY());
 
     // draw trapezoid, "Decd", and ports
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
@@ -294,6 +278,9 @@ public class Decoder extends InstanceFactory {
     final var enable = instance.getAttributeValue(PlexersLibrary.ATTR_ENABLE);
     var outputs = 1 << select.getWidth();
     final var ps = new Port[outputs + (enable ? 2 : 1)];
+    final boolean reverse = Boolean.TRUE.equals(
+        instance.getAttributeValue(PlexersLibrary.ATTR_REVERSE_PORTS));
+    final boolean horizontal = facing == Direction.EAST || facing == Direction.WEST;
     if (outputs == 2) {
       Location end0;
       Location end1;
@@ -316,8 +303,8 @@ public class Decoder extends InstanceFactory {
           end1 = Location.create(x, -10, true);
         }
       }
-      ps[0] = new Port(end0.getX(), end0.getY(), Port.OUTPUT, 1);
-      ps[1] = new Port(end1.getX(), end1.getY(), Port.OUTPUT, 1);
+      ps[reverse ? 1 : 0] = new Port(end0.getX(), end0.getY(), Port.OUTPUT, 1);
+      ps[reverse ? 0 : 1] = new Port(end1.getX(), end1.getY(), Port.OUTPUT, 1);
     } else {
       int dx;
       int ddx;
@@ -335,7 +322,12 @@ public class Decoder extends InstanceFactory {
         ddy = 10;
       }
       for (var i = 0; i < outputs; i++) {
-        ps[i] = new Port(dx, dy, Port.OUTPUT, 1);
+        // Legacy data rows end one grid unit short of their reflection.
+        // Shift the reversed row and keep logical indices attached to pins.
+        ps[reverse ? outputs - 1 - i : i] = new Port(
+            dx + (reverse && !horizontal ? 10 : 0),
+            dy + (reverse && horizontal ? 10 : 0),
+            Port.OUTPUT, 1);
         dx += ddx;
         dy += ddy;
       }
