@@ -380,7 +380,8 @@ public class SelectTool extends AbstractTool {
         final var moveDelta = selection.getMovingDelta();
         if (dragEffective && !moveDelta.equals(Location.create(0, 0, false))) {
           canvas.doAction(
-              new ModelTranslateAction(model, selected, moveDelta.getX(), moveDelta.getY()));
+              new ModelTranslateAction(model, selection.getMovingShapes(),
+                  moveDelta.getX(), moveDelta.getY()));
         }
         break;
       case MOVE_HANDLE:
