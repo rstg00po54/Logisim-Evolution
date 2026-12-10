@@ -146,7 +146,6 @@ final class WireSegmentDrag {
     for (final var w : next) {
       final var a = w.getEnd0();
       final var b = w.getEnd1();
-      if (a.getX() < 0 || a.getY() < 0 || b.getX() < 0 || b.getY() < 0) return false;
       final int dx = Integer.compare(b.getX(), a.getX()) * 5;
       final int dy = Integer.compare(b.getY(), a.getY()) * 5;
       if (a.getX() % 5 != 0 || a.getY() % 5 != 0 || b.getX() % 5 != 0 || b.getY() % 5 != 0) return false;
