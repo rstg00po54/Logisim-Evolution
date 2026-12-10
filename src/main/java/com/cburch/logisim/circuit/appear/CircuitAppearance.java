@@ -179,6 +179,10 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
     return null;
   }
 
+  public Location getAnchorLocation() {
+    return findAnchorLocation();
+  }
+
   private Location findAnchorLocation() {
     final var anchor = findAnchor();
     return (anchor == null) ? Location.create(100, 100, true) : anchor.getLocation();
