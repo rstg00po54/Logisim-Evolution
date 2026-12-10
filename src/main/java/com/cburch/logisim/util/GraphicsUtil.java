@@ -89,6 +89,31 @@ public final class GraphicsUtil {
     drawText(g, text, x, y, H_CENTER, V_CENTER);
   }
 
+  /** Center actual visible glyphs rather than the font's line box.
+   * Intended for compact schematic value cells; keep legacy text alignment
+   * unchanged for labels, cursors and multi-line text elsewhere.
+   */
+  public static void drawVisualCenteredText(Graphics g, String text, double x, double y) {
+    if (text.isEmpty()) return;
+    if (!(g instanceof Graphics2D g2)) {
+      drawCenteredText(g, text, (int) Math.round(x), (int) Math.round(y));
+      return;
+    }
+    final var glyphs = g2.getFont().createGlyphVector(g2.getFontRenderContext(), text);
+    final var bounds = glyphs.getVisualBounds();
+    if (bounds.isEmpty()) return;
+    final var oldColor = g2.getColor();
+    final boolean separateText = Boolean.TRUE.equals(SCHEMATIC_STROKES.get())
+        && (oldColor.getRGB() & 0xffffff) == (AppPreferences.DARK_COMPONENT_COLOR & 0xffffff);
+    if (separateText) g2.setColor(new Color(0xe6e9e6));
+    try {
+      g2.drawGlyphVector(glyphs, (float) (x - bounds.getCenterX()),
+          (float) (y - bounds.getCenterY()));
+    } finally {
+      if (separateText) g2.setColor(oldColor);
+    }
+  }
+
   public static void drawCenteredText(Graphics g, Font font, String text, int x, int y, Color fg, Color bg) {
     drawText(g, text, x, y, H_CENTER, V_CENTER);
   }
