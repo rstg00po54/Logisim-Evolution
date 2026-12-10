@@ -381,7 +381,13 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   @Override
   public Bounds getOffsetBounds(AttributeSet attrsBase) {
     ProbeAttributes attrs = (ProbeAttributes) attrsBase;
-    return getCompactBounds(attrs.facing, attrs.width, attrs.radix);
+    // An inline probe observes the net at its center. The electrical anchor
+    // remains (0, 0) so existing project connections do not move.
+    // Keep text horizontal for both horizontal and vertical wires.
+    final var size = getCompactBounds(Direction.EAST, attrs.width, attrs.radix);
+    final int w = size.getWidth();
+    final int h = size.getHeight();
+    return Bounds.create(-w / 2, -h / 2, w, h);
   }
 
   @Override
@@ -404,21 +410,42 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   //
   // graphics methods
   //
+  private static void paintInlineFrame(Graphics g, Bounds b, Color outline, boolean ghost) {
+    final var copy = g.create();
+    try {
+      final int x = b.getX(), y = b.getY(), w = b.getWidth(), h = b.getHeight();
+      final int arc = Math.min(5, Math.min(w, h) / 2);
+      if (!ghost) {
+        // Circuit.draw renders the wires first. Mask only the part underneath
+        // the label; the underlying net is still electrically continuous.
+        copy.setColor(new Color(AppPreferences.GRID_BG_COLOR.get()));
+        copy.fillRoundRect(x, y, w, h, arc, arc);
+      }
+      copy.setColor(outline);
+      GraphicsUtil.switchToWidth(copy, 1);
+      copy.drawRoundRect(x, y, w, h, arc, arc);
+    } finally {
+      copy.dispose();
+    }
+  }
+
   @Override
   public void paintGhost(InstancePainter painter) {
     final var loc = painter.getLocation();
     final var b = painter.getOffsetBounds().translate(loc.getX(), loc.getY());
-    paintCompactFrame(painter.getGraphics(), b, Color.GRAY);
+    paintInlineFrame(painter.getGraphics(), b, Color.GRAY, true);
   }
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    final var b = painter.getInstance().getBounds();
+    final var b = painter.getBounds();
     final var value = getValue(painter);
-    paintCompactFrame(painter.getGraphics(), b, new Color(AppPreferences.COMPONENT_COLOR.get()));
+    final var outline = new Color(AppPreferences.COMPONENT_COLOR.get());
+    paintInlineFrame(painter.getGraphics(), b, outline, false);
     paintCompactValue(painter, value, b, value.getWidth());
     painter.drawLabel();
-    painter.drawPorts();
+    // The input port is at the center of the value label. Do not draw a
+    // connection dot over the displayed digits.
   }
 
   @Override
