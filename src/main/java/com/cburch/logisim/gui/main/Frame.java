@@ -227,7 +227,11 @@ public class Frame extends LFrame.MainWindow implements LocaleListener {
     final var bottomTabAndZoom = new JPanel(new BorderLayout());
     bottomTabAndZoom.add(bottomTab, BorderLayout.CENTER);
     bottomTabAndZoom.add(attrFooter, BorderLayout.SOUTH);
+    topTab.setMinimumSize(new java.awt.Dimension(0, 48));
+    bottomTabAndZoom.setMinimumSize(new java.awt.Dimension(0, 72));
     leftRegion = new HorizontalSplitPane(topTab, bottomTabAndZoom, AppPreferences.WINDOW_LEFT_SPLIT.get());
+    leftRegion.setFractionBounds(0.10, 0.90);
+    leftRegion.setVisibleDivider(true);
 
     hdlEditor = new HdlContentView(project);
     vhdlSimulatorConsole = new VhdlSimulatorConsole(project);
