@@ -125,6 +125,10 @@ public class Canvas extends JPanel
   private final CanvasPaintCoordinator paintCoordinator;
   private final CanvasPainter painter;
   private final Timer autoPanTimer;
+  private final Timer arrowUpdateTimer;
+  private final Timer wheelZoomTimer;
+  private int pendingZoomSteps;
+  private Point pendingZoomAnchor;
   private final Object repaintLock = new Object(); // for waitForRepaintDone
   private int autoPanDeltaX;
   private int autoPanDeltaY;
@@ -146,6 +150,10 @@ public class Canvas extends JPanel
     this.tickCounter = new TickCounter();
     this.autoPanTimer = new Timer(AUTO_PAN_DELAY, event -> autoPanPreview());
     this.autoPanTimer.setCoalesce(true);
+    this.arrowUpdateTimer = new Timer(16, event -> updateArrows());
+    this.arrowUpdateTimer.setRepeats(false);
+    this.wheelZoomTimer = new Timer(16, event -> applyWheelZoom());
+    this.wheelZoomTimer.setRepeats(false);
 
     // font size scales with OS display scaling on some OSes (not Windows)
     // so force a fixed font size, without forcing a whole font
@@ -384,6 +392,10 @@ public class Canvas extends JPanel
 
   public void closeCanvas() {
     stopAutoPan();
+    arrowUpdateTimer.stop();
+    wheelZoomTimer.stop();
+    pendingZoomSteps = 0;
+    pendingZoomAnchor = null;
     // paintCoordinator.requestStop();
   }
 
@@ -400,9 +412,13 @@ public class Canvas extends JPanel
   public void computeSize(final boolean immediate) {
     if (proj.getCurrentCircuit() == null) return;
     final var g = getGraphics();
-    final var bounds = (g != null)
-            ? proj.getCurrentCircuit().getBounds(getGraphics())
-            : proj.getCurrentCircuit().getBounds();
+    final Bounds bounds;
+    try {
+      bounds = g != null ? proj.getCurrentCircuit().getBounds(g)
+          : proj.getCurrentCircuit().getBounds();
+    } finally {
+      if (g != null) g.dispose();
+    }
     final int width = Math.max(2 * VIRTUAL_ORIGIN,
         VIRTUAL_ORIGIN + bounds.getX() + bounds.getWidth() + 10_000);
     final int height = Math.max(2 * VIRTUAL_ORIGIN,
@@ -418,8 +434,7 @@ public class Canvas extends JPanel
       }
     }
     oldPreferredSize = Bounds.create(0, 0, dim.width, dim.height);
-    setPreferredSize(dim);
-    revalidate();
+    if (!dim.equals(getPreferredSize())) setPreferredSize(dim);
   }
 
   public Rectangle getViewableBaseRect() {
@@ -737,6 +752,20 @@ public class Canvas extends JPanel
   }
 
   @Override
+  public void repaint() {
+    // A virtual canvas can be millions of pixels across. Never request a full
+    // virtual-surface repaint when a visible viewport is available.
+    if (canvasPane != null && isShowing()) {
+      final var visible = getVisibleRect();
+      if (!visible.isEmpty()) {
+        super.repaint(0L, visible.x, visible.y, visible.width, visible.height);
+        return;
+      }
+    }
+    super.repaint();
+  }
+
+  @Override
   public void repaint(int x, int y, int width, int height) {
     final var zoom = getZoomFactor();
     final int origin = getCanvasOriginPixels();
@@ -766,9 +795,13 @@ public class Canvas extends JPanel
       return;
     }
     final var g = getGraphics();
-    final var circBds = (g != null)
-            ? proj.getCurrentCircuit().getBounds(getGraphics())
-            : proj.getCurrentCircuit().getBounds();
+    final Bounds circBds;
+    try {
+      circBds = g != null ? proj.getCurrentCircuit().getBounds(g)
+          : proj.getCurrentCircuit().getBounds();
+    } finally {
+      if (g != null) g.dispose();
+    }
     // no circuit
     if (circBds == null || circBds.getHeight() == 0 || circBds.getWidth() == 0) {
       viewport.clearArrows();
@@ -858,30 +891,30 @@ public class Canvas extends JPanel
 
   @Override
   public void adjustmentValueChanged(AdjustmentEvent e) {
-    updateArrows();
+    // Horizontal and vertical changes share one boundary update per frame.
+    if (arrowUpdateTimer != null && !arrowUpdateTimer.isRunning()) arrowUpdateTimer.start();
   }
 
   private void doZoom(Point mouseLocation, boolean zoomIn) {
-    var zoomControl = proj.getFrame().getZoomControl();
-    final var oldView = getViewableBaseRect();
-    final var oldZoom = getZoomFactor();
-    final var oldOrigin = getCanvasOriginPixels();
-    if (zoomIn) {
-      zoomControl.zoomIn();
-    } else {
-      zoomControl.zoomOut();
+    if (canvasPane == null) {
+      final var control = proj.getFrame().getZoomControl();
+      if (zoomIn) control.zoomIn(); else control.zoomOut();
+      return;
     }
-    if (mouseLocation != null) {
-      final var newZoom = getZoomFactor();
+    final var view = getViewableBaseRect();
+    final Point anchor = mouseLocation == null ? null : new Point(
+        worldToCanvasPixel(mouseLocation.x) - view.x,
+        worldToCanvasPixel(mouseLocation.y) - view.y);
+    canvasPane.zoomLayoutSteps(anchor, zoomIn ? 1 : -1);
+  }
 
-      final var mouseInViewX = oldOrigin + mouseLocation.x * oldZoom - oldView.x;
-      final var mouseInViewY = oldOrigin + mouseLocation.y * oldZoom - oldView.y;
-      final var newViewOffsetX = getCanvasOriginPixels() + mouseLocation.x * newZoom - mouseInViewX;
-      final var newViewOffsetY = getCanvasOriginPixels() + mouseLocation.y * newZoom - mouseInViewY;
-
-      viewport.doLayout();
-      setHorizontalScrollBar((int) Math.round(newViewOffsetX));
-      setVerticalScrollBar((int) Math.round(newViewOffsetY));
+  private void applyWheelZoom() {
+    final int steps = pendingZoomSteps;
+    final Point anchor = pendingZoomAnchor;
+    pendingZoomSteps = 0;
+    pendingZoomAnchor = null;
+    if (canvasPane != null && isShowing() && steps != 0) {
+      canvasPane.zoomLayoutSteps(anchor, steps);
     }
   }
 
@@ -1262,8 +1295,10 @@ public class Canvas extends JPanel
         final var e = new KeyEvent(mwe.getComponent(), KeyEvent.KEY_PRESSED, mwe.getWhen(), 0, id, '\0');
         tool.keyPressed(Canvas.this, e);
       } else {
-        repairMouseEvent(mwe);
-        doZoom(mwe.getPoint(), mwe.getWheelRotation() < 0);
+        final var view = getViewableBaseRect();
+        pendingZoomAnchor = new Point(mwe.getX() - view.x, mwe.getY() - view.y);
+        pendingZoomSteps = Math.max(-32, Math.min(32, pendingZoomSteps - mwe.getWheelRotation()));
+        if (!wheelZoomTimer.isRunning()) wheelZoomTimer.start();
       }
       mwe.consume();
     }
@@ -1519,6 +1554,7 @@ public class Canvas extends JPanel
     public void paintChildren(Graphics g) {
       super.paintChildren(g);
       paintContents(g);
+      painter.paintPerformanceOverlay(g, getWidth(), getHeight());
     }
 
     void paintContents(Graphics g) {
