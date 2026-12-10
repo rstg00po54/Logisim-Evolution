@@ -28,11 +28,14 @@ import com.cburch.logisim.gui.generic.CanvasPane;
 import com.cburch.logisim.gui.generic.CanvasPaneContents;
 import com.cburch.logisim.gui.generic.GridPainter;
 import com.cburch.logisim.proj.Project;
+import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import com.cburch.logisim.prefs.AppPreferences;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
@@ -42,6 +45,7 @@ import javax.swing.JPopupMenu;
 public class AppearanceCanvas extends Canvas implements CanvasPaneContents, ActionDispatcher {
   private static final long serialVersionUID = 1L;
   private static final int BOUNDS_BUFFER = 70;
+  private static final boolean PROFILE = Boolean.getBoolean("logisim.appearance.profile");
   // pixels shown in canvas beyond outermost boundaries
   private static final int THRESH_SIZE_UPDATE = 10;
   // don't bother to update the size if it hasn't changed more than this
@@ -62,6 +66,7 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
 
   public AppearanceCanvas(CanvasTool selectTool) {
     this.selectTool = selectTool;
+    setOpaque(true);
     this.grid = new GridPainter(this);
     this.listener = new Listener();
     this.oldPreferredSize = null;
@@ -119,9 +124,9 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
         return;
       }
     }
+    if (dim.equals(getPreferredSize())) return;
     oldPreferredSize = Bounds.create(0, 0, dim.width, dim.height);
     setPreferredSize(dim);
-    revalidate();
   }
 
   @Override
@@ -239,9 +244,37 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
   }
 
   @Override
+  public void paintComponent(Graphics g) {
+    if (!PROFILE) {
+      super.paintComponent(g);
+      return;
+    }
+    final long start = System.nanoTime();
+    super.paintComponent(g);
+    final double elapsed = (System.nanoTime() - start) / 1_000_000.0;
+    if (elapsed >= 12) {
+      System.err.printf("[appearance] paint %.2f ms, zoom %.2f, clip %s%n",
+          elapsed, getZoomFactor(), g.getClipBounds());
+    }
+  }
+
+  @Override
   protected void paintBackground(Graphics g) {
-    super.paintBackground(g);
-    grid.paintGrid(g);
+    if (AppPreferences.AntiAliassing.getBoolean() && g instanceof Graphics2D g2) {
+      g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+          RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+      g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+          RenderingHints.VALUE_ANTIALIAS_ON);
+    }
+    // The buffered grid is opaque, so it already paints the background.
+    if (grid.getShowGrid()) {
+      grid.paintGrid(g);
+    } else {
+      final var clip = g.getClipBounds();
+      g.setColor(new Color(AppPreferences.GRID_BG_COLOR.get()));
+      if (clip == null) g.fillRect(0, 0, getWidth(), getHeight());
+      else g.fillRect(clip.x, clip.y, clip.width, clip.height);
+    }
   }
 
   @Override
