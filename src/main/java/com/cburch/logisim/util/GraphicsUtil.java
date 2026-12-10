@@ -12,6 +12,7 @@ package com.cburch.logisim.util;
 import com.cburch.draw.util.TextMetrics;
 import com.cburch.logisim.circuit.RadixOption;
 import com.cburch.logisim.data.Value;
+import com.cburch.logisim.prefs.AppPreferences;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -198,11 +199,19 @@ public final class GraphicsUtil {
     if (text.length() == 0) return;
     final var layout = textLayout(g, text);
     final var top = textTop(y, layout.ascent(), layout.height(), layout.lines().length, valign);
-    for (var i = 0; i < layout.lines().length; i++) {
-      g.drawString(
-          layout.lines()[i],
-          textLeft(x, layout.widths()[i], halign),
-          top + layout.ascent() + i * layout.lineHeight());
+    final var oldColor = g.getColor();
+    final boolean separateText = Boolean.TRUE.equals(SCHEMATIC_STROKES.get())
+        && (oldColor.getRGB() & 0xffffff) == (AppPreferences.DARK_COMPONENT_COLOR & 0xffffff);
+    if (separateText) g.setColor(new Color(0xe6e9e6));
+    try {
+      for (var i = 0; i < layout.lines().length; i++) {
+        g.drawString(
+            layout.lines()[i],
+            textLeft(x, layout.widths()[i], halign),
+            top + layout.ascent() + i * layout.lineHeight());
+      }
+    } finally {
+      if (separateText) g.setColor(oldColor);
     }
   }
 
@@ -348,9 +357,9 @@ public final class GraphicsUtil {
         final double scale = Math.hypot(transform.getScaleX(), transform.getShearY());
         // Standard symbol outlines, leads and internal marks share a thin
         // stroke. Zoom changes the geometry, not the apparent border weight.
-        stroke = 0.9f;
+        stroke = 1.0f;
         if (Double.isFinite(scale) && scale > 0) {
-          stroke = (float) Math.min(stroke, 1.5 / scale);
+          stroke = (float) Math.min(stroke, 2.5 / scale);
         }
       }
       g2d.setStroke(new BasicStroke(stroke));
