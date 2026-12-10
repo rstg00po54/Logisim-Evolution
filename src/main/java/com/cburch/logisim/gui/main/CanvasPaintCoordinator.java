@@ -69,6 +69,9 @@ class CanvasPaintCoordinator {
   }
 
   public void requestRepaint() {
+    // Mark cached signal values stale immediately, even if the next actual
+    // repaint is delayed by the coordinator's rate limit.
+    canvas.invalidateRasterCache();
     long now = System.currentTimeMillis();
     boolean repaintNow = false;
     long repaintSoon = 0;
