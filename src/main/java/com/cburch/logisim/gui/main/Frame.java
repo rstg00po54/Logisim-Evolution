@@ -689,6 +689,13 @@ public class Frame extends LFrame.MainWindow implements LocaleListener {
       menuListener.setEditHandler(app.getEditHandler());
       mainPanel.setView(view);
       app.getCanvas().requestFocus();
+      final var openedAppearance = app;
+      javax.swing.SwingUtilities.invokeLater(() -> {
+        if (EDIT_APPEARANCE.equals(mainPanel.getView())) {
+          openedAppearance.getCanvasPane().validate();
+          ((com.cburch.logisim.gui.appear.AppearanceCanvas) openedAppearance.getCanvas()).center();
+        }
+      });
     } else {
       // layout view
       toolbar.setToolbarModel(layoutToolbarModel);
