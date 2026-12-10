@@ -115,7 +115,9 @@ class LayoutPopupManager implements SelectionListener, BaseMouseListenerContract
   @Override
   public void selectionChanged(SelectionEvent e) {
     final var act = e.getAction();
-    if (act == SelectionEvent.ACTION_ADDED) {
+    if (act == SelectionEvent.ACTION_REMOVED) {
+      hideCurrentPopup();
+    } else if (act == SelectionEvent.ACTION_ADDED) {
       final var shapes = shouldShowPopup(e.getAffected());
       if (shapes == null) {
         hideCurrentPopup();
@@ -155,9 +157,14 @@ class LayoutPopupManager implements SelectionListener, BaseMouseListenerContract
     }
     hideCurrentPopup();
     final var owner = canvasPane.getViewport();
+    if (!owner.isShowing()) return;
     final var ownerLoc = owner.getLocationOnScreen();
     final var ownerDim = owner.getSize();
-    final var layoutDim = new Dimension((int) (ownerDim.getWidth() - 10.0), (int) (ownerDim.getHeight() / 2));
+    if (ownerDim.width < 180 || ownerDim.height < 120) return;
+    // A selection hint must not obscure the appearance being edited.
+    final var layoutDim = new Dimension(
+        Math.min(320, Math.max(150, ownerDim.width / 3)),
+        Math.min(160, Math.max(90, ownerDim.height / 4)));
     final var layout = new LayoutThumbnail(layoutDim);
     layout.setCircuit(circuitState, pins, elts);
     final var x = ownerLoc.x + Math.max(0, ownerDim.width - layoutDim.width - 5);
