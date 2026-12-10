@@ -12,6 +12,7 @@ package com.cburch.logisim.gui.generic;
 import com.cburch.contracts.BaseComponentListenerContract;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseWheelEvent;
@@ -21,6 +22,8 @@ import java.beans.PropertyChangeListener;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 
 public class CanvasPane extends JScrollPane {
   private static final long serialVersionUID = 1L;
@@ -28,6 +31,8 @@ public class CanvasPane extends JScrollPane {
   private final Listener listener;
   private final ZoomListener zoomListener;
   private ZoomModel zoomModel;
+  private Point appearanceZoomAnchor;
+  private static final boolean PROFILE_APPEARANCE = Boolean.getBoolean("logisim.appearance.profile");
 
   public CanvasPane(CanvasPaneContents contents) {
     super((Component) contents);
@@ -89,6 +94,34 @@ public class CanvasPane extends JScrollPane {
     return (int) Math.round(10 * getZoomFactor());
   }
 
+  private boolean isAppearanceEditor() {
+    return contents instanceof com.cburch.logisim.gui.appear.AppearanceCanvas;
+  }
+
+  private void updateAppearanceZoom(double oldZoom, double newZoom) {
+    final long started = PROFILE_APPEARANCE ? System.nanoTime() : 0L;
+    final var viewport = getViewport();
+    final var before = viewport.getViewRect();
+    final var anchor = appearanceZoomAnchor != null ? appearanceZoomAnchor
+        : new Point(before.width / 2, before.height / 2);
+    final double ratio = newZoom / oldZoom;
+    final int x = (int) Math.round((before.x + anchor.x) * ratio - anchor.x);
+    final int y = (int) Math.round((before.y + anchor.y) * ratio - anchor.y);
+
+    contents.recomputeSize();
+    final var view = viewport.getView();
+    final var size = view.getPreferredSize();
+    final var extent = viewport.getExtentSize();
+    viewport.setViewSize(size);
+    viewport.setViewPosition(new Point(
+        Math.max(0, Math.min(x, size.width - extent.width)),
+        Math.max(0, Math.min(y, size.height - extent.height))));
+    if (PROFILE_APPEARANCE) {
+      System.err.printf("[appearance] zoom %.2f -> %.2f: %.2f ms%n",
+          oldZoom, newZoom, (System.nanoTime() - started) / 1_000_000.0);
+    }
+  }
+
   private class Listener implements BaseComponentListenerContract, PropertyChangeListener {
 
     @Override
@@ -113,6 +146,10 @@ public class CanvasPane extends JScrollPane {
     public void propertyChange(PropertyChangeEvent e) {
       final var prop = e.getPropertyName();
       if (prop.equals(ZoomModel.ZOOM)) {
+        if (isAppearanceEditor()) {
+          updateAppearanceZoom((Double) e.getOldValue(), (Double) e.getNewValue());
+          return;
+        }
         final var oldZoom = (Double) e.getOldValue();
         var r = getViewport().getViewRect();
         final var cx = (r.x + r.width / 2) / oldZoom;
@@ -136,8 +173,45 @@ public class CanvasPane extends JScrollPane {
   }
 
   private class ZoomListener implements MouseWheelListener {
+    private double pendingWheel;
+    private Point pendingAnchor;
+    private final Timer frameTimer = new Timer(16, e -> applyAppearanceWheel());
+
+    ZoomListener() {
+      frameTimer.setRepeats(false);
+    }
+
+    private void applyAppearanceWheel() {
+      final double rotation = pendingWheel;
+      final Point anchor = pendingAnchor;
+      pendingWheel = 0;
+      pendingAnchor = null;
+      if (zoomModel == null || rotation == 0 || !isShowing()) return;
+      final var options = zoomModel.getZoomOptions();
+      final double old = zoomModel.getZoomFactor();
+      final double value = Math.max(options.get(0) / 100.0,
+          Math.min(options.get(options.size() - 1) / 100.0,
+              Math.rint(old * Math.pow(1.12, -rotation) * 100.0) / 100.0));
+      appearanceZoomAnchor = anchor;
+      try {
+        // The appearance listener applies the cursor anchor in one pass.
+        zoomModel.setZoomFactor(value);
+      } finally {
+        appearanceZoomAnchor = null;
+      }
+    }
+
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
+      if (zoomModel == null) return;
+      if (mwe.isControlDown() && isAppearanceEditor()) {
+        pendingWheel += mwe.getPreciseWheelRotation();
+        pendingAnchor = SwingUtilities.convertPoint(
+            mwe.getComponent(), mwe.getPoint(), getViewport());
+        if (!frameTimer.isRunning()) frameTimer.start();
+        mwe.consume();
+        return;
+      }
       if (mwe.isControlDown()) {
         var zoom = zoomModel.getZoomFactor();
         final var opts = zoomModel.getZoomOptions();
