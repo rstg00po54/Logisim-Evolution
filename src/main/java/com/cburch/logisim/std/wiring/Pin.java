@@ -453,7 +453,8 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
           || e.getY() < b.getY() || e.getY() >= bottom) return -1;
       final int col = (right - 1 - e.getX()) / Probe.COMPACT_CELL;
       final int row = (bottom - 1 - e.getY()) / Probe.COMPACT_CELL;
-      final int bit = r == 1 ? 8 * row + col : r * col;
+      if (col >= Probe.COMPACT_DIGITS_PER_ROW) return -1;
+      final int bit = r * (Probe.COMPACT_DIGITS_PER_ROW * row + col);
       return bit < bits ? bit : -1;
     }
 
@@ -594,10 +595,11 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
           : radix == RadixOption.RADIX_8 ? 3 : radix == RadixOption.RADIX_2 ? 1 : 0;
       if (r == 0 || bits <= r) return;
       final var b = pinTextBounds(painter.getInstance().getBounds(), painter.getAttributeSet());
+      final int digit = bitCaret / r;
       final int x = Probe.compactDigitRight(b, radix)
-          - Probe.COMPACT_CELL * (1 + (r == 1 ? bitCaret % 8 : bitCaret / r));
+          - Probe.COMPACT_CELL * (1 + digit % Probe.COMPACT_DIGITS_PER_ROW);
       final int y = b.getY() + b.getHeight()
-          - Probe.COMPACT_CELL * (1 + (r == 1 ? bitCaret / 8 : 0));
+          - Probe.COMPACT_CELL * (1 + digit / Probe.COMPACT_DIGITS_PER_ROW);
       final var g = painter.getGraphics().create();
       try {
         g.setColor(new Color(0x5296b8));
