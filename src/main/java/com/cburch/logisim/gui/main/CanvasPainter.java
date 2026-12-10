@@ -49,7 +49,10 @@ class CanvasPainter implements PropertyChangeListener {
   private final Canvas canvas;
   private final GridPainter grid;
   private final ViewportRasterCache rasterCache;
-  private static final boolean USE_RASTER_CACHE = !Boolean.getBoolean("logisim.canvas.noRasterCache");
+  // Opt-in until raster upload performance has been verified on WSLg and X11.
+  private static final boolean USE_RASTER_CACHE =
+      Boolean.getBoolean("logisim.canvas.rasterCache")
+          && !Boolean.getBoolean("logisim.canvas.noRasterCache");
   private Component haloedComponent = null;
   private Circuit haloedCircuit = null;
   private WireSet highlightedWires = WireSet.EMPTY;
@@ -289,8 +292,9 @@ class CanvasPainter implements PropertyChangeListener {
     if (frameMs >= 20 && (lastSlowReport == 0 || now - lastSlowReport >= 250_000_000L)) {
       lastSlowReport = now;
       System.err.printf(Locale.ROOT,
-          "[slow-frame] total %.2f ms | parts %.2f | worst %s %.2f (bounds %.2f, draw %.2f)%n",
-          frameMs, componentMs, slowestPart, slowestPartMs, slowestBoundsMs, slowestDrawMs);
+          "[slow-frame] total %.2f ms | parts %.2f | other %.2f | raster %s | worst %s %.2f (bounds %.2f, draw %.2f)%n",
+          frameMs, componentMs, Math.max(0, frameMs - gridMs - wireMs - componentMs),
+          USE_RASTER_CACHE ? "on" : "off", slowestPart, slowestPartMs, slowestBoundsMs, slowestDrawMs);
     }
     if (frameWindowStart == 0) frameWindowStart = started;
     frameCount++;
