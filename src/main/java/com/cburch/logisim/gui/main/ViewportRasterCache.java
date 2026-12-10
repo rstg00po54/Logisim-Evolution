@@ -50,6 +50,19 @@ final class ViewportRasterCache {
   // mutates tiles; a bounded pending invalidation is handed off under a lock.
   private final Object dirtyLock = new Object();
   private boolean allDirty;
+  private long fullInvalidationRequests, regionalInvalidationRequests;
+
+  String getInvalidationSummary() {
+    synchronized (dirtyLock) {
+      return "full " + fullInvalidationRequests + " region " + regionalInvalidationRequests;
+    }
+  }
+
+  int getValidTileCount() {
+    int count = 0;
+    for (final var tile : tiles.values()) if (valid(tile)) count++;
+    return count;
+  }
   private Rectangle dirtyRegion;
   private Rectangle lastView;
   private int directionX, directionY;
@@ -90,6 +103,7 @@ final class ViewportRasterCache {
 
   void invalidateAll() {
     synchronized (dirtyLock) {
+      fullInvalidationRequests++;
       allDirty = true;
       dirtyRegion = null;
     }
@@ -98,6 +112,7 @@ final class ViewportRasterCache {
   void invalidateRegion(Rectangle r) {
     if (r.isEmpty()) return;
     synchronized (dirtyLock) {
+      regionalInvalidationRequests++;
       if (allDirty) return;
       if (dirtyRegion == null) dirtyRegion = new Rectangle(r);
       else dirtyRegion.add(r);
@@ -313,18 +328,18 @@ final class ViewportRasterCache {
     final var target = new Rectangle(view);
     target.grow(PAD, PAD);
     final var clipped = target.intersection(new Rectangle(0, 0, canvas.getWidth(), canvas.getHeight()));
-    // Prefetch margins only if they fit without evicting the visible working set.
+    // Reserve the visible working set, then fill as much of the directional
+    // margin as fits. A large display need not fit the whole ring.
     final var visible = keys(view);
     final var ordered = new ArrayList<>(visible);
-    if (tileCount(clipped) <= tileLimit) {
-      final var margin = keys(clipped);
-      margin.removeAll(visible);
-      final double focusX = view.getCenterX() + directionX * PAD;
-      final double focusY = view.getCenterY() + directionY * PAD;
-      margin.sort(java.util.Comparator.comparingDouble(key ->
-          Math.hypot(key.x() + TILE / 2.0 - focusX, key.y() + TILE / 2.0 - focusY)));
-      ordered.addAll(margin);
-    }
+    final var margin = keys(clipped);
+    margin.removeAll(visible);
+    final double focusX = view.getCenterX() + directionX * PAD;
+    final double focusY = view.getCenterY() + directionY * PAD;
+    margin.sort(java.util.Comparator.comparingDouble(key ->
+        Math.hypot(key.x() + TILE / 2.0 - focusX, key.y() + TILE / 2.0 - focusY)));
+    final int spare = Math.max(0, tileLimit - ordered.size());
+    ordered.addAll(margin.subList(0, Math.min(spare, margin.size())));
     // Refresh access order for the whole working set before allocations.
     for (final var key : ordered) tiles.get(key);
     final long started = System.nanoTime();
