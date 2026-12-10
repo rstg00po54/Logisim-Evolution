@@ -35,6 +35,7 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
   private final JTree uiElement;
   private Project proj;
   private final boolean showMouseTools;
+  private final ProjectExplorer.View view;
   /**
    * Lowercased words the tree is narrowed down to, all of which have to be found in a name for it
    * to match. Empty when no filtering takes place.
@@ -47,12 +48,21 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
   private Map<TreeNode, List<TreeNode>> visibleChildren = null;
 
   ProjectExplorerModel(Project proj, JTree gui, boolean showMouseTools) {
+    this(proj, gui, showMouseTools, ProjectExplorer.View.ALL);
+  }
+
+  ProjectExplorerModel(Project proj, JTree gui, boolean showMouseTools, ProjectExplorer.View view) {
     super(null);
     this.proj = proj;
     this.showMouseTools = showMouseTools;
-    setRoot(new ProjectExplorerLibraryNode(this, proj.getLogisimFile(), gui, showMouseTools));
+    this.view = view;
+    setRoot(new ProjectExplorerLibraryNode(this, proj.getLogisimFile(), gui, showMouseTools, true));
     proj.addProjectListener(this);
     uiElement = gui;
+  }
+
+  ProjectExplorer.View getView() {
+    return view;
   }
 
   Node<Tool> findTool(Tool tool) {
@@ -228,7 +238,7 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
     setRoot(
         (file == null)
             ? null
-            : new ProjectExplorerLibraryNode(this, file, uiElement, showMouseTools));
+            : new ProjectExplorerLibraryNode(this, file, uiElement, showMouseTools, true));
     fireStructureChanged();
   }
 
