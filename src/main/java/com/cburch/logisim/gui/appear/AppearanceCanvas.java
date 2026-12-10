@@ -99,10 +99,13 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     final var width = bounds.getX() + bounds.getWidth() + BOUNDS_BUFFER;
     final var height = bounds.getY() + bounds.getHeight() + BOUNDS_BUFFER;
     final var viewportSize = canvasPane == null ? null : canvasPane.getViewportSize();
-    final var paddedWidth =
-        viewportSize == null ? width : bounds.getX() + bounds.getWidth() + viewportSize.width;
-    final var paddedHeight =
-        viewportSize == null ? height : bounds.getY() + bounds.getHeight() + viewportSize.height;
+    // Viewport dimensions are screen pixels, while appearance bounds are world units.
+    // Adding screen pixels before scaling creates up to eight times too much blank area.
+    final double zoom = canvasPane == null ? 1.0 : canvasPane.getZoomFactor();
+    final var paddedWidth = viewportSize == null ? width
+        : bounds.getX() + bounds.getWidth() + (int) Math.ceil(viewportSize.width / zoom);
+    final var paddedHeight = viewportSize == null ? height
+        : bounds.getY() + bounds.getHeight() + (int) Math.ceil(viewportSize.height / zoom);
     Dimension dim =
         (canvasPane == null)
             ? new Dimension(width, height)
@@ -185,7 +188,18 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
 
   @Override
   public Dimension getPreferredScrollableViewportSize() {
-    return getPreferredSize();
+    return new Dimension(800, 600);
+  }
+
+  @Override
+  public void repaint() {
+    // Swing still coalesces dirty regions; avoid enqueuing the entire zoomed canvas.
+    if (isShowing()) {
+      final var visible = getVisibleRect();
+      if (!visible.isEmpty()) super.repaint(visible);
+    } else {
+      super.repaint();
+    }
   }
 
   Project getProject() {
@@ -350,6 +364,7 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     if (value != null) {
       value.addCanvasModelListener(listener);
     }
+    computeSize(true);
   }
 
   @Override
