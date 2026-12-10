@@ -329,10 +329,10 @@ class CanvasPainter implements PropertyChangeListener {
 
   private void reportTiles(boolean rasterUsed) {
     System.err.printf(Locale.ROOT,
-        "[tiles] %s | hit %d miss %d resident %d | ensure %.2f ms | render %.2f ms | blit %.2f ms%n",
+        "[tiles] %s | hit %d miss %d resident %d valid %d | ensure %.2f ms | render %.2f ms | blit %.2f ms | invalidations %s%n",
         rasterUsed ? "cached" : "direct", rasterCache.getHits(), rasterCache.getMisses(),
-        rasterCache.getTileCount(), rasterCache.getEnsureMs(), rasterCache.getRenderMs(),
-        rasterCache.getBlitMs());
+        rasterCache.getTileCount(), rasterCache.getValidTileCount(), rasterCache.getEnsureMs(),
+        rasterCache.getRenderMs(), rasterCache.getBlitMs(), rasterCache.getInvalidationSummary());
   }
 
   void recordInputLatency(String kind, double queueMs, double paintMs) {
@@ -385,6 +385,7 @@ class CanvasPainter implements PropertyChangeListener {
         || AppPreferences.COMPONENT_SECONDARY_COLOR.isSource(event)
         || AppPreferences.COMPONENT_GHOST_COLOR.isSource(event)
         || AppPreferences.COMPONENT_ICON_COLOR.isSource(event)) {
+      invalidateRasterCache();
       canvas.repaint();
     }
   }
