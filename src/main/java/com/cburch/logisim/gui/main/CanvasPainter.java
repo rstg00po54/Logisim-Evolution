@@ -39,6 +39,9 @@ class CanvasPainter implements PropertyChangeListener {
   private long lastReport, frameWindowStart;
   private int frameCount;
   private double fps, frameMs, gridMs, wireMs, componentMs;
+  private String inputKind = "none";
+  private double inputQueueMs, inputPaintMs;
+  private long inputSampleTime;
   private int drawnComponents, totalComponents, drawnWires, totalWires;
   private final Canvas canvas;
   private final GridPainter grid;
@@ -266,21 +269,31 @@ class CanvasPainter implements PropertyChangeListener {
     if (now - lastReport >= 1_000_000_000L) {
       lastReport = now;
       System.err.printf(Locale.ROOT,
-          "[canvas] paints/s %.1f | paint %.2f ms | grid %.2f | wires %.2f (%d/%d) | components %.2f (%d/%d)%n",
+          "[canvas] paints/s %.1f | paint %.2f ms | grid %.2f | wires %.2f (%d/%d) | components %.2f (%d/%d) | last input %s queue %.1f ms paint %.1f ms%n",
           fps, frameMs, gridMs, wireMs, drawnWires, totalWires,
-          componentMs, drawnComponents, totalComponents);
+          componentMs, drawnComponents, totalComponents, inputKind, inputQueueMs, inputPaintMs);
     }
   }
 
+  void recordInputLatency(String kind, double queueMs, double paintMs) {
+    inputKind = kind;
+    inputQueueMs = queueMs;
+    inputPaintMs = paintMs;
+    inputSampleTime = System.nanoTime();
+  }
+
   void paintPerformanceOverlay(Graphics g, int width, int height) {
-    if (!PROFILE || width < 220 || height < 105) return;
+    if (!PROFILE || width < 220 || height < 135) return;
     final var copy = g.create();
     try {
       final String[] lines = {
         String.format(Locale.ROOT, "Paints/s %.1f   %.2f ms", fps, frameMs),
         String.format(Locale.ROOT, "Grid %.2f ms", gridMs),
         String.format(Locale.ROOT, "Wires %.2f ms  %d/%d", wireMs, drawnWires, totalWires),
-        String.format(Locale.ROOT, "Parts %.2f ms  %d/%d", componentMs, drawnComponents, totalComponents)
+        String.format(Locale.ROOT, "Parts %.2f ms  %d/%d", componentMs, drawnComponents, totalComponents),
+        String.format(Locale.ROOT, "Input: %s%s", inputKind,
+            inputSampleTime == 0 || System.nanoTime() - inputSampleTime > 1_000_000_000L ? " (idle)" : ""),
+        String.format(Locale.ROOT, "Queue %.1f + paint %.1f ms", inputQueueMs, inputPaintMs)
       };
       copy.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
       final var fm = copy.getFontMetrics();
