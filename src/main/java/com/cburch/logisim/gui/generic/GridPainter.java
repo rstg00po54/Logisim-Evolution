@@ -141,7 +141,8 @@ public class GridPainter implements PropertyChangeListener {
     final int dot = AppPreferences.GRID_DOT_COLOR.get();
     if (layoutTile == null || tileZoom != zoom || tileSpacing != spacing
         || tileBackground != bg || tileDot != dot) {
-      layoutTile = createLayoutTile(zoom, spacing, bg, dot);
+      layoutTile = createLayoutTile(zoom, spacing, bg, dot,
+          destination instanceof AppearanceCanvas ? 384 : 96);
       tileZoom = zoom;
       tileSpacing = spacing;
       tileBackground = bg;
@@ -160,7 +161,8 @@ public class GridPainter implements PropertyChangeListener {
     }
   }
 
-  private static BufferedImage createLayoutTile(double zoom, double spacing, int bg, int dot) {
+  private static BufferedImage createLayoutTile(double zoom, double spacing, int bg, int dot,
+      int targetTileSize) {
     final double major = 10 * zoom;
     double minor = spacing * zoom;
     if (minor < 3) minor = major;
@@ -176,7 +178,7 @@ public class GridPainter implements PropertyChangeListener {
       }
     }
     final double base = periods * period;
-    final double span = base * Math.max(1, Math.ceil(96 / base));
+    final double span = base * Math.max(1, Math.ceil(targetTileSize / base));
     final int w = (int) Math.max(1, Math.min(512, Math.round(span)));
     final var tile = new BufferedImage(w, w, BufferedImage.TYPE_INT_RGB);
     final var pixels = new int[w * w];
