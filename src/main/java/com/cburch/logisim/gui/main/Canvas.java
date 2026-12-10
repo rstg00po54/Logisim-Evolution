@@ -397,6 +397,8 @@ public class Canvas extends JPanel
 
   private void completeAction() {
     if (proj.getCurrentCircuit() == null) return;
+    // Poke/tool changes can modify display state without a propagation.
+    invalidateRasterCache();
     computeSize(false);
     // After any interaction, nudge the simulator, which in autoPropagate mode
     // will (if needed) eventually, fire a propagateCompleted event, which will
@@ -761,13 +763,16 @@ public class Canvas extends JPanel
 
   @Override
   public void repaint() {
-    invalidateRasterCache();
+    // Swing can request a repaint when the view itself is moved. During a
+    // right pan this is exposure, not a circuit edit. Explicit circuit and
+    // simulator listeners still invalidate regardless of the gesture.
+    if (myListener == null || !isRightPanning()) invalidateRasterCache();
     repaintVisibleOnly();
   }
 
   // Exposure after a pan does not change the circuit. Bypass the explicit
   // full-content invalidation above, but still draw live state on release.
-  private void repaintVisibleOnly() {
+  void repaintVisibleOnly() {
     // A virtual canvas can be millions of pixels across. Never request a full
     // virtual-surface repaint when a visible viewport is available.
     if (canvasPane != null && isShowing()) {
@@ -788,7 +793,7 @@ public class Canvas extends JPanel
     final int top = origin + (int) Math.floor(y * zoom);
     final int right = origin + (int) Math.ceil((x + (double) width) * zoom);
     final int bottom = origin + (int) Math.ceil((y + (double) height) * zoom);
-    if (painter != null) {
+    if (painter != null && (myListener == null || !isRightPanning())) {
       final var dirty = new Rectangle(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
       // Include strokes, labels and selection handles outside nominal bounds.
       dirty.grow(Math.max(16, (int) Math.ceil(64 * zoom)), Math.max(16, (int) Math.ceil(64 * zoom)));
@@ -1532,12 +1537,19 @@ public class Canvas extends JPanel
 
     @Override
     public void selectionChanged(Selection.Event event) {
-      repaint();
+      invalidateRasterCache();
+      repaintVisibleOnly();
     }
 
     @Override
     public void propagationCompleted(Simulator.Event e) {
-      paintCoordinator.requestRepaint();
+      // A no-op nudge still requests a live repaint, but must not throw away
+      // a pan snapshot just because the simulator acknowledged the nudge.
+      if (e.didTick() || e.didSingleStep() || e.didPropagate()) {
+        paintCoordinator.requestRepaint();
+      } else {
+        paintCoordinator.requestDisplayRepaint();
+      }
     }
 
     @Override
