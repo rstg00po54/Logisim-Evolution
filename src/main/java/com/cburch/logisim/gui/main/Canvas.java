@@ -36,7 +36,10 @@ import com.cburch.logisim.file.Options;
 import com.cburch.logisim.gui.generic.CanvasPane;
 import com.cburch.logisim.gui.generic.CanvasPaneContents;
 import com.cburch.logisim.gui.generic.GridPainter;
+import com.cburch.logisim.instance.InstanceComponent;
+import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
+import com.cburch.logisim.std.memory.Register;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.proj.ProjectEvent;
 import com.cburch.logisim.proj.ProjectListener;
@@ -45,6 +48,7 @@ import com.cburch.logisim.tools.EditTool;
 import com.cburch.logisim.tools.Library;
 import com.cburch.logisim.tools.PokeTool;
 import com.cburch.logisim.tools.SelectTool;
+import com.cburch.logisim.tools.SetAttributeAction;
 import com.cburch.logisim.tools.TextTool;
 import com.cburch.logisim.tools.Tool;
 import com.cburch.logisim.tools.ToolTipMaker;
@@ -139,6 +143,86 @@ public class Canvas extends JPanel
   private MouseMappings mappings;
   private CanvasPane canvasPane;
   private volatile boolean inPaint = false; // only for within paintComponent
+
+  /** A label-only gesture; never changes component placement or wire topology. */
+  private static final class RegisterLabelDrag {
+    private final Circuit circuit;
+    private final InstanceComponent component;
+    private final MouseEvent press;
+    private final int startX;
+    private final int startY;
+    private int x;
+    private int y;
+    private boolean moved;
+
+    private RegisterLabelDrag(Circuit circuit, InstanceComponent component,
+        MouseEvent press, Bounds label) {
+      this.circuit = circuit;
+      this.component = component;
+      this.press = press;
+      this.startX = label.getCenterX();
+      this.startY = label.getCenterY();
+      this.x = startX;
+      this.y = startY;
+    }
+
+    static RegisterLabelDrag begin(Canvas canvas, MouseEvent e) {
+      final var circuit = canvas.getCircuit();
+      if (circuit == null || !canvas.getProject().getLogisimFile().contains(circuit)) return null;
+      final var g = canvas.getGraphics();
+      if (g == null) return null;
+      try {
+        for (final var comp : circuit.getNonWires()) {
+          if (!(comp instanceof InstanceComponent instance)
+              || !instance.getAttributeSet().containsAttribute(Register.ATTR_LABEL_OFFSET)) continue;
+          final var label = instance.getLabelBounds(g);
+          if (label.getWidth() > 0 && label.getHeight() > 0
+              && label.contains(e.getX(), e.getY())) {
+            return new RegisterLabelDrag(circuit, instance, e, label);
+          }
+        }
+      } finally {
+        g.dispose();
+      }
+      return null;
+    }
+
+    boolean isClick() {
+      return !moved;
+    }
+
+    void update(MouseEvent e) {
+      final int dx = e.getX() - press.getX(), dy = e.getY() - press.getY();
+      moved |= Math.abs(dx) + Math.abs(dy) > 2;
+      if (!moved) return;
+      x = Canvas.snapXToGrid(startX + dx);
+      y = Canvas.snapYToGrid(startY + dy);
+    }
+
+    void paint(Graphics2D g) {
+      if (!moved) return;
+      final var attrs = component.getAttributeSet();
+      final var text = attrs.getValue(StdAttr.LABEL);
+      if (text == null || text.isEmpty()) return;
+      g.setFont(attrs.getValue(StdAttr.LABEL_FONT));
+      g.setColor(StdAttr.getDefaultLabelColor());
+      GraphicsUtil.drawText(g, text, x, y, GraphicsUtil.H_CENTER, GraphicsUtil.V_CENTER_OVERALL);
+    }
+
+    void finish(Canvas canvas) {
+      if (!moved || canvas.getCircuit() != circuit || !circuit.contains(component)
+          || !canvas.getProject().getLogisimFile().contains(circuit)) return;
+      final var origin = component.getLocation();
+      final var offset = Location.create(x - origin.getX(), y - origin.getY(), false);
+      final var action = new SetAttributeAction(circuit, new StringGetter() {
+        @Override public String toString() {
+          return "Move register label";
+        }
+      });
+      action.set(component, Register.ATTR_LABEL_OFFSET, offset.toString());
+      canvas.getProject().doAction(action);
+    }
+  }
 
   public Canvas(Project proj) {
     this.proj = proj;
@@ -690,7 +774,8 @@ public class Canvas extends JPanel
     try {
       super.paintComponent(g);
       painter.paintContents(g, proj);
-      if (myListener.adderResize != null || myListener.wireSegmentDrag != null) {
+      if (myListener.adderResize != null || myListener.wireSegmentDrag != null
+          || myListener.labelDrag != null) {
         final var previewGraphics = (Graphics2D) g.create();
         try {
           final var zoom = getZoomFactor();
@@ -698,6 +783,7 @@ public class Canvas extends JPanel
           previewGraphics.scale(zoom, zoom);
           if (myListener.adderResize != null) myListener.adderResize.paint(previewGraphics);
           if (myListener.wireSegmentDrag != null) myListener.wireSegmentDrag.paint(previewGraphics);
+          if (myListener.labelDrag != null) myListener.labelDrag.paint(previewGraphics);
         } finally {
           previewGraphics.dispose();
         }
@@ -954,6 +1040,7 @@ public class Canvas extends JPanel
     private boolean rightPanning;
     private AdderResize adderResize;
     private WireSegmentDrag wireSegmentDrag;
+    private RegisterLabelDrag labelDrag;
 
     private Tool getToolFor(MouseEvent e) {
       if (menuOn) {
@@ -973,10 +1060,11 @@ public class Canvas extends JPanel
     //
     @Override
     public void keyPressed(KeyEvent e) {
-      if (adderResize != null || wireSegmentDrag != null) {
+      if (adderResize != null || wireSegmentDrag != null || labelDrag != null) {
         if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
           adderResize = null;
           wireSegmentDrag = null;
+          labelDrag = null;
           restoreToolCursor();
           Canvas.this.repaint();
         }
@@ -1036,6 +1124,12 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      if (labelDrag != null) {
+        labelDrag.update(e);
+        Canvas.this.repaint();
+        e.consume();
+        return;
+      }
       if (wireSegmentDrag != null) {
         wireSegmentDrag.update(e);
         Canvas.this.repaint();
@@ -1083,7 +1177,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseEntered(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null) return;
+      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseEntered(Canvas.this, getGraphics(), e);
       } else {
@@ -1096,7 +1190,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null) return;
+      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseExited(Canvas.this, getGraphics(), e);
       } else {
@@ -1131,7 +1225,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null) {
+      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) {
         e.consume();
         return;
       }
@@ -1152,6 +1246,14 @@ public class Canvas extends JPanel
           && !e.isShiftDown() && !e.isControlDown() && !e.isAltDown()
           && (e.getModifiersEx() & (InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK)) == 0
           && (proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) {
+        labelDrag = RegisterLabelDrag.begin(Canvas.this, e);
+        if (labelDrag != null) {
+          Canvas.this.requestFocusInWindow();
+          stopAutoPan();
+          setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+          e.consume();
+          return;
+        }
         adderResize = AdderResize.begin(Canvas.this, e);
         if (adderResize != null) {
           Canvas.this.requestFocusInWindow();
@@ -1228,6 +1330,23 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseReleased(MouseEvent e) {
+      if (labelDrag != null) {
+        if (e.getButton() == MouseEvent.BUTTON1) {
+          final var gesture = labelDrag;
+          labelDrag = null;
+          gesture.update(e);
+          restoreToolCursor();
+          if (gesture.isClick()) {
+            handleMousePressed(gesture.press);
+            handleMouseReleased(e);
+          } else {
+            gesture.finish(Canvas.this);
+          }
+          Canvas.this.repaint();
+        }
+        e.consume();
+        return;
+      }
       if (wireSegmentDrag != null) {
         if (e.getButton() == MouseEvent.BUTTON1) {
           final var gesture = wireSegmentDrag;
@@ -1321,7 +1440,7 @@ public class Canvas extends JPanel
     public void mouseWheelMoved(MouseWheelEvent mwe) {
       noteInput(mwe, "wheel");
       if (canvasPane == null || rightPanPress != null || adderResize != null
-          || wireSegmentDrag != null || mwe.getWheelRotation() == 0) {
+          || wireSegmentDrag != null || labelDrag != null || mwe.getWheelRotation() == 0) {
         mwe.consume();
         return;
       }
