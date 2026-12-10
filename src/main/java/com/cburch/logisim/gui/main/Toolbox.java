@@ -24,6 +24,10 @@ import com.cburch.logisim.tools.Tool;
 import com.cburch.logisim.util.LocaleListener;
 import com.cburch.logisim.util.LocaleManager;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.GridLayout;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.event.MouseAdapter;
@@ -41,7 +45,8 @@ import javax.swing.JLabel;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JList;
-import javax.swing.JTabbedPane;
+import javax.swing.ButtonGroup;
+import javax.swing.JToggleButton;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -60,7 +65,12 @@ class Toolbox extends JPanel {
   private final ProjectExplorer toolbox;
   private final ProjectExplorer libraries;
   private final JPanel libraryPanel = new JPanel(new BorderLayout());
-  private final JTabbedPane categories = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.WRAP_TAB_LAYOUT);
+  private final GridLayout categoryLayout = new GridLayout(0, 3, 2, 2);
+  private final JPanel categories = new JPanel(categoryLayout);
+  private final CardLayout paletteLayout = new CardLayout();
+  private final JPanel paletteCards = new JPanel(paletteLayout);
+  private final ArrayList<JToggleButton> categoryButtons = new ArrayList<>();
+  private int selectedCategory = -1;
   private final ToolboxManip libraryManip;
   private final ArrayList<ProjectExplorerLibraryNode> categoryNodes = new ArrayList<>();
   private final ArrayList<JList<ProjectExplorerToolNode>> palettes = new ArrayList<>();
@@ -82,10 +92,15 @@ class Toolbox extends JPanel {
     libraryManip = new ToolboxManip(proj, libraries);
     libraries.setListener(libraryManip);
     categories.setMinimumSize(new Dimension(0, 0));
+    categories.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
     categories.setFont(categories.getFont().deriveFont(
         (float) AppPreferences.getScaled(11)));
-    categories.putClientProperty("JTabbedPane.tabWidthMode", "compact");
-    libraryPanel.add(categories, BorderLayout.CENTER);
+    paletteCards.setMinimumSize(new Dimension(0, 0));
+    libraryPanel.add(categories, BorderLayout.NORTH);
+    libraryPanel.add(paletteCards, BorderLayout.CENTER);
+    categories.addComponentListener(new ComponentAdapter() {
+      @Override public void componentResized(ComponentEvent e) { updateCategoryColumns(); }
+    });
     libraryPanel.add(new FilterPanel(), BorderLayout.SOUTH);
     libraryPanel.setMinimumSize(new Dimension(0, 0));
     libraries.getModel().addTreeModelListener(new TreeModelListener() {
@@ -95,10 +110,6 @@ class Toolbox extends JPanel {
       @Override public void treeNodesInserted(TreeModelEvent e) { schedulePaletteRefresh(); }
       @Override public void treeNodesRemoved(TreeModelEvent e) { schedulePaletteRefresh(); }
       @Override public void treeStructureChanged(TreeModelEvent e) { schedulePaletteRefresh(); }
-    });
-    categories.addMouseListener(new MouseAdapter() {
-      @Override public void mousePressed(MouseEvent e) { categoryPopup(e); }
-      @Override public void mouseReleased(MouseEvent e) { categoryPopup(e); }
     });
     refreshPalettes();
 
@@ -149,12 +160,16 @@ class Toolbox extends JPanel {
   }
 
   private void refreshPalettes() {
-    final int oldIndex = categories.getSelectedIndex();
+    final int oldIndex = selectedCategory;
     final var oldCategory = oldIndex >= 0 && oldIndex < categoryNodes.size()
         ? categoryNodes.get(oldIndex).getValue() : null;
     categories.removeAll();
+    paletteCards.removeAll();
+    categoryButtons.clear();
+    selectedCategory = -1;
     categoryNodes.clear();
     palettes.clear();
+    final var group = new ButtonGroup();
     if (!(libraries.getModel().getRoot() instanceof TreeNode root)) return;
     int restored = -1;
     int firstMatch = -1;
@@ -170,17 +185,37 @@ class Toolbox extends JPanel {
       final int index = categoryNodes.size();
       categoryNodes.add(node);
       palettes.add(list);
-      categories.addTab(node.getValue().getDisplayName(), scroll);
+      final var name = node.getValue().getDisplayName();
+      final var button = new JToggleButton(name);
+      button.setFont(categories.getFont());
+      button.setMargin(new Insets(3, 3, 3, 3));
+      button.setHorizontalAlignment(SwingConstants.CENTER);
+      button.setToolTipText(name);
+      button.setFocusable(false);
+      group.add(button);
+      categoryButtons.add(button);
+      categories.add(button);
+      paletteCards.add(scroll, Integer.toString(index));
+      button.addActionListener(e -> selectCategory(index));
+      button.addMouseListener(new MouseAdapter() {
+        @Override public void mousePressed(MouseEvent e) { categoryPopup(e, index); }
+        @Override public void mouseReleased(MouseEvent e) { categoryPopup(e, index); }
+      });
       if (node.getValue() == oldCategory) restored = index;
       if (firstMatch < 0 && !model.isEmpty()) firstMatch = index;
     }
     if (restored >= 0 && (filterText.isEmpty() || palettes.get(restored).getModel().getSize() > 0)) {
-      categories.setSelectedIndex(restored);
+      selectCategory(restored);
     } else if (firstMatch >= 0) {
-      categories.setSelectedIndex(firstMatch);
+      selectCategory(firstMatch);
+    } else if (!categoryButtons.isEmpty()) {
+      selectCategory(0);
     }
+    updateCategoryColumns();
     categories.revalidate();
     categories.repaint();
+    paletteCards.revalidate();
+    paletteCards.repaint();
   }
 
   private JList<ProjectExplorerToolNode> createPalette(DefaultListModel<ProjectExplorerToolNode> model) {
@@ -243,13 +278,36 @@ class Toolbox extends JPanel {
     return list;
   }
 
-  private void categoryPopup(MouseEvent e) {
-    if (!e.isPopupTrigger()) return;
-    final int index = categories.indexAtLocation(e.getX(), e.getY());
-    if (index < 0 || index >= categoryNodes.size()) return;
+  private void selectCategory(int index) {
+    if (index < 0 || index >= categoryButtons.size()) return;
+    selectedCategory = index;
+    categoryButtons.get(index).setSelected(true);
+    paletteLayout.show(paletteCards, Integer.toString(index));
+  }
+
+  private void updateCategoryColumns() {
+    // Every row uses the same column width. Selection never changes the layout.
+    final var in = categories.getInsets();
+    final int width = categories.getWidth() - in.left - in.right;
+    int cellWidth = AppPreferences.getScaled(80);
+    for (final var button : categoryButtons) {
+      cellWidth = Math.max(cellWidth, button.getPreferredSize().width);
+    }
+    final int count = Math.max(1, categoryButtons.size());
+    final int columns = width > 0
+        ? Math.max(1, Math.min(count, (width + 2) / (cellWidth + 2))) : 3;
+    if (categoryLayout.getColumns() != columns) {
+      categoryLayout.setColumns(columns);
+      categories.revalidate();
+      libraryPanel.revalidate();
+    }
+  }
+
+  private void categoryPopup(MouseEvent e, int index) {
+    if (!e.isPopupTrigger() || index < 0 || index >= categoryNodes.size()) return;
     final var popup = libraryManip.menuRequested(
         new ProjectExplorer.Event(new TreePath(categoryNodes.get(index).getPath())));
-    if (popup != null) popup.show(categories, e.getX(), e.getY());
+    if (popup != null) popup.show(e.getComponent(), e.getX(), e.getY());
   }
 
   /** Component filter input */
