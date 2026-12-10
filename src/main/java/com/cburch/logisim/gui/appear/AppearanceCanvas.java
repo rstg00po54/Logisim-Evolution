@@ -72,7 +72,7 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     setOpaque(true);
     this.grid = new GridPainter(this);
     this.listener = new Listener();
-    setSelection(new AppearanceSelection());
+    setSelection(new AppearanceSelection(this));
     setTool(selectTool);
 
     CanvasModel model = super.getModel();
@@ -278,15 +278,32 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     if (model == null) return;
     final var objects = model.getObjectsFromBottom();
     final var ports = new IdentityHashMap<Instance, Location>();
+    final var selection = getSelection();
+    final var delta = selection.getMovingDelta();
     for (final var object : objects) {
       if (object instanceof AppearancePort port && port.getPin() != null) {
-        ports.put(port.getPin(), port.getLocation());
+        final var loc = port.getLocation();
+        ports.put(port.getPin(), selection.isTranslating(port)
+            ? Location.create(loc.getX() + delta.getX(), loc.getY() + delta.getY(), false)
+            : loc);
       }
     }
     for (final var object : objects) {
       if (object instanceof PinTextShape text && text.getPath().elt.length == 1) {
         final var port = ports.get(text.getPath().leaf().getInstance());
-        if (port != null) text.paintBindingGuide(g, port, zoom);
+        if (port == null) continue;
+        if (selection.isTranslating(text)) {
+          final var copy = (Graphics2D) g.create();
+          try {
+            copy.translate(delta.getX(), delta.getY());
+            text.paintBindingGuide(copy, Location.create(port.getX() - delta.getX(),
+                port.getY() - delta.getY(), false), zoom);
+          } finally {
+            copy.dispose();
+          }
+        } else {
+          text.paintBindingGuide(g, port, zoom);
+        }
       }
     }
   }
