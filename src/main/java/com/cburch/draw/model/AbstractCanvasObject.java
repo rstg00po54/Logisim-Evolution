@@ -201,7 +201,7 @@ public abstract class AbstractCanvasObject implements AttributeSet, CanvasObject
         return false;
       } else {
         GraphicsUtil.switchToWidth(g, width);
-        if (color != null) g.setColor(color);
+        if (color != null) g.setColor(DrawAttr.appearanceColor(color, false));
         return true;
       }
     } else {
