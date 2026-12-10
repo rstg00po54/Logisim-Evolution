@@ -80,7 +80,7 @@ public class LayoutThumbnail extends JComponent {
       final var size = getSize();
       final var scaleX = (double) Math.max(1, size.width - 2 * BORDER) / Math.max(1, bounds.getWidth());
       final var scaleY = (double) Math.max(1, size.height - 2 * BORDER) / Math.max(1, bounds.getHeight());
-      final var scale = Math.min(1.0, Math.min(scaleX, scaleY));
+      final var scale = Math.min(2.0, Math.min(scaleX, scaleY));
 
       final var gfxCopy = g.create();
       final var borderX = (int) ((size.width - bounds.getWidth() * scale) / 2);
