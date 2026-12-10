@@ -95,10 +95,11 @@ public class Canvas extends JPanel
   // don't bother to update the size if it hasn't changed more than this
   static final double SQRT_2 = Math.sqrt(2.0);
   private static final long serialVersionUID = 1L;
-  // pixels shown in canvas beyond outermost boundaries
-  private static final int THRESH_SIZE_UPDATE = 10;
-  // Virtual canvas: one million world units on each side of the origin.
-  public static final int VIRTUAL_ORIGIN = 1_000_000;
+  // Fixed logical page, centered at world (0,0). A launch-time override
+  // permits opening older projects that used the previous larger virtual range.
+  public static final int VIRTUAL_ORIGIN = 10 * (Math.max(1_000,
+      Math.min(1_000_000, Integer.getInteger("logisim.canvas.halfSize", 50_000))) / 10);
+  public static final int LOGICAL_CANVAS_SIZE = 2 * VIRTUAL_ORIGIN;
   private static final int BUTTONS_MASK =
       InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
   private static final int AUTO_PAN_MARGIN = 32;
@@ -137,14 +138,12 @@ public class Canvas extends JPanel
   private Tool tempTool;
   private MouseMappings mappings;
   private CanvasPane canvasPane;
-  private Bounds oldPreferredSize;
   private volatile boolean inPaint = false; // only for within paintComponent
 
   public Canvas(Project proj) {
     this.proj = proj;
     this.selection = new Selection(proj, this);
     this.painter = new CanvasPainter(this);
-    this.oldPreferredSize = null;
     this.paintCoordinator = new CanvasPaintCoordinator(this);
     this.mappings = proj.getOptions().getMouseMappings();
     this.canvasPane = null;
@@ -371,8 +370,8 @@ public class Canvas extends JPanel
       if (g != null) g.dispose();
     }
     final var extent = canvasPane.getViewport().getExtentSize();
-    final int cx = bounds.getX() + bounds.getWidth() / 2;
-    final int cy = bounds.getY() + bounds.getHeight() / 2;
+    final int cx = bounds == Bounds.EMPTY_BOUNDS ? 0 : bounds.getX() + bounds.getWidth() / 2;
+    final int cy = bounds == Bounds.EMPTY_BOUNDS ? 0 : bounds.getY() + bounds.getHeight() / 2;
     setScrollBar(worldToCanvasPixel(cx) - extent.width / 2,
         worldToCanvasPixel(cy) - extent.height / 2);
   }
@@ -407,30 +406,11 @@ public class Canvas extends JPanel
   }
 
   public void computeSize(final boolean immediate) {
-    if (proj.getCurrentCircuit() == null) return;
-    final var g = getGraphics();
-    final Bounds bounds;
-    try {
-      bounds = g != null ? proj.getCurrentCircuit().getBounds(g)
-          : proj.getCurrentCircuit().getBounds();
-    } finally {
-      if (g != null) g.dispose();
-    }
-    final int width = Math.max(2 * VIRTUAL_ORIGIN,
-        VIRTUAL_ORIGIN + bounds.getX() + bounds.getWidth() + 10_000);
-    final int height = Math.max(2 * VIRTUAL_ORIGIN,
-        VIRTUAL_ORIGIN + bounds.getY() + bounds.getHeight() + 10_000);
-    final var dim = canvasPane == null ? new Dimension(width, height)
-        : canvasPane.supportPreferredSize(width, height);
-    if (!immediate) {
-      final var old = oldPreferredSize;
-      if (old != null
-          && Math.abs(old.getWidth() - dim.width) < THRESH_SIZE_UPDATE
-          && Math.abs(old.getHeight() - dim.height) < THRESH_SIZE_UPDATE) {
-        return;
-      }
-    }
-    oldPreferredSize = Bounds.create(0, 0, dim.width, dim.height);
+    // The page size no longer depends on circuit bounds. Adding a component,
+    // moving wires, or propagating signals cannot expand the virtual surface.
+    final var dim = canvasPane == null
+        ? new Dimension(LOGICAL_CANVAS_SIZE, LOGICAL_CANVAS_SIZE)
+        : canvasPane.supportPreferredSize(LOGICAL_CANVAS_SIZE, LOGICAL_CANVAS_SIZE);
     if (!dim.equals(getPreferredSize())) setPreferredSize(dim);
   }
 
