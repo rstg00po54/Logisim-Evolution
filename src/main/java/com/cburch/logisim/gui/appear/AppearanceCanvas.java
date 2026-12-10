@@ -25,7 +25,6 @@ import com.cburch.logisim.circuit.Circuit;
 import com.cburch.logisim.circuit.CircuitState;
 import com.cburch.logisim.circuit.appear.AppearanceElement;
 import com.cburch.logisim.circuit.appear.AppearancePort;
-import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.gui.generic.CanvasPane;
 import com.cburch.logisim.gui.generic.CanvasPaneContents;
 import com.cburch.logisim.gui.generic.GridPainter;
@@ -39,6 +38,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import com.cburch.logisim.prefs.AppPreferences;
@@ -50,32 +50,28 @@ import javax.swing.JPopupMenu;
 
 public class AppearanceCanvas extends Canvas implements CanvasPaneContents, ActionDispatcher {
   private static final long serialVersionUID = 1L;
-  private static final int BOUNDS_BUFFER = 70;
+  public static final int VIRTUAL_ORIGIN = 50_000;
+  private static final int PAGE_SIZE = 2 * VIRTUAL_ORIGIN;
+  private static final int PAN_THRESHOLD = 4;
   private static final boolean PROFILE = Boolean.getBoolean("logisim.appearance.profile");
-  // pixels shown in canvas beyond outermost boundaries
-  private static final int THRESH_SIZE_UPDATE = 10;
-  // don't bother to update the size if it hasn't changed more than this
   private final CanvasTool selectTool;
   private final Listener listener;
   private final GridPainter grid;
   private Project proj;
   private CircuitState circuitState;
   private CanvasPane canvasPane;
-  private Bounds oldPreferredSize;
   private LayoutPopupManager popupManager;
-  private int panStartScreenX;
-  private int panStartScreenY;
-  private int panStartScrollX;
-  private int panStartScrollY;
-  private boolean middleButtonPanning;
-  private Cursor cursorBeforeMiddleButtonPanning;
+  private MouseEvent panPress;
+  private Point panStartScreen;
+  private Point panStartView;
+  private boolean panning;
+  private Cursor cursorBeforePan;
 
   public AppearanceCanvas(CanvasTool selectTool) {
     this.selectTool = selectTool;
     setOpaque(true);
     this.grid = new GridPainter(this);
     this.listener = new Listener();
-    this.oldPreferredSize = null;
     setSelection(new AppearanceSelection());
     setTool(selectTool);
 
@@ -94,45 +90,39 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     return -1;
   }
 
+  public int getCanvasOriginPixels() {
+    return (int) Math.round(VIRTUAL_ORIGIN * getZoomFactor());
+  }
+
+  @Override
+  public int worldToCanvasPixel(int coordinate) {
+    return getCanvasOriginPixels() + (int) Math.round(coordinate * getZoomFactor());
+  }
+
   @Override
   public void center() {
-    // do nothing
+    if (canvasPane == null || circuitState == null) return;
+    final var viewport = canvasPane.getViewport();
+    final var extent = viewport.getExtentSize();
+    if (extent.width <= 0 || extent.height <= 0) return;
+    computeSize(true);
+    viewport.setViewSize(getPreferredSize());
+    final var bounds = circuitState.getCircuit().getAppearance().getAbsoluteBounds();
+    final int x = bounds.getX() + bounds.getWidth() / 2;
+    final int y = bounds.getY() + bounds.getHeight() / 2;
+    setPanPosition(worldToCanvasPixel(x) - extent.width / 2,
+        worldToCanvasPixel(y) - extent.height / 2);
+    repaint();
   }
 
   private void computeSize(boolean immediate) {
     hidePopup();
-
-    final var circState = circuitState;
-    Bounds bounds =
-        (circState == null)
-            ? Bounds.create(0, 0, 50, 50)
-            : circState.getCircuit().getAppearance().getAbsoluteBounds();
-    final var width = bounds.getX() + bounds.getWidth() + BOUNDS_BUFFER;
-    final var height = bounds.getY() + bounds.getHeight() + BOUNDS_BUFFER;
-    final var viewportSize = canvasPane == null ? null : canvasPane.getViewportSize();
-    // Viewport dimensions are screen pixels, while appearance bounds are world units.
-    // Adding screen pixels before scaling creates up to eight times too much blank area.
-    final double zoom = canvasPane == null ? 1.0 : canvasPane.getZoomFactor();
-    final var paddedWidth = viewportSize == null ? width
-        : bounds.getX() + bounds.getWidth() + (int) Math.ceil(viewportSize.width / zoom);
-    final var paddedHeight = viewportSize == null ? height
-        : bounds.getY() + bounds.getHeight() + (int) Math.ceil(viewportSize.height / zoom);
-    Dimension dim =
-        (canvasPane == null)
-            ? new Dimension(width, height)
-            : canvasPane.supportPreferredSize(
-                Math.max(width, paddedWidth), Math.max(height, paddedHeight));
-    if (!immediate) {
-      final var old = oldPreferredSize;
-      if (old != null
-          && Math.abs(old.getWidth() - dim.width) < THRESH_SIZE_UPDATE
-          && Math.abs(old.getHeight() - dim.height) < THRESH_SIZE_UPDATE) {
-        return;
-      }
-    }
-    if (dim.equals(getPreferredSize())) return;
-    oldPreferredSize = Bounds.create(0, 0, dim.width, dim.height);
-    setPreferredSize(dim);
+    // A fixed virtual page allows panning on all sides of the symbol,
+    // without modifying its serialized coordinates or anchor.
+    final var dim = canvasPane == null
+        ? new Dimension(PAGE_SIZE, PAGE_SIZE)
+        : canvasPane.supportPreferredSize(PAGE_SIZE, PAGE_SIZE);
+    if (!dim.equals(getPreferredSize())) setPreferredSize(dim);
   }
 
   @Override
@@ -305,8 +295,10 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
   protected void paintForeground(Graphics g) {
     final var zoom = grid.getZoomFactor();
     final var gfxScaled = g.create();
-    if (zoom != 1.0 && zoom != 0.0 && gfxScaled instanceof Graphics2D g2d) {
-      g2d.scale(zoom, zoom);
+    if (gfxScaled instanceof Graphics2D g2d) {
+      final int origin = getCanvasOriginPixels();
+      g2d.translate(origin, origin);
+      if (zoom != 1.0 && zoom != 0.0) g2d.scale(zoom, zoom);
     }
     try {
       DrawAttr.withAppearanceColors(() -> super.paintForeground(gfxScaled));
@@ -320,14 +312,14 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
 
   @Override
   protected void processMouseEvent(MouseEvent e) {
-    if (handleMiddleButtonPanEvent(e)) return;
+    if (handlePanEvent(e)) return;
     repairEvent(e, grid.getZoomFactor());
     super.processMouseEvent(e);
   }
 
   @Override
   protected void processMouseMotionEvent(MouseEvent e) {
-    if (handleMiddleButtonPanMotion(e)) return;
+    if (handlePanMotion(e)) return;
     repairEvent(e, grid.getZoomFactor());
     super.processMouseMotionEvent(e);
   }
@@ -340,62 +332,87 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
 
   @Override
   public void repaintCanvasCoords(int x, int y, int width, int height) {
-    final var zoom = grid.getZoomFactor();
-    if (zoom != 1.0) {
-      x = (int) (x * zoom - 1);
-      y = (int) (y * zoom - 1);
-      width = (int) (width * zoom + 4);
-      height = (int) (height * zoom + 4);
-    }
-    super.repaintCanvasCoords(x, y, width, height);
+    final double zoom = getZoomFactor();
+    final int origin = getCanvasOriginPixels();
+    final int left = origin + (int) Math.floor(x * zoom) - 2;
+    final int top = origin + (int) Math.floor(y * zoom) - 2;
+    final int right = origin + (int) Math.ceil((x + (double) width) * zoom) + 2;
+    final int bottom = origin + (int) Math.ceil((y + (double) height) * zoom) + 2;
+    super.repaintCanvasCoords(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
   }
 
   private void repairEvent(MouseEvent e, double zoom) {
-    if (zoom != 1.0) {
-      final var oldx = e.getX();
-      final var oldy = e.getY();
-      final var newx = (int) Math.round(e.getX() / zoom);
-      final var newy = (int) Math.round(e.getY() / zoom);
-      e.translatePoint(newx - oldx, newy - oldy);
-    }
+    final int origin = getCanvasOriginPixels();
+    final int oldx = e.getX(), oldy = e.getY();
+    final int newx = (int) Math.round((oldx - origin) / zoom);
+    final int newy = (int) Math.round((oldy - origin) / zoom);
+    e.translatePoint(newx - oldx, newy - oldy);
   }
 
-  private boolean handleMiddleButtonPanEvent(MouseEvent e) {
-    if (e.getButton() == MouseEvent.BUTTON2 && e.getID() == MouseEvent.MOUSE_PRESSED) {
-      if (canvasPane != null) {
-        middleButtonPanning = true;
-        panStartScreenX = e.getXOnScreen();
-        panStartScreenY = e.getYOnScreen();
-        panStartScrollX = canvasPane.getHorizontalScrollBar().getValue();
-        panStartScrollY = canvasPane.getVerticalScrollBar().getValue();
-        cursorBeforeMiddleButtonPanning = getCursor();
-        setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
-      }
-      e.consume();
-      return true;
-    }
-    if (e.getButton() == MouseEvent.BUTTON2 && e.getID() == MouseEvent.MOUSE_RELEASED) {
-      middleButtonPanning = false;
-      if (cursorBeforeMiddleButtonPanning != null) {
-        setCursor(cursorBeforeMiddleButtonPanning);
-        cursorBeforeMiddleButtonPanning = null;
-      }
-      e.consume();
-      return true;
-    }
-    return false;
+  private void setPanPosition(int x, int y) {
+    final var viewport = canvasPane.getViewport();
+    final var size = viewport.getViewSize();
+    final var extent = viewport.getExtentSize();
+    viewport.setViewPosition(new Point(
+        Math.max(0, Math.min(x, size.width - extent.width)),
+        Math.max(0, Math.min(y, size.height - extent.height))));
   }
 
-  private boolean handleMiddleButtonPanMotion(MouseEvent e) {
-    if (!middleButtonPanning) {
-      return false;
+  private void beginPan() {
+    if (panning) return;
+    panning = true;
+    hidePopup();
+    setTooltip(null, null);
+    cursorBeforePan = getCursor();
+    setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+  }
+
+  private boolean handlePanEvent(MouseEvent e) {
+    final int button = e.getButton(), id = e.getID();
+    if (id == MouseEvent.MOUSE_PRESSED && canvasPane != null
+        && (button == MouseEvent.BUTTON2 || button == MouseEvent.BUTTON3)
+        && (e.getModifiersEx() & MouseEvent.BUTTON1_DOWN_MASK) == 0 && panPress == null) {
+      requestFocusInWindow();
+      panPress = e;
+      panStartScreen = e.getLocationOnScreen();
+      panStartView = canvasPane.getViewport().getViewPosition();
+      if (button == MouseEvent.BUTTON2) beginPan();
+      return true;
     }
-    canvasPane
-        .getHorizontalScrollBar()
-        .setValue(panStartScrollX + panStartScreenX - e.getXOnScreen());
-    canvasPane
-        .getVerticalScrollBar()
-        .setValue(panStartScrollY + panStartScreenY - e.getYOnScreen());
+    if (panPress != null) {
+      if (id == MouseEvent.MOUSE_RELEASED && button == panPress.getButton()) {
+        if (panning || panStartScreen.distance(e.getLocationOnScreen()) >= PAN_THRESHOLD) {
+          handlePanMotion(e);
+        }
+        final var press = panPress;
+        final boolean moved = panning;
+        panPress = null;
+        panStartScreen = panStartView = null;
+        panning = false;
+        if (moved) {
+          setCursor(cursorBeforePan);
+          cursorBeforePan = null;
+          e.consume();
+        } else {
+          // Preserve platform-specific popup triggers for a stationary right click.
+          repairEvent(press, getZoomFactor());
+          super.processMouseEvent(press);
+          repairEvent(e, getZoomFactor());
+          super.processMouseEvent(e);
+        }
+      }
+      return true;
+    }
+    return id == MouseEvent.MOUSE_CLICKED
+        && (button == MouseEvent.BUTTON2 || button == MouseEvent.BUTTON3);
+  }
+
+  private boolean handlePanMotion(MouseEvent e) {
+    if (panPress == null) return false;
+    if (!panning && panStartScreen.distance(e.getLocationOnScreen()) < PAN_THRESHOLD) return true;
+    beginPan();
+    setPanPosition(panStartView.x + panStartScreen.x - e.getXOnScreen(),
+        panStartView.y + panStartScreen.y - e.getYOnScreen());
     e.consume();
     return true;
   }
@@ -438,9 +455,8 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
 
   @Override
   public JPopupMenu showPopupMenu(MouseEvent e, CanvasObject clicked) {
-    double zoom = grid.getZoomFactor();
-    int x = (int) Math.round(e.getX() * zoom);
-    int y = (int) Math.round(e.getY() * zoom);
+    int x = worldToCanvasPixel(e.getX());
+    int y = worldToCanvasPixel(e.getY());
     if (clicked != null && getSelection().isSelected(clicked)) {
       AppearanceEditPopup popup = new AppearanceEditPopup(this);
       popup.show(this, x, y);
