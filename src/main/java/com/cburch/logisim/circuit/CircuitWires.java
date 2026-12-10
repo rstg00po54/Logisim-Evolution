@@ -1020,8 +1020,8 @@ public class CircuitWires {
 
             final boolean marked = highlighted.containsLocation(loc);
             GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
-                (wb.isBus() ? 3.0 : 2.5) + (marked ? 1.0 : 0.0),
-                (wb.isBus() ? 4.5 : 3.5) + (marked ? 1.0 : 0.0));
+                (wb.isBus() ? 4.5 : 4.0) + (marked ? 1.0 : 0.0),
+                (wb.isBus() ? 10.0 : 8.0) + (marked ? 2.0 : 0.0));
           }
         }
       }
@@ -1074,8 +1074,8 @@ public class CircuitWires {
               }
               final boolean marked = highlighted.containsLocation(loc);
               GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
-                  (wireBundle.isBus() ? 3.0 : 2.5) + (marked ? 1.0 : 0.0),
-                  (wireBundle.isBus() ? 4.5 : 3.5) + (marked ? 1.0 : 0.0));
+                  (wireBundle.isBus() ? 4.5 : 4.0) + (marked ? 1.0 : 0.0),
+                  (wireBundle.isBus() ? 10.0 : 8.0) + (marked ? 2.0 : 0.0));
             }
           }
         }
