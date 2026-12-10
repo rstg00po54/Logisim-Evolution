@@ -182,24 +182,13 @@ final class ViewportRasterCache {
       if (canvas.getDragTool() == null) fillTimer.restart();
       else fillTimer.stop();
     } else {
-      // The old snapshot can remain visible during the gesture. The underlying
-      // simulator is not paused. Missing pixels are filled incrementally.
-      final var covered = new Area(area);
-      covered.intersect(valid);
+      // Never present an incomplete visible frame: paint the newly exposed
+      // pixels before blitting. Only the offscreen margin may be deferred.
+      // Existing covered pixels are reused, and the simulator keeps running.
       final var missing = new Area(area);
-      missing.subtract(covered);
-      if (!missing.isEmpty()) {
-        final var bg = (Graphics2D) g2.create();
-        try {
-          bg.clip(missing);
-          bg.setColor(canvas.getBackground());
-          bg.fillRect(dirty.x, dirty.y, dirty.width, dirty.height);
-          painter.getGridPainter().paintGrid(bg);
-        } finally {
-          bg.dispose();
-        }
-      }
-      blit(g2, covered);
+      missing.subtract(valid);
+      if (!missing.isEmpty()) render(missing, measure);
+      blit(g2, area);
       if (!fillTimer.isRunning()) fillTimer.start();
     }
     return true;
@@ -230,9 +219,9 @@ final class ViewportRasterCache {
     Area missing = nextMissing(view);
     if (missing.isEmpty()) missing = nextMissing(region);
     if (missing.isEmpty()) return;
-    final var dirty = missing.getBounds().intersection(view);
+    // Visible pixels are filled synchronously by paint(). Prefetching never
+    // publishes a partial screen or forces a redundant repaint during panning.
     render(missing, false);
-    if (panning && !dirty.isEmpty()) canvas.repaintRasterRegion(dirty);
     fillTimer.start();
   }
 }
