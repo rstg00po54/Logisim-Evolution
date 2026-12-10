@@ -113,12 +113,13 @@ public class Multiplexer extends InstanceFactory {
           PlexersLibrary.ATTR_SELECT,
           StdAttr.WIDTH,
           PlexersLibrary.ATTR_DISABLED,
-          PlexersLibrary.ATTR_ENABLE
+          PlexersLibrary.ATTR_ENABLE,
+          PlexersLibrary.ATTR_REVERSE_PORTS
         },
         new Object[] {
           Direction.EAST, PlexersLibrary.SIZE_WIDE, StdAttr.SELECT_BOTTOM_LEFT,
           PlexersLibrary.DEFAULT_SELECT, BitWidth.ONE, PlexersLibrary.DISABLED_ZERO,
-          PlexersLibrary.DEFAULT_ENABLE
+          PlexersLibrary.DEFAULT_ENABLE, Boolean.FALSE
         });
     setKeyConfigurator(
         JoinedConfigurator.create(
@@ -184,6 +185,7 @@ public class Multiplexer extends InstanceFactory {
   protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
     if (attr == StdAttr.FACING
         || attr == StdAttr.SELECT_LOC
+        || attr == PlexersLibrary.ATTR_REVERSE_PORTS
         || attr == PlexersLibrary.ATTR_SELECT
         || attr == PlexersLibrary.ATTR_SIZE) {
       instance.recomputeBounds();
@@ -255,29 +257,11 @@ public class Multiplexer extends InstanceFactory {
     }
     GraphicsUtil.switchToWidth(g, 1);
 
-    // draw a 0 indicating where the numbering starts for inputs
-    int x0;
-    int y0;
-    int halign;
-    if (facing == Direction.WEST) {
-      x0 = bds.getX() + bds.getWidth() - 3;
-      y0 = bds.getY() + 15;
-      halign = GraphicsUtil.H_RIGHT;
-    } else if (facing == Direction.NORTH) {
-      x0 = bds.getX() + 10;
-      y0 = bds.getY() + bds.getHeight() - 2;
-      halign = GraphicsUtil.H_CENTER;
-    } else if (facing == Direction.SOUTH) {
-      x0 = bds.getX() + 10;
-      y0 = bds.getY() + 12;
-      halign = GraphicsUtil.H_CENTER;
-    } else {
-      x0 = bds.getX() + 3;
-      y0 = bds.getY() + 15;
-      halign = GraphicsUtil.H_LEFT;
-    }
+    // The numbering marker follows logical port zero after a reflection.
+    final var zero = painter.getInstance().getPortLocation(0)
+        .translate(facing, 6);
     g.setColor(Color.GRAY);
-    GraphicsUtil.drawText(g, "0", x0, y0, halign, GraphicsUtil.V_BASELINE);
+    GraphicsUtil.drawCenteredText(g, "0", zero.getX(), zero.getY());
 
     // draw the trapezoid, "MUX" string, the individual ports
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
@@ -334,6 +318,9 @@ public class Multiplexer extends InstanceFactory {
 
     final var inputs = 1 << select.getWidth();
     final var ps = new Port[inputs + (enable ? 3 : 2)];
+    final boolean reverse = Boolean.TRUE.equals(
+        instance.getAttributeValue(PlexersLibrary.ATTR_REVERSE_PORTS));
+    final boolean horizontal = dir == Direction.EAST || dir == Direction.WEST;
     Location sel;
     int w, s;
     if (inputs == 2) {
@@ -358,8 +345,8 @@ public class Multiplexer extends InstanceFactory {
         end1 = Location.create(-w, 10, true);
         sel = Location.create(-s, selMult * 20, true);
       }
-      ps[0] = new Port(end0.getX(), end0.getY(), Port.INPUT, data.getWidth());
-      ps[1] = new Port(end1.getX(), end1.getY(), Port.INPUT, data.getWidth());
+      ps[reverse ? 1 : 0] = new Port(end0.getX(), end0.getY(), Port.INPUT, data.getWidth());
+      ps[reverse ? 0 : 1] = new Port(end1.getX(), end1.getY(), Port.INPUT, data.getWidth());
     } else {
       w = (size == PlexersLibrary.SIZE_NARROW ? 20 : 40);
       s = (size == PlexersLibrary.SIZE_NARROW ? 10 : 20);
@@ -385,7 +372,12 @@ public class Multiplexer extends InstanceFactory {
         sel = Location.create(-s, selMult * (dy + 10 * inputs), true);
       }
       for (var i = 0; i < inputs; i++) {
-        ps[i] = new Port(dx, dy, Port.INPUT, data.getWidth());
+        // Legacy data rows end one grid unit short of their reflection.
+        // Shift the reversed row and keep logical indices attached to pins.
+        ps[reverse ? inputs - 1 - i : i] = new Port(
+            dx + (reverse && !horizontal ? 10 : 0),
+            dy + (reverse && horizontal ? 10 : 0),
+            Port.INPUT, data.getWidth());
         dx += ddx;
         dy += ddy;
       }
