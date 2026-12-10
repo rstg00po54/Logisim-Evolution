@@ -159,13 +159,23 @@ public class PinTextShape extends DynamicElement {
     return getDisplayName() + " — " + sourceDescription(true);
   }
 
+  // Unknown signals must not be mistaken for a valid zero or a mapped value.
+  private String undefinedText(Pin pin) {
+    final var leaf = path.leaf();
+    if (!pin.isInputPin(leaf.getInstance())) return "—";
+    final String name = leaf.getAttributeSet().getValue(StdAttr.LABEL);
+    return name == null || name.isBlank() ? (chinese() ? "输入" : "IN") : name;
+  }
+
   private String textFor(CircuitState state) {
-    if (state == null) return sourceDescription(false);
-    if (getData(state) == null) return "?";
+    if (!(path.leaf().getFactory() instanceof Pin pin)) return "—";
+    if (state == null || getData(state) == null) return undefinedText(pin);
     final var pinState = getInstanceState(state);
-    if (pinState == null || !(path.leaf().getFactory() instanceof Pin pin)) return "?";
+    if (pinState == null) return undefinedText(pin);
     final Value value = pin.getValue(pinState);
-    if (value == null || !value.isFullyDefined()) return "?";
+    if (value == null || value.getWidth() == 0 || !value.isFullyDefined()) {
+      return undefinedText(pin);
+    }
     final long number = value.toLongValue();
     return labels.getOrDefault(number, Long.toUnsignedString(number));
   }
