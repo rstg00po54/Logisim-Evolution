@@ -139,8 +139,12 @@ public class CanvasPane extends JScrollPane {
     final var anchor = appearanceZoomAnchor != null ? appearanceZoomAnchor
         : new Point(before.width / 2, before.height / 2);
     final double ratio = newZoom / oldZoom;
-    final int x = (int) Math.round((before.x + anchor.x) * ratio - anchor.x);
-    final int y = (int) Math.round((before.y + anchor.y) * ratio - anchor.y);
+    final int oldOrigin = (int) Math.round(
+        com.cburch.logisim.gui.appear.AppearanceCanvas.VIRTUAL_ORIGIN * oldZoom);
+    final int newOrigin = (int) Math.round(
+        com.cburch.logisim.gui.appear.AppearanceCanvas.VIRTUAL_ORIGIN * newZoom);
+    final int x = (int) Math.round(newOrigin + (before.x + anchor.x - oldOrigin) * ratio - anchor.x);
+    final int y = (int) Math.round(newOrigin + (before.y + anchor.y - oldOrigin) * ratio - anchor.y);
 
     contents.recomputeSize();
     final var view = viewport.getView();
