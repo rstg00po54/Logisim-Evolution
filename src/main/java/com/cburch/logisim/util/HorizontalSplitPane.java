@@ -42,7 +42,10 @@ public class HorizontalSplitPane extends JPanel {
     public void mouseDragged(MouseEvent e) {
       if (dragging) {
         int newValue = getDragValue(e);
-        if (newValue != curValue) setDragValue(newValue);
+        if (newValue != curValue) {
+          setDragValue(newValue);
+          curValue = newValue;
+        }
       }
     }
 
@@ -60,7 +63,10 @@ public class HorizontalSplitPane extends JPanel {
       if (dragging) {
         dragging = false;
         int newValue = getDragValue(e);
-        if (newValue != curValue) setDragValue(newValue);
+        if (newValue != curValue) {
+          setDragValue(newValue);
+          curValue = newValue;
+        }
         repaint();
       }
     }
@@ -87,6 +93,17 @@ public class HorizontalSplitPane extends JPanel {
 
     MyDragbar() {
       setCursor(Cursor.getPredefinedCursor(Cursor.S_RESIZE_CURSOR));
+    }
+
+    @Override
+    public void paintComponent(Graphics g) {
+      if (visibleDivider) {
+        final var color = javax.swing.UIManager.getColor("Separator.foreground");
+        g.setColor(color == null ? Color.GRAY : color);
+        g.fillRect(0, getHeight() / 2 - 1, getWidth(), 2);
+        g.fillRect(Math.max(0, getWidth() / 2 - 12), getHeight() / 2 - 2, 24, 4);
+      }
+      super.paintComponent(g);
     }
 
     @Override
@@ -127,9 +144,13 @@ public class HorizontalSplitPane extends JPanel {
         dragbar.setVisible(true);
       }
 
-      comp0.setBounds(in.left, in.top, maxWidth, split);
-      comp1.setBounds(in.left, in.top + split, maxWidth, maxHeight - split);
-      dragbar.setBounds(in.left, in.top + split - DRAG_TOLERANCE, maxWidth, 2 * DRAG_TOLERANCE);
+      split = Math.max(0, Math.min(maxHeight, split));
+      final int half = visibleDivider && dragbar.isVisible() ? 5 : 0;
+      comp0.setBounds(in.left, in.top, maxWidth, Math.max(0, split - half));
+      comp1.setBounds(in.left, in.top + split + half, maxWidth,
+          Math.max(0, maxHeight - split - half));
+      final int hit = visibleDivider ? 5 : DRAG_TOLERANCE;
+      dragbar.setBounds(in.left, in.top + split - hit, maxWidth, 2 * hit);
     }
 
     @Override
@@ -169,6 +190,7 @@ public class HorizontalSplitPane extends JPanel {
   private double fraction;
   private double minimumFraction = 0.0;
   private double maximumFraction = 1.0;
+  private boolean visibleDivider;
 
   public HorizontalSplitPane(JComponent comp0, JComponent comp1) {
     this(comp0, comp1, 0.5);
@@ -184,6 +206,12 @@ public class HorizontalSplitPane extends JPanel {
     add(dragbar); // above the other components
     add(comp0);
     add(comp1);
+  }
+
+  public void setVisibleDivider(boolean visible) {
+    visibleDivider = visible;
+    revalidate();
+    repaint();
   }
 
   public double getFraction() {
