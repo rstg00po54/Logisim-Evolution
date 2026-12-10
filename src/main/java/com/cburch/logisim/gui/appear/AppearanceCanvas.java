@@ -24,11 +24,16 @@ import com.cburch.draw.undo.UndoAction;
 import com.cburch.logisim.circuit.Circuit;
 import com.cburch.logisim.circuit.CircuitState;
 import com.cburch.logisim.circuit.appear.AppearanceElement;
+import com.cburch.logisim.circuit.appear.AppearancePort;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.gui.generic.CanvasPane;
 import com.cburch.logisim.gui.generic.CanvasPaneContents;
 import com.cburch.logisim.gui.generic.GridPainter;
 import com.cburch.logisim.proj.Project;
+import com.cburch.logisim.std.wiring.PinTextShape;
+import com.cburch.logisim.instance.Instance;
+import com.cburch.logisim.data.Location;
+import java.util.IdentityHashMap;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -278,6 +283,24 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     }
   }
 
+  private void paintPinTextGuides(Graphics2D g, double zoom) {
+    final var model = getModel();
+    if (model == null) return;
+    final var objects = model.getObjectsFromBottom();
+    final var ports = new IdentityHashMap<Instance, Location>();
+    for (final var object : objects) {
+      if (object instanceof AppearancePort port && port.getPin() != null) {
+        ports.put(port.getPin(), port.getLocation());
+      }
+    }
+    for (final var object : objects) {
+      if (object instanceof PinTextShape text && text.getPath().elt.length == 1) {
+        final var port = ports.get(text.getPath().leaf().getInstance());
+        if (port != null) text.paintBindingGuide(g, port, zoom);
+      }
+    }
+  }
+
   @Override
   protected void paintForeground(Graphics g) {
     final var zoom = grid.getZoomFactor();
@@ -287,6 +310,9 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     }
     try {
       DrawAttr.withAppearanceColors(() -> super.paintForeground(gfxScaled));
+      if (gfxScaled instanceof Graphics2D guideGraphics) {
+        paintPinTextGuides(guideGraphics, zoom);
+      }
     } finally {
       gfxScaled.dispose();
     }
