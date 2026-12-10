@@ -143,6 +143,9 @@ final class WireSegmentDrag {
 
   private boolean clear(List<Wire> next) {
     final Set<Location> occupied = new HashSet<>();
+    // Use the original electrical net, not signal values or wire color.
+    // Reconnecting to another segment of this same net is safe.
+    final var originalNet = circuit.getWireSet(wire);
     for (final var w : next) {
       final var a = w.getEnd0();
       final var b = w.getEnd1();
@@ -159,9 +162,10 @@ final class WireSegmentDrag {
         if (!anchor) {
           for (final var old : circuit.getWires()) {
             if (removed.contains(old) || !old.contains(p)) continue;
-            // An orthogonal interior-to-interior crossing is not an electrical
-            // junction in Logisim. A bend, endpoint, or collinear overlap
-            // would create a connection and must still be rejected.
+            // WireRepair merges overlaps and splits at junctions. Permit these
+            // contacts only within the original net; for other nets, allow
+            // ordinary interior-to-interior perpendicular crossings only.
+            if (originalNet.containsWire(old)) continue;
             if (w.isVertical() == old.isVertical() || w.endsAt(p) || old.endsAt(p)) {
               return false;
             }
@@ -202,7 +206,13 @@ final class WireSegmentDrag {
     }
     final var mutation = new CircuitMutation(circuit);
     mutation.removeAll(removed);
-    mutation.addAll(preview);
+    // An exact segment already present on the original net needs no second
+    // insertion. Partial overlaps are normalized by the circuit's WireRepair.
+    final var additions = new ArrayList<Wire>();
+    for (final var w : preview) {
+      if (removed.contains(w) || !circuit.getWires().contains(w)) additions.add(w);
+    }
+    mutation.addAll(additions);
     canvas.setErrorMessage(null);
     canvas.getProject().doAction(mutation.toAction(message("Move wire segment")));
   }
