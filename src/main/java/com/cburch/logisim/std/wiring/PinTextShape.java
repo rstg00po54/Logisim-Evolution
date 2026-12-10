@@ -46,6 +46,12 @@ public class PinTextShape extends DynamicElement {
           return chinese() ? "绑定引脚" : "Source pin";
         }
       });
+  private static final Attribute<Boolean> MAPPING_ENABLED = Attributes.forBoolean(
+      "mappingEnabled", new com.cburch.logisim.util.StringGetter() {
+        @Override public String toString() {
+          return chinese() ? "启用数值映射" : "Enable value mapping";
+        }
+      });
   private static final Attribute<String> MAPPING = Attributes.forString(
       "valueMapping", new com.cburch.logisim.util.StringGetter() {
         @Override public String toString() {
@@ -60,6 +66,7 @@ public class PinTextShape extends DynamicElement {
       }, 0, 1000);
 
   private int manualWidth; // zero selects a stable, content-based width
+  private boolean mappingEnabled = true;
   private String mapping = DEFAULT_MAPPING;
   private Map<Long, String> labels = parseMapping(DEFAULT_MAPPING);
 
@@ -102,7 +109,7 @@ public class PinTextShape extends DynamicElement {
   @Override
   public List<Attribute<?>> getAttributes() {
     return UnmodifiableList.create(new Attribute<?>[] {
-        SOURCE, MAPPING, WIDTH, StdAttr.LABEL_FONT, StdAttr.LABEL_COLOR
+        SOURCE, MAPPING_ENABLED, MAPPING, WIDTH, StdAttr.LABEL_FONT, StdAttr.LABEL_COLOR
     });
   }
 
@@ -110,6 +117,7 @@ public class PinTextShape extends DynamicElement {
   @SuppressWarnings("unchecked")
   public <V> V getValue(Attribute<V> attr) {
     if (attr == SOURCE) return (V) sourceDescription(true);
+    if (attr == MAPPING_ENABLED) return (V) Boolean.valueOf(mappingEnabled);
     if (attr == MAPPING) return (V) mapping;
     if (attr == WIDTH) return (V) Integer.valueOf(manualWidth);
     return super.getValue(attr);
@@ -117,7 +125,10 @@ public class PinTextShape extends DynamicElement {
 
   @Override
   public void updateValue(Attribute<?> attr, Object value) {
-    if (attr == MAPPING) {
+    if (attr == MAPPING_ENABLED) {
+      mappingEnabled = Boolean.TRUE.equals(value);
+      updateWidth();
+    } else if (attr == MAPPING) {
       mapping = value == null ? "" : (String) value;
       labels = parseMapping(mapping);
       updateWidth();
@@ -175,6 +186,7 @@ public class PinTextShape extends DynamicElement {
   }
 
   private String textFor(CircuitState state) {
+    if (!mappingEnabled) return sourceDescription(false);
     if (!(path.leaf().getFactory() instanceof Pin pin)) return "—";
     if (state == null || getData(state) == null) return undefinedText(pin);
     final var pinState = getInstanceState(state);
@@ -191,12 +203,14 @@ public class PinTextShape extends DynamicElement {
     // Use configuration, not live values: subcircuit bounds are shared by
     // all instances and must not change while the simulator is running.
     double max = labelFont.getStringBounds(sourceDescription(false), WIDTH_CONTEXT).getWidth();
-    final var leaf = path.leaf();
-    if (leaf.getFactory() instanceof Pin pin) {
-      max = Math.max(max, labelFont.getStringBounds(undefinedText(pin), WIDTH_CONTEXT).getWidth());
-    }
-    for (final var label : labels.values()) {
-      max = Math.max(max, labelFont.getStringBounds(label, WIDTH_CONTEXT).getWidth());
+    if (mappingEnabled) {
+      final var leaf = path.leaf();
+      if (leaf.getFactory() instanceof Pin pin) {
+        max = Math.max(max, labelFont.getStringBounds(undefinedText(pin), WIDTH_CONTEXT).getWidth());
+      }
+      for (final var label : labels.values()) {
+        max = Math.max(max, labelFont.getStringBounds(label, WIDTH_CONTEXT).getWidth());
+      }
     }
     return Math.max(10, Math.min(1000, (int) Math.ceil(max) + 4));
   }
@@ -286,6 +300,7 @@ public class PinTextShape extends DynamicElement {
   @Override
   public Element toSvgElement(Document doc) {
     final var elt = super.toSvgElement(doc.createElement("visible-pin-text"));
+    elt.setAttribute("mapping-enabled", Boolean.toString(mappingEnabled));
     elt.setAttribute("mapping", mapping);
     elt.setAttribute("text-width-mode", manualWidth == 0 ? "auto" : "manual");
     return elt;
@@ -294,6 +309,9 @@ public class PinTextShape extends DynamicElement {
   @Override
   public void parseSvgElement(Element elt) {
     super.parseSvgElement(elt);
+    // Preserve the behavior of existing appearance files with no switch.
+    mappingEnabled = !elt.hasAttribute("mapping-enabled")
+        || Boolean.parseBoolean(elt.getAttribute("mapping-enabled"));
     if (elt.hasAttribute("mapping")) {
       mapping = elt.getAttribute("mapping");
       labels = parseMapping(mapping);
