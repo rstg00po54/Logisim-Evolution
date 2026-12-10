@@ -142,7 +142,7 @@ public class GridPainter implements PropertyChangeListener {
     if (tileZoom != zoom || tileSpacing != spacing
         || tileBackground != bg || tileDot != dot) {
       layoutTile = createLayoutTile(zoom, spacing, bg, dot,
-          destination instanceof AppearanceCanvas ? 384 : 96);
+          384);
       tileZoom = zoom;
       tileSpacing = spacing;
       tileBackground = bg;
