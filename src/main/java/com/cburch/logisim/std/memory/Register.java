@@ -20,6 +20,7 @@ import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.data.BitWidth;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
+import com.cburch.logisim.data.Location;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.fpga.designrulecheck.CorrectLabel;
 import com.cburch.logisim.fpga.designrulecheck.Netlist;
@@ -219,6 +220,15 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
   public static final Attribute<Boolean> ATTR_SHOW_IN_TAB =
       Attributes.forBoolean("showInTab", S.getter("registerShowInTab"));
 
+  public static final Attribute<String> ATTR_LABEL_OFFSET = Attributes.forString(
+      "labelOffset", new com.cburch.logisim.util.StringGetter() {
+        @Override
+        public String toString() {
+          return "zh".equals(com.cburch.logisim.util.LocaleManager.getLocale().getLanguage())
+              ? "标签偏移（空白为自动）" : "Label offset (blank = automatic)";
+        }
+      });
+
   public Register() {
     super(_ID, S.getter("registerComponent"), new RegisterHdlGeneratorFactory());
     setAttributes(
@@ -227,6 +237,7 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
           StdAttr.TRIGGER,
           StdAttr.LABEL,
           StdAttr.LABEL_LOC,
+          ATTR_LABEL_OFFSET,
           StdAttr.LABEL_FONT,
           ATTR_SHOW_IN_TAB,
           StdAttr.APPEARANCE
@@ -236,6 +247,7 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
           StdAttr.TRIG_RISING,
           "",
           Direction.NORTH,
+          "",
           StdAttr.DEFAULT_LABEL_FONT,
           false,
           AppPreferences.getDefaultAppearance()
@@ -262,6 +274,23 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
   protected void configureNewInstance(Instance instance) {
     instance.addAttributeListener();
     updatePorts(instance);
+    updateLabelPosition(instance);
+  }
+
+  private void updateLabelPosition(Instance instance) {
+    final var offset = instance.getAttributeValue(ATTR_LABEL_OFFSET);
+    if (offset != null && !offset.isBlank()) {
+      try {
+        final var delta = Location.parse(offset);
+        final var origin = instance.getLocation();
+        instance.setTextField(StdAttr.LABEL, StdAttr.LABEL_FONT,
+            origin.getX() + delta.getX(), origin.getY() + delta.getY(),
+            GraphicsUtil.H_CENTER, GraphicsUtil.V_CENTER_OVERALL);
+        return;
+      } catch (IllegalArgumentException ignored) {
+        // Invalid manually entered offsets fall back to the standard position.
+      }
+    }
     instance.computeLabelTextField(Instance.AVOID_SIDES);
   }
 
@@ -369,9 +398,9 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
     if (attr == StdAttr.WIDTH || attr == StdAttr.APPEARANCE) {
       instance.recomputeBounds();
       updatePorts(instance);
-      instance.computeLabelTextField(Instance.AVOID_SIDES);
-    } else if (attr == StdAttr.LABEL_LOC) {
-      instance.computeLabelTextField(Instance.AVOID_SIDES);
+      updateLabelPosition(instance);
+    } else if (attr == StdAttr.LABEL_LOC || attr == ATTR_LABEL_OFFSET) {
+      updateLabelPosition(instance);
     }
   }
 
