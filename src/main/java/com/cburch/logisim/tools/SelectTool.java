@@ -17,6 +17,7 @@ import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.comp.ComponentDrawContext;
 import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.data.Bounds;
+import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.gui.icons.SelectIcon;
 import com.cburch.logisim.gui.main.Canvas;
@@ -27,6 +28,7 @@ import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.std.gates.GateKeyboardModifier;
+import com.cburch.logisim.std.plexers.PlexersLibrary;
 import com.cburch.logisim.std.wiring.Pin;
 import com.cburch.logisim.tools.key.KeyConfigurationEvent;
 import com.cburch.logisim.tools.key.KeyConfigurationResult;
@@ -356,6 +358,35 @@ public class SelectTool extends Tool {
 
   @Override
   public void keyPressed(Canvas canvas, KeyEvent e) {
+    if (state == IDLE && e.getModifiersEx() == 0
+        && (e.getKeyCode() == KeyEvent.VK_X || e.getKeyCode() == KeyEvent.VK_Y)) {
+      final var circuit = canvas.getCircuit();
+      if (circuit != null && canvas.getProject().getLogisimFile().contains(circuit)) {
+        final boolean flipX = e.getKeyCode() == KeyEvent.VK_X;
+        final var action = new SetAttributeAction(circuit, S.getter("changeComponentAttributesAction"));
+        for (final var comp : canvas.getSelection().getComponents()) {
+          final var attrs = comp.getAttributeSet();
+          if (!attrs.containsAttribute(PlexersLibrary.ATTR_REVERSE_PORTS)) continue;
+          final var facing = attrs.getValue(StdAttr.FACING);
+          final boolean horizontal = facing == Direction.EAST || facing == Direction.WEST;
+          if (flipX == horizontal) {
+            action.set(comp, StdAttr.FACING, facing.reverse());
+          } else {
+            action.set(comp, StdAttr.SELECT_LOC,
+                attrs.getValue(StdAttr.SELECT_LOC) == StdAttr.SELECT_BOTTOM_LEFT
+                    ? StdAttr.SELECT_TOP_RIGHT : StdAttr.SELECT_BOTTOM_LEFT);
+            action.set(comp, PlexersLibrary.ATTR_REVERSE_PORTS,
+                !Boolean.TRUE.equals(attrs.getValue(PlexersLibrary.ATTR_REVERSE_PORTS)));
+          }
+        }
+        if (!action.isEmpty()) {
+          canvas.getProject().doAction(action);
+          canvas.repaint();
+          e.consume();
+          return;
+        }
+      }
+    }
     if (state == IDLE && e.getKeyCode() == KeyEvent.VK_SPACE
         && (e.getModifiersEx() == 0 || e.getModifiersEx() == KeyEvent.CTRL_DOWN_MASK)) {
       EditTool.attemptRotate(canvas, e);
