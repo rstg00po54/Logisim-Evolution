@@ -192,9 +192,6 @@ public class Decoder extends InstanceFactory {
     }
     GraphicsUtil.switchToWidth(g, 1);
 
-    // draw a circle indicating where the select input is located
-    Multiplexer.drawSelectCircle(g, bds, painter.getInstance().getPortLocation(outputs));
-
     // draw "0"
     int x0;
     int y0;
@@ -241,6 +238,7 @@ public class Decoder extends InstanceFactory {
     }
     GraphicsUtil.drawCenteredText(
         g, "Decd", bds.getX() + bds.getWidth() / 2, bds.getY() + bds.getHeight() / 2);
+    Multiplexer.drawControlLabels(painter, outputs, enable);
     painter.drawPorts();
   }
 
