@@ -78,7 +78,12 @@ class CanvasListener
 
   private void handlePorts(MouseEvent e) {
     final var loc = Location.create(e.getX(), e.getY(), true);
-    final var objects = canvas.getModel().getObjectsFromTop();
+    final var model = canvas.getModel();
+    if (model == null) {
+      clearPortTooltip();
+      return;
+    }
+    final var objects = model.getObjectsFromTop();
     final var ports = new ArrayList<CanvasObject>();
     CanvasObject newSelectedPort = null;
     for (final var object : objects) {
@@ -92,13 +97,16 @@ class CanvasListener
     if (newSelectedPort != selectedPort) {
       if (newSelectedPort == null) {
         canvas.setTooltip(null, null);
-        canvas.repaint(canvas.getVisibleRect());
       } else {
         canvas.setTooltip(loc, newSelectedPort.getDisplayNameAndLabel());
-        canvas.repaint(canvas.getVisibleRect());
       }
       selectedPort = newSelectedPort;
     }
+  }
+
+  private void clearPortTooltip() {
+    selectedPort = null;
+    canvas.setTooltip(null, null);
   }
 
   private boolean isButton1(MouseEvent e) {
@@ -122,6 +130,7 @@ class CanvasListener
 
   @Override
   public void modelChanged(CanvasModelEvent event) {
+    clearPortTooltip();
     canvas.getSelection().modelChanged(event);
     canvas.repaint();
   }
@@ -133,7 +142,7 @@ class CanvasListener
 
   @Override
   public void mouseDragged(MouseEvent e) {
-    canvas.setTooltip(null, null);
+    clearPortTooltip();
     if (isButton1(e)) {
       if (tool != null) tool.mouseDragged(canvas, e);
     } else {
@@ -148,6 +157,7 @@ class CanvasListener
 
   @Override
   public void mouseExited(MouseEvent e) {
+    clearPortTooltip();
     if (tool != null) tool.mouseExited(canvas, e);
   }
 
@@ -159,6 +169,7 @@ class CanvasListener
 
   @Override
   public void mousePressed(MouseEvent e) {
+    clearPortTooltip();
     canvas.requestFocus();
     if (e.isPopupTrigger()) {
       handlePopupTrigger(e);
