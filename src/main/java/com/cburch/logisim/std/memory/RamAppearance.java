@@ -11,6 +11,7 @@ package com.cburch.logisim.std.memory;
 
 import static com.cburch.logisim.std.Strings.S;
 
+import com.cburch.logisim.circuit.Wire;
 import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
@@ -518,7 +519,7 @@ public class RamAppearance {
     boolean classic = classicAppearance(attrs);
     final var g = (Graphics2D) painter.getGraphics().create();
     final var font = g.getFont();
-    g.setStroke(new BasicStroke(4));
+    Wire.useRenderStroke(g, true, false);
     String label;
     final var nrOfBits = attrs.getValue(Mem.DATA_ATTR).getWidth();
     final var nrOfDataPorts = Math.max(getNrDataInPorts(attrs), getNrDataOutPorts(attrs));
@@ -532,7 +533,7 @@ public class RamAppearance {
         final var x = loc.getX();
         final var y = loc.getY();
         if (nrOfBits == 1) {
-          g.setStroke(new BasicStroke(2));
+          Wire.useRenderStroke(g, false, false);
           if (nrOfDataPorts > 1) {
             final var xpos = new int[4];
             final var ypos = new int[4];
@@ -545,7 +546,7 @@ public class RamAppearance {
           } else {
             g.drawLine(x, y, x + 20, y);
           }
-          g.setStroke(new BasicStroke(4));
+          Wire.useRenderStroke(g, true, false);
         } else {
           if (i != 0) {
             if (i == 3 && nrOfBits == 2)
@@ -555,7 +556,7 @@ public class RamAppearance {
           } else {
             final var xpos = new int[3];
             final var ypos = new int[3];
-            g.setStroke(new BasicStroke(2));
+            Wire.useRenderStroke(g, false, false);
             xpos[0] = x + 5;
             xpos[1] = x + 10;
             xpos[2] = x + 20;
@@ -573,7 +574,7 @@ public class RamAppearance {
               ypos[2] += 20;
             }
             g.setColor(Value.multiColor);
-            g.setStroke(new BasicStroke(4));
+            Wire.useRenderStroke(g, true, false);
             xpos[0] = x;
             xpos[1] = xpos[2] = x + 5;
             ypos[0] = y;
@@ -596,7 +597,7 @@ public class RamAppearance {
         final var x = loc.getX();
         final var y = loc.getY();
         if (nrOfBits == 1) {
-          g.setStroke(new BasicStroke(2));
+          Wire.useRenderStroke(g, false, false);
           if (nrOfDataPorts > 1) {
             final var xpos = new int[4];
             final var ypos = new int[4];
@@ -610,7 +611,7 @@ public class RamAppearance {
             g.drawLine(x, y, x - 20, y);
           }
           if (!seperate && i == 0) drawBidir(g, x - 20, y);
-          g.setStroke(new BasicStroke(4));
+          Wire.useRenderStroke(g, true, false);
         } else {
           if (i != 0) {
             if (i == 3 && nrOfBits == 2)
@@ -620,7 +621,7 @@ public class RamAppearance {
           } else {
             final var xpos = new int[3];
             final var ypos = new int[3];
-            g.setStroke(new BasicStroke(2));
+            Wire.useRenderStroke(g, false, false);
             xpos[0] = x - 5;
             xpos[1] = x - 10;
             xpos[2] = x - 20;
@@ -638,7 +639,7 @@ public class RamAppearance {
               ypos[1] += 20;
               ypos[2] += 20;
             }
-            g.setStroke(new BasicStroke(4));
+            Wire.useRenderStroke(g, true, false);
             g.setColor(Value.multiColor);
             xpos[0] = x;
             xpos[1] = xpos[2] = x - 5;
@@ -661,7 +662,7 @@ public class RamAppearance {
         int y = loc.getY();
         final var xpos = new int[3];
         final var ypos = new int[3];
-        g.setStroke(new BasicStroke(2));
+        Wire.useRenderStroke(g, false, false);
         g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
         xpos[0] = x + 5;
         xpos[1] = x + 10;
@@ -676,7 +677,7 @@ public class RamAppearance {
         }
         g.drawPolyline(xpos, ypos, 3);
         g.setColor(Value.multiColor);
-        g.setStroke(new BasicStroke(4));
+        Wire.useRenderStroke(g, true, false);
         xpos[0] = x;
         xpos[1] = xpos[2] = x + 5;
         ypos[0] = y;
@@ -691,7 +692,7 @@ public class RamAppearance {
     /* draw controllblock connections */
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
 
-    g.setStroke(new BasicStroke(2));
+    Wire.useRenderStroke(g, false, false);
     for (var i = 0; i < getNrOEPorts(attrs); i++) {
       label = !classic ? "" : getNrOEPorts(attrs) == 1 ? "OE" : "OE" + i;
       final var idx = getOEIndex(i, attrs);
