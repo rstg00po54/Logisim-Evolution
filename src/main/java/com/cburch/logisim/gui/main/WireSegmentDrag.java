@@ -158,7 +158,13 @@ final class WireSegmentDrag {
         if (!occupied.add(p) && !w.endsAt(p)) return false;
         if (!anchor) {
           for (final var old : circuit.getWires()) {
-            if (!removed.contains(old) && old.contains(p)) return false;
+            if (removed.contains(old) || !old.contains(p)) continue;
+            // An orthogonal interior-to-interior crossing is not an electrical
+            // junction in Logisim. A bend, endpoint, or collinear overlap
+            // would create a connection and must still be rejected.
+            if (w.isVertical() == old.isVertical() || w.endsAt(p) || old.endsAt(p)) {
+              return false;
+            }
           }
           for (final var c : circuit.getNonWires()) {
             if (c.getEnd(p) != null) return false;
