@@ -122,9 +122,13 @@ public class CanvasPane extends JScrollPane {
         r = getViewport().getViewRect();
         final var hv = (int) (cx * newZoom) - r.width / 2;
         final var vv = (int) (cy * newZoom) - r.height / 2;
+        contents.recomputeSize();
+        if (contents instanceof com.cburch.logisim.gui.main.Canvas) {
+          getViewport().setViewSize(getViewport().getView().getPreferredSize());
+          getViewport().doLayout();
+        }
         getHorizontalScrollBar().setValue(hv);
         getVerticalScrollBar().setValue(vv);
-        contents.recomputeSize();
       } else if (prop.equals(ZoomModel.CENTER)) {
         contents.center();
       }
