@@ -25,6 +25,7 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.util.Collection;
 import java.util.Collections;
 import javax.swing.JComponent;
@@ -37,6 +38,7 @@ public class LayoutThumbnail extends JComponent {
   private CircuitState circuitState;
   private Collection<Instance> ports;
   private Collection<Instance> elts;
+  private BufferedImage preview;
 
   public LayoutThumbnail(Dimension size) {
     circuitState = null;
@@ -48,6 +50,24 @@ public class LayoutThumbnail extends JComponent {
 
   @Override
   protected void paintComponent(Graphics g) {
+    final int w = getWidth(), h = getHeight();
+    if (w <= 0 || h <= 0) return;
+    // The preview suppresses live simulation state and is static until setCircuit.
+    if (preview == null || preview.getWidth() != w || preview.getHeight() != h) {
+      preview = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+      final var imageGraphics = preview.createGraphics();
+      try {
+        imageGraphics.setColor(getBackground());
+        imageGraphics.fillRect(0, 0, w, h);
+        paintPreview(imageGraphics);
+      } finally {
+        imageGraphics.dispose();
+      }
+    }
+    g.drawImage(preview, 0, 0, null);
+  }
+
+  private void paintPreview(Graphics g) {
     if (AppPreferences.AntiAliassing.getBoolean()) {
       final var g2 = (Graphics2D) g;
       g2.setRenderingHint(
@@ -58,8 +78,8 @@ public class LayoutThumbnail extends JComponent {
       final var circuit = circuitState.getCircuit();
       final var bounds = circuit.getBounds(g);
       final var size = getSize();
-      final var scaleX = (double) (size.width - 2 * BORDER) / bounds.getWidth();
-      final var scaleY = (double) (size.height - 2 * BORDER) / bounds.getHeight();
+      final var scaleX = (double) Math.max(1, size.width - 2 * BORDER) / Math.max(1, bounds.getWidth());
+      final var scaleY = (double) Math.max(1, size.height - 2 * BORDER) / Math.max(1, bounds.getHeight());
       final var scale = Math.min(1.0, Math.min(scaleX, scaleY));
 
       final var gfxCopy = g.create();
@@ -127,6 +147,7 @@ public class LayoutThumbnail extends JComponent {
     this.circuitState = circuitState;
     this.ports = ports;
     this.elts = elts;
+    preview = null;
     repaint();
   }
 }
