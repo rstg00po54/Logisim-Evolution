@@ -122,6 +122,29 @@ public class AppPreferences {
       if (prefs.get(key, null) == null) {
         prefs.putInt(key, getBuiltInDefault());
       }
+      // Replace previous stock dark colors, retaining genuinely customized colors.
+      if (isDarkTheme(LookAndFeel.get())) {
+        final int oldStock = switch (getIdentifier()) {
+          case "canvasBgColor", "gridBgColor" -> 0x2b2b2b;
+          case "gridDotColor", "componentSecondaryColor" -> 0xaaaaaa;
+          case "componentColor" -> 0xffffff;
+          case "SimTrueColor" -> 0x00ff00;
+          case "SimFalseColor" -> 0x339933;
+          case "SimBusColor" -> 0x79bbd9;
+          case "SimNilColor" -> 0xbbbbbb;
+          default -> -1;
+        };
+        if (oldStock >= 0) {
+          if ((prefs.getInt(key, getBuiltInDefault()) & 0xffffff) == oldStock) {
+            prefs.putInt(key, getBuiltInDefault());
+          }
+          final var currentKey = getPreferenceKey();
+          if (prefs.get(currentKey, null) != null
+              && (prefs.getInt(currentKey, getBuiltInDefault()) & 0xffffff) == oldStock) {
+            prefs.remove(currentKey);
+          }
+        }
+      }
       // Migrate only the previous stock bus colors, preserving other custom colors.
       if ("SimBusColor".equals(getIdentifier())) {
         final int old = isDarkTheme(LookAndFeel.get()) ? 0xffffff : 0x000000;
@@ -756,9 +779,9 @@ public class AppPreferences {
   public static final int DEFAULT_GRID_DOT_COLOR = 0xFF777777;
   public static final int DEFAULT_ZOOMED_DOT_COLOR = 0xFFCCCCCC;
   // dark mode default grid colors
-  public static final int DARK_CANVAS_BG_COLOR = 0xFF2B2B2B;
-  public static final int DARK_GRID_BG_COLOR = 0xFF2B2B2B;
-  public static final int DARK_GRID_DOT_COLOR = 0xFFAAAAAA;
+  public static final int DARK_CANVAS_BG_COLOR = 0xFF080A0A;
+  public static final int DARK_GRID_BG_COLOR = 0xFF080A0A;
+  public static final int DARK_GRID_DOT_COLOR = 0xFF797F7F;
   public static final int DARK_ZOOMED_DOT_COLOR = 0xFF666666;
   public static final int DEFAULT_COMPONENT_COLOR = 0x00000000;
   public static final int DEFAULT_COMPONENT_SECONDARY_COLOR = 0x99999999;
@@ -773,8 +796,8 @@ public class AppPreferences {
   // default clock frequency color
   public static final int DEFAULT_CLOCK_FREQUENCY_COLOR = 0xFF00B4;
   // dark mode default component colors
-  public static final int DARK_COMPONENT_COLOR = 0xFFFFFFFF;
-  public static final int DARK_COMPONENT_SECONDARY_COLOR = 0xFFAAAAAA;
+  public static final int DARK_COMPONENT_COLOR = 0xFF26983F;
+  public static final int DARK_COMPONENT_SECONDARY_COLOR = 0xFFDADFDA;
   public static final int DARK_COMPONENT_GHOST_COLOR = 0xFF777777;
   public static final int DARK_COMPONENT_ICON_COLOR = 0xFFFFFFFF;
   // expression overline colors
@@ -806,12 +829,12 @@ public class AppPreferences {
   public static final int DEFAULT_FPGA_SELECTABLE_MAPPED_COLOR = 0x00A000;
   public static final int DEFAULT_FPGA_SELECT_COLOR = 0x0000FF;
   // dark mode default signal colors
-  public static final int DARK_TRUE_COLOR = 0xFF00FF00;
-  public static final int DARK_FALSE_COLOR = 0xFF339933;
+  public static final int DARK_TRUE_COLOR = 0xFF85DB68;
+  public static final int DARK_FALSE_COLOR = 0xFF259A9A;
   public static final int DARK_UNKNOWN_COLOR = 0xFF3399FF;
   public static final int DARK_ERROR_COLOR = 0xFFFF4444;
-  public static final int DARK_NIL_COLOR = 0xFFBBBBBB;
-  public static final int DARK_BUS_COLOR = 0xFF79BBD9;
+  public static final int DARK_NIL_COLOR = 0xFFE0C94A;
+  public static final int DARK_BUS_COLOR = 0xFF63B4D2;
   public static final int DARK_STROKE_COLOR = 0xFFFF88FF;
   // default light signal colors
   public static final int DEFAULT_TRUE_COLOR = 0x0000D200;
