@@ -356,8 +356,72 @@ public class SelectTool extends Tool {
     return true;
   }
 
+  static boolean isNudgeKey(KeyEvent e) {
+    final int mods = e.getModifiersEx();
+    if (mods != 0 && mods != InputEvent.SHIFT_DOWN_MASK) return false;
+    return switch (e.getKeyCode()) {
+      case KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN -> true;
+      default -> false;
+    };
+  }
+
+  private void nudgeSelection(Canvas canvas, KeyEvent e) {
+    e.consume();
+    if (state != IDLE) return;
+    final var proj = canvas.getProject();
+    final var sel = proj.getSelection();
+    final var circuit = canvas.getCircuit();
+    if (sel.isEmpty() || circuit == null) return;
+    if (!proj.getLogisimFile().contains(circuit)) {
+      canvas.setErrorMessage(S.getter("cannotModifyError"));
+      return;
+    }
+
+    // Match the same electrical grid used by mouse dragging.
+    final int step = Canvas.snapXToGrid(5) * (e.isShiftDown() ? 5 : 1);
+    final int dx = switch (e.getKeyCode()) {
+      case KeyEvent.VK_LEFT -> -step;
+      case KeyEvent.VK_RIGHT -> step;
+      default -> 0;
+    };
+    final int dy = switch (e.getKeyCode()) {
+      case KeyEvent.VK_UP -> -step;
+      case KeyEvent.VK_DOWN -> step;
+      default -> 0;
+    };
+    if (sel.hasConflictWhenMoved(dx, dy)) {
+      canvas.setErrorMessage(S.getter("exclusiveError"));
+      return;
+    }
+
+    // Shift is reserved for faster nudging, not the mouse-drag
+    // keep-connected toggle. Both keyboard speeds preserve wiring.
+    final var gesture = new MoveGesture(
+        new MoveRequestHandler(canvas), circuit, sel.getAnchoredComponents());
+    canvas.setErrorMessage(new ComputingMessage(dx, dy), COLOR_COMPUTING);
+    final var result = gesture.forceRequest(dx, dy);
+    clearCanvasMessage(canvas, dx, dy);
+    if (result == null) return;
+    if (!result.getUnconnectedLocations().isEmpty()) {
+      canvas.setErrorMessage(new StringGetter() {
+        @Override
+        public String toString() {
+          return "Cannot move selection without disconnecting wires.";
+        }
+      });
+      return;
+    }
+    canvas.setErrorMessage(null);
+    proj.doAction(SelectionActions.translate(sel, dx, dy, result.getReplacementMap()));
+    proj.repaintCanvas();
+  }
+
   @Override
   public void keyPressed(Canvas canvas, KeyEvent e) {
+    if (isNudgeKey(e)) {
+      nudgeSelection(canvas, e);
+      return;
+    }
     if (state == IDLE && e.getModifiersEx() == 0
         && (e.getKeyCode() == KeyEvent.VK_X || e.getKeyCode() == KeyEvent.VK_Y)) {
       final var circuit = canvas.getCircuit();
