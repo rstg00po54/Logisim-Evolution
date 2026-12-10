@@ -9,6 +9,8 @@
 
 package com.cburch.draw.util;
 
+import com.cburch.draw.shapes.DrawAttr;
+
 import com.cburch.logisim.data.Bounds;
 
 import java.awt.Color;
@@ -239,7 +241,7 @@ public class EditableLabel implements Cloneable {
 
   public void paint(Graphics g) {
     g.setFont(font);
-    g.setColor(color);
+    g.setColor(DrawAttr.appearanceColor(color, true));
     computeDimensions(g);
     float x0 = getLeftX();
     float y0 = getBaseY();
