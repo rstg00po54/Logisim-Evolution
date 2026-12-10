@@ -22,6 +22,7 @@ import java.awt.GraphicsConfiguration;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
+import java.awt.geom.Ellipse2D;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -317,6 +318,25 @@ public final class GraphicsUtil {
     } finally {
       if (previous == null) SCHEMATIC_STROKES.remove();
       else SCHEMATIC_STROKES.set(previous);
+    }
+  }
+
+  /** A connection marker centered on the exact electrical coordinate. */
+  public static void fillConnectionDot(
+      Graphics gfx, int x, int y, double diameter, double maxScreenDiameter) {
+    if (gfx instanceof Graphics2D g2d) {
+      double d = diameter;
+      if (Boolean.TRUE.equals(SCHEMATIC_STROKES.get())) {
+        final var tx = g2d.getTransform();
+        final double scale = Math.hypot(tx.getScaleX(), tx.getShearY());
+        if (Double.isFinite(scale) && scale > 0) {
+          d = Math.min(d, maxScreenDiameter / scale);
+        }
+      }
+      g2d.fill(new Ellipse2D.Double(x - d / 2.0, y - d / 2.0, d, d));
+    } else {
+      final int d = Math.max(2, 2 * (int) Math.round(diameter / 2.0));
+      gfx.fillOval(x - d / 2, y - d / 2, d, d);
     }
   }
 
