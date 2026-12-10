@@ -56,7 +56,7 @@ public final class Wire implements Component, AttributeSet, CustomHandles, Itera
   public static final int WIDTH = 1;
 
   public static final int WIDTH_BUS = 2;
-  public static final float RENDER_BUS_WIDTH = 1.35f;
+  public static final float RENDER_BUS_WIDTH = 1.15f;
 
   /** Keep wiring readable when zoomed out and thin even when zoomed in. */
   public static void useRenderStroke(Graphics graphics, boolean bus, boolean highlighted) {
@@ -64,7 +64,7 @@ public final class Wire implements Component, AttributeSet, CustomHandles, Itera
       final var transform = g.getTransform();
       final double scale = Math.hypot(transform.getScaleX(), transform.getShearY());
       final float desired = (bus ? RENDER_BUS_WIDTH : 1.0f) + (highlighted ? 0.8f : 0f);
-      final double cap = (bus ? 2.7 : 2.0) + (highlighted ? 1.0 : 0.0);
+      final double cap = (bus ? 2.2 : 2.0) + (highlighted ? 1.0 : 0.0);
       final float width = scale > 0 ? (float) Math.min(desired, cap / scale) : desired;
       g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
     }
