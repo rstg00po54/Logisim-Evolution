@@ -218,6 +218,7 @@ public class Frame extends LFrame.MainWindow implements LocaleListener {
       topTab.setFont(topTab.getFont().deriveFont(Font.BOLD));
     }
     topTab.add(explPanel);
+    topTab.add(toolbox.getLibraryPanel());
     topTab.add(simPanel);
 
     final var attrFooter = new JPanel(new BorderLayout());
@@ -782,8 +783,10 @@ public class Frame extends LFrame.MainWindow implements LocaleListener {
   @Override
   public void localeChanged() {
     buildTitleString();
-    topTab.setTitleAt(0, S.get("designTab"));
-    topTab.setTitleAt(1, S.get("simulateTab"));
+    final boolean chinese = "zh".equals(LocaleManager.getLocale().getLanguage());
+    topTab.setTitleAt(0, chinese ? "工程" : "Project");
+    topTab.setTitleAt(1, chinese ? "元件" : "Components");
+    topTab.setTitleAt(2, S.get("simulateTab"));
     bottomTab.setTitleAt(0, S.get("propertiesTab"));
     bottomTab.setTitleAt(1, S.get("stateTab"));
   }
@@ -1052,7 +1055,7 @@ public class Frame extends LFrame.MainWindow implements LocaleListener {
         if (event.getData() instanceof CircuitState state) {
           if (state.getParentState() != null) {
             // sim explorer view
-            topTab.setSelectedIndex(1);
+            topTab.setSelectedIndex(2);
           }
         }
       } else if (action == ProjectEvent.ACTION_SET_CURRENT) {
