@@ -93,15 +93,33 @@ public class Selection extends SelectionBase {
     }
     final var g = context.getGraphics();
     for (final var comp : unionSet) {
-      final var attrs = comp.getAttributeSet();
-      final var loc = comp.getLocation();
-      final var x = loc.getX() + dx;
-      final var y = loc.getY() + dy;
-      context.setGraphics(g.create());
-      comp.getFactory().drawGhost(context, new Color(AppPreferences.COMPONENT_GHOST_COLOR.get()), x, y, attrs);
-      context.getGraphics().dispose();
+      final var preview = g.create();
+      try {
+        context.setGraphics(preview);
+        if (selected.contains(comp)) {
+          // Paint the original instance at its prospective position. Keeping
+          // its actual circuit coordinates preserves access to its current
+          // state, labels, and ports without moving anything in the model.
+          preview.translate(dx, dy);
+          comp.draw(context);
+        } else {
+          // Newly pasted instances are not yet part of the circuit state.
+          // Keep their safe factory preview, with explicit alignment points.
+          final var loc = comp.getLocation();
+          final var color = new Color(AppPreferences.COMPONENT_GHOST_COLOR.get());
+          comp.getFactory().drawGhost(context, color, loc.getX() + dx,
+              loc.getY() + dy, comp.getAttributeSet());
+          preview.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+          for (final var end : comp.getEnds()) {
+            final var pt = end.getLocation();
+            preview.fillOval(pt.getX() + dx - 2, pt.getY() + dy - 2, 4, 4);
+          }
+        }
+      } finally {
+        context.setGraphics(g);
+        preview.dispose();
+      }
     }
-    context.setGraphics(g);
   }
 
   @Override
