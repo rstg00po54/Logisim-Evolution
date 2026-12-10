@@ -173,16 +173,21 @@ class CanvasPainter implements PropertyChangeListener {
     context.configureScreenRendering(CULL ? clip : null, measure);
     circ.draw(context, hidden);
     if (measure) {
-      wireMs = context.getWirePaintNanos() / 1_000_000.0;
-      componentMs = context.getComponentPaintNanos() / 1_000_000.0;
-      drawnWires = context.getDrawnWires();
+      // A frame can render several independent tiles. Sum actual work;
+      // draw counts can include the same component in multiple tiles.
+      wireMs += context.getWirePaintNanos() / 1_000_000.0;
+      componentMs += context.getComponentPaintNanos() / 1_000_000.0;
+      drawnWires += context.getDrawnWires();
       totalWires = context.getTotalWires();
-      drawnComponents = context.getDrawnComponents();
+      drawnComponents += context.getDrawnComponents();
       totalComponents = context.getTotalComponents();
-      slowestPart = context.getSlowestComponentDescription();
-      slowestPartMs = context.getSlowestComponentNanos() / 1_000_000.0;
-      slowestBoundsMs = context.getSlowestBoundsNanos() / 1_000_000.0;
-      slowestDrawMs = context.getSlowestDrawNanos() / 1_000_000.0;
+      final double partMs = context.getSlowestComponentNanos() / 1_000_000.0;
+      if (partMs > slowestPartMs) {
+        slowestPart = context.getSlowestComponentDescription();
+        slowestPartMs = partMs;
+        slowestBoundsMs = context.getSlowestBoundsNanos() / 1_000_000.0;
+        slowestDrawMs = context.getSlowestDrawNanos() / 1_000_000.0;
+      }
     }
     if (!(proj.getTool() instanceof PokeTool)) {
       sel.draw(context, hidden);
@@ -250,7 +255,7 @@ class CanvasPainter implements PropertyChangeListener {
     final double zoomFactor = canvas.getZoomFactor();
 
     grid.paintGrid(g, !offscreen);
-    if (measure) gridMs = (System.nanoTime() - started) / 1_000_000.0;
+    if (measure) gridMs += (System.nanoTime() - started) / 1_000_000.0;
     g.setColor(Color.black);
 
     final var gfxScaled = g.create();
@@ -294,9 +299,7 @@ class CanvasPainter implements PropertyChangeListener {
           "[slow-frame] total %.2f ms | parts %.2f | other %.2f | raster %s | worst %s %.2f (bounds %.2f, draw %.2f)%n",
           frameMs, componentMs, Math.max(0, frameMs - gridMs - wireMs - componentMs),
           rasterUsed ? "on" : "off", slowestPart, slowestPartMs, slowestBoundsMs, slowestDrawMs);
-      if (rasterUsed) System.err.printf(Locale.ROOT,
-          "[raster] ensure %.2f ms | render %.2f ms | blit %.2f ms%n",
-          rasterCache.getEnsureMs(), rasterCache.getRenderMs(), rasterCache.getBlitMs());
+      if (USE_RASTER_CACHE && canvas.isRightPanning()) reportTiles(rasterUsed);
     }
     if (frameWindowStart == 0) frameWindowStart = started;
     frameCount++;
@@ -312,7 +315,16 @@ class CanvasPainter implements PropertyChangeListener {
           "[canvas] paints/s %.1f | paint %.2f ms | raster %s | grid %.2f | wires %.2f (%d/%d) | components %.2f (%d/%d) | last input %s queue %.1f ms paint %.1f ms%n",
           fps, frameMs, rasterUsed ? "on" : "off", gridMs, wireMs, drawnWires, totalWires,
           componentMs, drawnComponents, totalComponents, inputKind, inputQueueMs, inputPaintMs);
+      if (USE_RASTER_CACHE && canvas.isRightPanning()) reportTiles(rasterUsed);
     }
+  }
+
+  private void reportTiles(boolean rasterUsed) {
+    System.err.printf(Locale.ROOT,
+        "[tiles] %s | hit %d miss %d resident %d | ensure %.2f ms | render %.2f ms | blit %.2f ms%n",
+        rasterUsed ? "cached" : "direct", rasterCache.getHits(), rasterCache.getMisses(),
+        rasterCache.getTileCount(), rasterCache.getEnsureMs(), rasterCache.getRenderMs(),
+        rasterCache.getBlitMs());
   }
 
   void recordInputLatency(String kind, double queueMs, double paintMs) {
