@@ -195,7 +195,8 @@ class CanvasPainter implements PropertyChangeListener {
     g.setColor(Color.black);
 
     final var gfxScaled = g.create();
-    if (zoomFactor != 1.0 && gfxScaled instanceof Graphics2D g2d) {
+    if (gfxScaled instanceof Graphics2D g2d) {
+      g2d.translate(canvas.getCanvasOriginPixels(), canvas.getCanvasOriginPixels());
       g2d.scale(zoomFactor, zoomFactor);
     }
     final var circ = proj.getCurrentCircuit();
