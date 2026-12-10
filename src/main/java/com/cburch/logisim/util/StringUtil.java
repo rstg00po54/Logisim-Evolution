@@ -46,10 +46,16 @@ public final class StringUtil {
   }
 
   public static String toHexString(int bits, long value) {
+    // Preserve the original behavior for unusual callers outside normal bit widths.
+    if (bits <= 0 || bits > 64) {
+      if (bits < 64) value &= (1L << bits) - 1;
+      final var len = (bits + 3) / 4;
+      final var ret = String.format("%0" + len + "x", value);
+      return ret.length() > len ? ret.substring(ret.length() - len) : ret;
+    }
     if (bits < 64) value &= (1L << bits) - 1;
-    final var len = (bits + 3) / 4;
-    final var ret = String.format("%0" + len + "x", value);
-    return (ret.length() > len) ? ret.substring(ret.length() - len) : ret;
+    final int len = (bits + 3) / 4;
+    return java.util.HexFormat.of().toHexDigits(value, len);
   }
 
   public static Bounds estimateBounds(String text, Font font) {
