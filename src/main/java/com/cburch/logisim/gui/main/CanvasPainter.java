@@ -236,6 +236,14 @@ class CanvasPainter implements PropertyChangeListener {
     rasterCache.clear();
   }
 
+  void invalidateRasterCache() {
+    if (USE_RASTER_CACHE) rasterCache.invalidateAll();
+  }
+
+  void invalidateRasterRegion(java.awt.Rectangle region) {
+    if (USE_RASTER_CACHE) rasterCache.invalidateRegion(region);
+  }
+
   void paintContents(Graphics g, Project proj) {
     final long started = PROFILE ? System.nanoTime() : 0;
     final boolean pan = canvas.isRightPanning();
@@ -394,6 +402,8 @@ class CanvasPainter implements PropertyChangeListener {
   // mutator methods
   //
   void setHighlightedWires(WireSet value) {
-    highlightedWires = value == null ? WireSet.EMPTY : value;
+    final var next = value == null ? WireSet.EMPTY : value;
+    if (highlightedWires != next) invalidateRasterCache();
+    highlightedWires = next;
   }
 }
