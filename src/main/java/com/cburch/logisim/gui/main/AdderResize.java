@@ -275,7 +275,7 @@ final class AdderResize {
         final var p = point(x, y);
         final boolean start = p.equals(lead.start());
         final boolean goal = p.equals(lead.goal());
-        if (x < 0 || y < 0 || !seen.add(p) || (!start && inside(body, p))) return false;
+        if (!seen.add(p) || (!start && inside(body, p))) return false;
         if (!goal && goals.contains(p)) return false;
         for (final var other : others) {
           if (!goal && inside(other.getBounds(), p)) return false;
