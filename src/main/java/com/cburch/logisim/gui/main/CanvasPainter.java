@@ -240,10 +240,9 @@ class CanvasPainter implements PropertyChangeListener {
       slowestPart = "-";
       slowestPartMs = slowestBoundsMs = slowestDrawMs = 0;
     }
-    if (!USE_RASTER_CACHE || !rasterCache.paint(g, proj, pan, PROFILE)) {
-      paintScene(g, proj, false, PROFILE);
-    }
-    if (PROFILE) finishFrame(started);
+    final boolean rasterUsed = USE_RASTER_CACHE && rasterCache.paint(g, proj, pan, PROFILE);
+    if (!rasterUsed) paintScene(g, proj, false, PROFILE);
+    if (PROFILE) finishFrame(started, rasterUsed);
   }
 
   void paintScene(Graphics g, Project proj, boolean offscreen, boolean measure) {
@@ -286,7 +285,7 @@ class CanvasPainter implements PropertyChangeListener {
     gfxScaled.dispose();
   }
 
-  private void finishFrame(long started) {
+  private void finishFrame(long started, boolean rasterUsed) {
     final long now = System.nanoTime();
     frameMs = (now - started) / 1_000_000.0;
     if (frameMs >= 20 && (lastSlowReport == 0 || now - lastSlowReport >= 250_000_000L)) {
@@ -294,7 +293,10 @@ class CanvasPainter implements PropertyChangeListener {
       System.err.printf(Locale.ROOT,
           "[slow-frame] total %.2f ms | parts %.2f | other %.2f | raster %s | worst %s %.2f (bounds %.2f, draw %.2f)%n",
           frameMs, componentMs, Math.max(0, frameMs - gridMs - wireMs - componentMs),
-          USE_RASTER_CACHE ? "on" : "off", slowestPart, slowestPartMs, slowestBoundsMs, slowestDrawMs);
+          rasterUsed ? "on" : "off", slowestPart, slowestPartMs, slowestBoundsMs, slowestDrawMs);
+      if (rasterUsed) System.err.printf(Locale.ROOT,
+          "[raster] ensure %.2f ms | render %.2f ms | blit %.2f ms%n",
+          rasterCache.getEnsureMs(), rasterCache.getRenderMs(), rasterCache.getBlitMs());
     }
     if (frameWindowStart == 0) frameWindowStart = started;
     frameCount++;
@@ -307,8 +309,8 @@ class CanvasPainter implements PropertyChangeListener {
     if (now - lastReport >= 1_000_000_000L) {
       lastReport = now;
       System.err.printf(Locale.ROOT,
-          "[canvas] paints/s %.1f | paint %.2f ms | grid %.2f | wires %.2f (%d/%d) | components %.2f (%d/%d) | last input %s queue %.1f ms paint %.1f ms%n",
-          fps, frameMs, gridMs, wireMs, drawnWires, totalWires,
+          "[canvas] paints/s %.1f | paint %.2f ms | raster %s | grid %.2f | wires %.2f (%d/%d) | components %.2f (%d/%d) | last input %s queue %.1f ms paint %.1f ms%n",
+          fps, frameMs, rasterUsed ? "on" : "off", gridMs, wireMs, drawnWires, totalWires,
           componentMs, drawnComponents, totalComponents, inputKind, inputQueueMs, inputPaintMs);
     }
   }
