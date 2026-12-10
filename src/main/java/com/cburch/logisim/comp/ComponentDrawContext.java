@@ -41,6 +41,8 @@ public class ComponentDrawContext {
   private int drawnComponents, totalComponents, drawnWires, totalWires;
   private long wirePaintNanos, componentPaintNanos;
   private boolean measureRendering;
+  private Component slowestComponent;
+  private long slowestComponentNanos, slowestBoundsNanos, slowestDrawNanos;
 
   public ComponentDrawContext(
       java.awt.Component dest,
@@ -297,6 +299,24 @@ public class ComponentDrawContext {
     totalWires = total;
     wirePaintNanos = nanos;
   }
+
+  public void recordComponentSample(Component component, long boundsNanos, long drawNanos) {
+    final long total = boundsNanos + drawNanos;
+    if (total > slowestComponentNanos) {
+      slowestComponent = component;
+      slowestComponentNanos = total;
+      slowestBoundsNanos = boundsNanos;
+      slowestDrawNanos = drawNanos;
+    }
+  }
+
+  public String getSlowestComponentDescription() {
+    if (slowestComponent == null) return "-";
+    return slowestComponent.getFactory().getName() + "@" + slowestComponent.getLocation();
+  }
+  public long getSlowestComponentNanos() { return slowestComponentNanos; }
+  public long getSlowestBoundsNanos() { return slowestBoundsNanos; }
+  public long getSlowestDrawNanos() { return slowestDrawNanos; }
 
   public int getDrawnComponents() { return drawnComponents; }
   public int getTotalComponents() { return totalComponents; }
