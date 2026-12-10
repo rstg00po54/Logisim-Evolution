@@ -142,24 +142,28 @@ public class ComponentDrawContext {
 
 
   protected void drawPinMarker(int x, int y) {
-    String appearance = AppPreferences.PinAppearance.get();
-    int radius = 3;
-    int offset = 1;
+    final String appearance = AppPreferences.PinAppearance.get();
+    final double diameter;
+    final double cap;
     switch (appearance) {
       case AppPreferences.PIN_APPEAR_DOT_MEDIUM -> {
-        radius = 4;
-        offset = 2;
+        diameter = 3.0;
+        cap = 4.0;
       }
       case AppPreferences.PIN_APPEAR_DOT_BIG -> {
-        radius = 6;
-        offset = 3;
+        diameter = 4.0;
+        cap = 5.0;
       }
       case AppPreferences.PIN_APPEAR_DOT_BIGGER -> {
-        radius = 8;
-        offset = 4;
+        diameter = 5.0;
+        cap = 6.0;
+      }
+      default -> {
+        diameter = 2.5;
+        cap = 3.5;
       }
     }
-    g.fillOval(x - offset, y - offset, radius, radius);
+    GraphicsUtil.fillConnectionDot(g, x, y, diameter, cap);
   }
 
   public void drawPin(Component comp, int i) {
