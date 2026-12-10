@@ -48,6 +48,8 @@ class CanvasPainter implements PropertyChangeListener {
   private int drawnComponents, totalComponents, drawnWires, totalWires;
   private final Canvas canvas;
   private final GridPainter grid;
+  private final ViewportRasterCache rasterCache;
+  private static final boolean USE_RASTER_CACHE = !Boolean.getBoolean("logisim.canvas.noRasterCache");
   private Component haloedComponent = null;
   private Circuit haloedCircuit = null;
   private WireSet highlightedWires = WireSet.EMPTY;
@@ -55,6 +57,7 @@ class CanvasPainter implements PropertyChangeListener {
   CanvasPainter(Canvas canvas) {
     this.canvas = canvas;
     this.grid = new GridPainter(canvas);
+    this.rasterCache = new ViewportRasterCache(canvas, this);
 
     AppPreferences.ATTRIBUTE_HALO.addPropertyChangeListener(this);
     AppPreferences.CANVAS_BG_COLOR.addPropertyChangeListener(this);
@@ -119,7 +122,7 @@ class CanvasPainter implements PropertyChangeListener {
     GraphicsUtil.switchToWidth(g, 1);
   }
 
-  private void drawWithUserState(Graphics base, Graphics g, Project proj) {
+  private void drawWithUserState(Graphics base, Graphics g, Project proj, boolean measure) {
     final var circ = proj.getCurrentCircuit();
     final var sel = proj.getSelection();
     final var dragTool = canvas.getDragTool();
@@ -164,9 +167,9 @@ class CanvasPainter implements PropertyChangeListener {
       final int margin = Math.max(64, (int) Math.ceil(16 / canvas.getZoomFactor()));
       clip.grow(margin, margin);
     }
-    context.configureScreenRendering(CULL ? clip : null, PROFILE);
+    context.configureScreenRendering(CULL ? clip : null, measure);
     circ.draw(context, hidden);
-    if (PROFILE) {
+    if (measure) {
       wireMs = context.getWirePaintNanos() / 1_000_000.0;
       componentMs = context.getComponentPaintNanos() / 1_000_000.0;
       drawnWires = context.getDrawnWires();
@@ -221,12 +224,31 @@ class CanvasPainter implements PropertyChangeListener {
   //
   // painting methods
   //
+  void clearRasterCache() {
+    rasterCache.clear();
+  }
+
   void paintContents(Graphics g, Project proj) {
     final long started = PROFILE ? System.nanoTime() : 0;
+    final boolean pan = canvas.isRightPanning();
+    if (PROFILE) {
+      gridMs = wireMs = componentMs = 0;
+      drawnWires = drawnComponents = 0;
+      slowestPart = "-";
+      slowestPartMs = slowestBoundsMs = slowestDrawMs = 0;
+    }
+    if (!USE_RASTER_CACHE || !rasterCache.paint(g, proj, pan, PROFILE)) {
+      paintScene(g, proj, false, PROFILE);
+    }
+    if (PROFILE) finishFrame(started);
+  }
+
+  void paintScene(Graphics g, Project proj, boolean offscreen, boolean measure) {
+    final long started = measure ? System.nanoTime() : 0;
     final double zoomFactor = canvas.getZoomFactor();
 
-    grid.paintGrid(g);
-    if (PROFILE) gridMs = (System.nanoTime() - started) / 1_000_000.0;
+    grid.paintGrid(g, !offscreen);
+    if (measure) gridMs = (System.nanoTime() - started) / 1_000_000.0;
     g.setColor(Color.black);
 
     final var gfxScaled = g.create();
@@ -245,7 +267,7 @@ class CanvasPainter implements PropertyChangeListener {
     GraphicsUtil.withSchematicStrokes(() ->
         DrawAttr.withAppearanceColors(() -> {
           GraphicsUtil.switchToWidth(gfxScaled, 1);
-          drawWithUserState(g, gfxScaled, proj);
+          drawWithUserState(g, gfxScaled, proj, measure);
         }));
     drawWidthIncompatibilityData(g, gfxScaled, proj);
 
@@ -259,7 +281,6 @@ class CanvasPainter implements PropertyChangeListener {
     gfxScaled.setColor(Color.MAGENTA); // fixme
     proj.getSimulator().drawPendingInputs(ptContext);
     gfxScaled.dispose();
-    if (PROFILE) finishFrame(started);
   }
 
   private void finishFrame(long started) {
