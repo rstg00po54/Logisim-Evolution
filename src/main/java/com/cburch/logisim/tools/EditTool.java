@@ -293,7 +293,10 @@ public class EditTool extends Tool {
   public void keyPressed(Canvas canvas, KeyEvent e) {
     int code = e.getKeyCode();
     int modifier = e.getModifiersEx();
-    if (code == KeyEvent.VK_DELETE || code == KeyEvent.VK_BACK_SPACE) {
+    if (SelectTool.isNudgeKey(e)) {
+      if (current == select) select.keyPressed(canvas, e);
+      else e.consume();
+    } else if (code == KeyEvent.VK_DELETE || code == KeyEvent.VK_BACK_SPACE) {
       if (!canvas.getSelection().isEmpty()) {
         final var act = SelectionActions.clear(canvas.getSelection());
         canvas.getProject().doAction(act);
