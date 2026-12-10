@@ -10,8 +10,12 @@
 package com.cburch.logisim.gui.generic;
 
 import com.cburch.logisim.Main;
+import com.cburch.logisim.gui.start.SplashScreen;
 import java.awt.Component;
 import java.awt.Frame;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.util.Objects;
 import javax.swing.Icon;
 import javax.swing.JOptionPane;
 import org.slf4j.Logger;
@@ -192,10 +196,41 @@ public class OptionPane {
                                      Icon icon,
                                      Object[] options,
                                      Object initialValue) {
-    return Main.hasGui()
-        ? JOptionPane.showOptionDialog(parentComponent, message, title, optionType,
-            messageType, icon, options, initialValue)
-        : CLOSED_OPTION;
+    if (!Main.hasGui()) return CLOSED_OPTION;
+    if (parentComponent != null && !(parentComponent instanceof SplashScreen)) {
+      return JOptionPane.showOptionDialog(parentComponent, message, title, optionType,
+          messageType, icon, options, initialValue);
+    }
+
+    // Startup recovery dialogs may otherwise be positioned below the splash
+    // window by Swing/WSLg, leaving their buttons outside the work area.
+    final var pane = new JOptionPane(message, messageType, optionType, icon, options, initialValue);
+    final var dialog = pane.createDialog(parentComponent, title);
+    try {
+      final var gc = parentComponent != null ? parentComponent.getGraphicsConfiguration() : null;
+      final var screen = gc != null ? gc
+          : GraphicsEnvironment.getLocalGraphicsEnvironment()
+              .getDefaultScreenDevice().getDefaultConfiguration();
+      final var area = screen.getBounds();
+      final var insets = Toolkit.getDefaultToolkit().getScreenInsets(screen);
+      area.x += insets.left;
+      area.y += insets.top;
+      area.width = Math.max(1, area.width - insets.left - insets.right);
+      area.height = Math.max(1, area.height - insets.top - insets.bottom);
+      dialog.setLocation(area.x + Math.max(0, (area.width - dialog.getWidth()) / 2),
+          area.y + Math.max(0, (area.height - dialog.getHeight()) / 2));
+      pane.selectInitialValue();
+      dialog.setVisible(true);
+      final var selected = pane.getValue();
+      if (selected == null || selected == JOptionPane.UNINITIALIZED_VALUE) return CLOSED_OPTION;
+      if (options == null) return selected instanceof Integer i ? i : CLOSED_OPTION;
+      for (int i = 0; i < options.length; i++) {
+        if (Objects.equals(options[i], selected)) return i;
+      }
+      return CLOSED_OPTION;
+    } finally {
+      dialog.dispose();
+    }
   }
 
   public static Frame getFrameForComponent(Component parentComponent) {
