@@ -390,6 +390,7 @@ public class Canvas extends JPanel
   }
 
   public void closeCanvas() {
+    painter.clearRasterCache();
     stopAutoPan();
     arrowUpdateTimer.stop();
     // paintCoordinator.requestStop();
@@ -763,6 +764,14 @@ public class Canvas extends JPanel
   @Override
   public void recomputeSize() {
     computeSize(true);
+  }
+
+  boolean isRightPanning() {
+    return myListener.rightPanning;
+  }
+
+  void repaintRasterRegion(Rectangle r) {
+    super.repaint(0L, r.x, r.y, r.width, r.height);
   }
 
   @Override
@@ -1261,6 +1270,9 @@ public class Canvas extends JPanel
         rightPanLastScreen = null;
         rightPanning = false;
         if (wasPanning) {
+          // Return to current simulation state after displaying the pan snapshot.
+          painter.clearRasterCache();
+          Canvas.this.repaint();
           final var tool = proj.getTool();
           setCursor(tool == null ? Cursor.getDefaultCursor() : tool.getCursor());
           e.consume();
