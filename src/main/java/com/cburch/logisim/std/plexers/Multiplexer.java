@@ -68,6 +68,41 @@ public class Multiplexer extends InstanceFactory {
     g.fillOval(circLoc.getX() - 3, circLoc.getY() - 3, 6, 6);
   }
 
+  /** Label the actual control ports, keeping the text upright in every orientation. */
+  static void drawControlLabels(InstancePainter painter, int selectIndex, boolean enable) {
+    final var bds = painter.getBounds();
+    final var facing = painter.getAttributeValue(StdAttr.FACING);
+    final boolean horizontal = facing == Direction.EAST || facing == Direction.WEST;
+    final boolean bottomLeft = painter.getAttributeValue(StdAttr.SELECT_LOC) == StdAttr.SELECT_BOTTOM_LEFT;
+    final int inwardX = horizontal ? 0 : (bottomLeft ? 1 : -1);
+    final int inwardY = horizontal ? (bottomLeft ? -1 : 1) : 0;
+    final boolean compact = Math.min(bds.getWidth(), bds.getHeight()) <= 20;
+    final var g = painter.getGraphics().create();
+    try {
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.setFont(g.getFont().deriveFont(java.awt.Font.PLAIN, compact ? 5.5f : 6.5f));
+      for (int i = 0; i < (enable ? 2 : 1); i++) {
+        final String text = i == 0 ? "SEL" : "EN";
+        final var port = painter.getInstance().getPortLocation(selectIndex + i);
+        // Stagger the labels along the inward normal so they fit beside the
+        // sloped edge, even when their control pins are only ten units apart.
+        final int depth = i == 0 ? 9 : (compact ? 17 : 13);
+        final var fm = g.getFontMetrics();
+        final int halfW = (fm.stringWidth(text) + 1) / 2;
+        final int halfH = (fm.getAscent() + fm.getDescent() + 1) / 2;
+        final int x = Math.max(bds.getX() + halfW + 1,
+            Math.min(bds.getX() + bds.getWidth() - halfW - 1,
+                port.getX() + depth * inwardX));
+        final int y = Math.max(bds.getY() + halfH + 1,
+            Math.min(bds.getY() + bds.getHeight() - halfH - 1,
+                port.getY() + depth * inwardY));
+        GraphicsUtil.drawVisualCenteredText(g, text, x, y);
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
   public Multiplexer() {
     super(_ID, S.getter("multiplexerComponent"), new MultiplexerHdlGeneratorFactory());
     setAttributes(
@@ -220,9 +255,6 @@ public class Multiplexer extends InstanceFactory {
     }
     GraphicsUtil.switchToWidth(g, 1);
 
-    // draw a circle indicating where the select input is located
-    Multiplexer.drawSelectCircle(g, bds, painter.getInstance().getPortLocation(inputs));
-
     // draw a 0 indicating where the numbering starts for inputs
     int x0;
     int y0;
@@ -257,6 +289,7 @@ public class Multiplexer extends InstanceFactory {
     if (size == PlexersLibrary.SIZE_WIDE)
       GraphicsUtil.drawCenteredText(
           g, "MUX", bds.getX() + bds.getWidth() / 2, bds.getY() + bds.getHeight() / 2);
+    drawControlLabels(painter, inputs, enable);
     painter.drawPorts();
   }
 
