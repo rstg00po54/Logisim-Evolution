@@ -69,15 +69,17 @@ public class AppearancePort extends AppearanceElement {
 
   @Override
   public List<Handle> getHandles(HandleGesture gesture) {
-    Location loc = getLocation();
-
-    int r = isInput() ? INPUT_RADIUS : OUTPUT_RADIUS;
+    final var loc = getLocation();
+    final int x = loc.getX(), y = loc.getY();
+    final int r = isInput() ? INPUT_RADIUS : OUTPUT_RADIUS;
+    // Handles are visual geometry, not electrical grid points. In particular,
+    // Location.translate can snap a four-unit offset back to a five-unit grid.
     return UnmodifiableList.create(
         new Handle[] {
-          new Handle(this, loc.translate(-r, -r)),
-          new Handle(this, loc.translate(r, -r)),
-          new Handle(this, loc.translate(r, r)),
-          new Handle(this, loc.translate(-r, r))
+          new Handle(this, x - r, y - r),
+          new Handle(this, x + r, y - r),
+          new Handle(this, x + r, y + r),
+          new Handle(this, x - r, y + r)
         });
   }
 
