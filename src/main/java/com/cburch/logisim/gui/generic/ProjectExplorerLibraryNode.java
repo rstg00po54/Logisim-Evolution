@@ -14,6 +14,7 @@ import com.cburch.logisim.file.LibraryListener;
 import com.cburch.logisim.file.LogisimFile;
 import com.cburch.logisim.std.base.BaseLibrary;
 import com.cburch.logisim.tools.Library;
+import com.cburch.logisim.tools.Tool;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -31,9 +32,16 @@ public class ProjectExplorerLibraryNode extends ProjectExplorerModel.Node<Librar
   private LogisimFile file;
   private JTree guiElement = null;
   private final boolean showMouseTools;
+  private final boolean projectRoot;
 
   ProjectExplorerLibraryNode(ProjectExplorerModel model, Library lib, JTree gui, boolean showMouseTools) {
+    this(model, lib, gui, showMouseTools, false);
+  }
+
+  ProjectExplorerLibraryNode(ProjectExplorerModel model, Library lib, JTree gui,
+      boolean showMouseTools, boolean projectRoot) {
     super(model, lib);
+    this.projectRoot = projectRoot;
     guiElement = gui;
     if (lib instanceof LogisimFile) {
       file = (LogisimFile) lib;
@@ -48,11 +56,16 @@ public class ProjectExplorerLibraryNode extends ProjectExplorerModel.Node<Librar
     if (lib != null) {
       final var showLib = (showMouseTools & lib instanceof BaseLibrary) || !lib.isHidden();
       if (showLib) {
-        buildChildren(new ProjectExplorerToolNode(getModel(), null), lib.getTools(), 0);
+        final var view = getModel().getView();
+        final List<? extends Tool> tools =
+            projectRoot && view == ProjectExplorer.View.LIBRARIES ? List.of() : lib.getTools();
+        final List<? extends Library> libraries =
+            projectRoot && view == ProjectExplorer.View.CIRCUITS ? List.of() : lib.getLibraries();
+        buildChildren(new ProjectExplorerToolNode(getModel(), null), tools, 0);
         buildChildren(
             new ProjectExplorerLibraryNode(getModel(), null, guiElement, showMouseTools),
-            lib.getLibraries(),
-            lib.getTools().size());
+            libraries,
+            tools.size());
       }
     }
   }
