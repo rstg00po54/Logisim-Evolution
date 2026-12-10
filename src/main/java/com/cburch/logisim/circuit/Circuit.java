@@ -550,6 +550,7 @@ public class Circuit {
     int drawn = 0;
     for (final var c : comps) {
       if (!noHidden && hidden.contains(c)) continue;
+      final long sampleStart = measure ? System.nanoTime() : 0;
       // getBounds(Graphics) includes the external label for instance components.
       // Leave third-party components on their original drawing path.
       if (clip != null && c instanceof com.cburch.logisim.instance.InstanceComponent
@@ -557,9 +558,11 @@ public class Circuit {
         final var b = c.getBounds(g);
         if (b != Bounds.EMPTY_BOUNDS && !clip.intersects(
             b.getX(), b.getY(), Math.max(1, b.getWidth()), Math.max(1, b.getHeight()))) {
+          if (measure) context.recordComponentSample(c, System.nanoTime() - sampleStart, 0);
           continue;
         }
       }
+      final long drawStart = measure ? System.nanoTime() : 0;
       final var copy = g.create();
       try {
         context.setGraphics(copy);
@@ -571,6 +574,8 @@ public class Circuit {
       } finally {
         context.setGraphics(g);
         copy.dispose();
+        if (measure) context.recordComponentSample(
+            c, drawStart - sampleStart, System.nanoTime() - drawStart);
       }
     }
     if (measure) context.recordComponents(drawn, comps.size(), System.nanoTime() - started);
