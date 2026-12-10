@@ -78,6 +78,8 @@ public class InstanceTextField implements AttributeListener, TextFieldListener, 
 
   void draw(Component comp, ComponentDrawContext context) {
     if (field != null && isLabelVisible) {
+      if (!context.isPrintView() && context.getDestination() instanceof Canvas target
+          && target.isDraggingRegisterLabel(comp)) return;
       final var gfx = context.getGraphics().create();
       final var currentColor = gfx.getColor();
       if (!context.isPrintView())
