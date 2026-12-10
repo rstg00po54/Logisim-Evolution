@@ -42,6 +42,9 @@ class CanvasPainter implements PropertyChangeListener {
   private String inputKind = "none";
   private double inputQueueMs, inputPaintMs;
   private long inputSampleTime;
+  private long lastSlowReport;
+  private String slowestPart = "-";
+  private double slowestPartMs, slowestBoundsMs, slowestDrawMs;
   private int drawnComponents, totalComponents, drawnWires, totalWires;
   private final Canvas canvas;
   private final GridPainter grid;
@@ -170,6 +173,10 @@ class CanvasPainter implements PropertyChangeListener {
       totalWires = context.getTotalWires();
       drawnComponents = context.getDrawnComponents();
       totalComponents = context.getTotalComponents();
+      slowestPart = context.getSlowestComponentDescription();
+      slowestPartMs = context.getSlowestComponentNanos() / 1_000_000.0;
+      slowestBoundsMs = context.getSlowestBoundsNanos() / 1_000_000.0;
+      slowestDrawMs = context.getSlowestDrawNanos() / 1_000_000.0;
     }
     if (!(proj.getTool() instanceof PokeTool)) {
       sel.draw(context, hidden);
@@ -258,6 +265,12 @@ class CanvasPainter implements PropertyChangeListener {
   private void finishFrame(long started) {
     final long now = System.nanoTime();
     frameMs = (now - started) / 1_000_000.0;
+    if (frameMs >= 20 && (lastSlowReport == 0 || now - lastSlowReport >= 250_000_000L)) {
+      lastSlowReport = now;
+      System.err.printf(Locale.ROOT,
+          "[slow-frame] total %.2f ms | parts %.2f | worst %s %.2f (bounds %.2f, draw %.2f)%n",
+          frameMs, componentMs, slowestPart, slowestPartMs, slowestBoundsMs, slowestDrawMs);
+    }
     if (frameWindowStart == 0) frameWindowStart = started;
     frameCount++;
     final long elapsed = now - frameWindowStart;
