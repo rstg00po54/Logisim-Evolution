@@ -194,7 +194,7 @@ public class ComponentDrawContext {
     // Port labels use canvas units, independently of the application's UI font size.
     final var oldFont = g.getFont();
     try {
-      g.setFont(oldFont.deriveFont(8.0f));
+      g.setFont(oldFont.deriveFont(6.0f));
       if (dir == Direction.EAST) {
         GraphicsUtil.drawText(g, label, x + 3, y, GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
       } else if (dir == Direction.WEST) {
