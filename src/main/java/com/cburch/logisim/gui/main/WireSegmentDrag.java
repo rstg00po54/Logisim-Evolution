@@ -146,6 +146,11 @@ final class WireSegmentDrag {
     // Use the original electrical net, not signal values or wire color.
     // Reconnecting to another segment of this same net is safe.
     final var originalNet = circuit.getWireSet(wire);
+    // An originally dangling end may be deliberately dropped on an unused
+    // component terminal. Connected ends and segment interiors must not
+    // acquire new connections while rerouting.
+    final var freeTarget0 = free0 ? shifted(wire.getEnd0()) : null;
+    final var freeTarget1 = free1 ? shifted(wire.getEnd1()) : null;
     for (final var w : next) {
       final var a = w.getEnd0();
       final var b = w.getEnd1();
@@ -171,7 +176,15 @@ final class WireSegmentDrag {
             }
           }
           for (final var c : circuit.getNonWires()) {
-            if (c.getEnd(p) != null) return false;
+            if (c.getEnd(p) != null) {
+              final boolean freeTarget = w.endsAt(p)
+                  && (p.equals(freeTarget0) || p.equals(freeTarget1));
+              if (!freeTarget) return false;
+              // A wire from a different net is still rejected by the wire
+              // checks above. Only an intentional endpoint-to-pin connection
+              // bypasses the component obstacle at this exact coordinate.
+              continue;
+            }
             final var bds = c.getBounds();
             if (x > bds.getX() && x < bds.getX() + bds.getWidth()
                 && y > bds.getY() && y < bds.getY() + bds.getHeight()) return false;
