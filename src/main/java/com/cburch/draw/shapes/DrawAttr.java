@@ -16,6 +16,7 @@ import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.AttributeOption;
 import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.util.UnmodifiableList;
+import com.cburch.logisim.prefs.AppPreferences;
 import java.awt.Color;
 import java.awt.Font;
 import java.util.List;
@@ -95,6 +96,31 @@ public class DrawAttr {
   private static final List<Attribute<?>> ATTRS_RRECT_BOTH =
       createAttributes(
           new Attribute[] {PAINT_TYPE, STROKE_WIDTH, STROKE_COLOR, FILL_COLOR, CORNER_RADIUS});
+
+  private static final ThreadLocal<Boolean> APPEARANCE_COLORS = new ThreadLocal<>();
+
+  public static void withAppearanceColors(Runnable paint) {
+    final var previous = APPEARANCE_COLORS.get();
+    APPEARANCE_COLORS.set(true);
+    try {
+      paint.run();
+    } finally {
+      if (previous == null) APPEARANCE_COLORS.remove();
+      else APPEARANCE_COLORS.set(previous);
+    }
+  }
+
+  public static Color appearanceColor(Color color, boolean text) {
+    if (!Boolean.TRUE.equals(APPEARANCE_COLORS.get()) || color == null
+        || (color.getRGB() & 0xffffff) != 0 || color.getAlpha() == 0) return color;
+    final var bg = new Color(AppPreferences.GRID_BG_COLOR.get());
+    if (299 * bg.getRed() + 587 * bg.getGreen() + 114 * bg.getBlue() >= 128000) {
+      return color;
+    }
+    final var mapped = new Color(text ? AppPreferences.COMPONENT_SECONDARY_COLOR.get()
+        : AppPreferences.COMPONENT_COLOR.get());
+    return new Color(mapped.getRed(), mapped.getGreen(), mapped.getBlue(), color.getAlpha());
+  }
 
   private DrawAttr() {
     throw new IllegalStateException("Utility class. No instantiation allowed.");
