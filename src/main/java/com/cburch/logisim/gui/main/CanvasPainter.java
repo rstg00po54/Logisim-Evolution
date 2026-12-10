@@ -24,6 +24,8 @@ import com.cburch.logisim.util.GraphicsUtil;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Font;
+import java.util.Locale;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.Collections;
@@ -32,6 +34,12 @@ import java.util.Set;
 class CanvasPainter implements PropertyChangeListener {
   private static final Set<Component> NO_COMPONENTS = Collections.emptySet();
 
+  private static final boolean PROFILE = Boolean.getBoolean("logisim.canvas.profile");
+  private static final boolean CULL = !Boolean.getBoolean("logisim.canvas.noCull");
+  private long lastReport, frameWindowStart;
+  private int frameCount;
+  private double fps, frameMs, gridMs, wireMs, componentMs;
+  private int drawnComponents, totalComponents, drawnWires, totalWires;
   private final Canvas canvas;
   private final GridPainter grid;
   private Component haloedComponent = null;
@@ -144,7 +152,22 @@ class CanvasPainter implements PropertyChangeListener {
     final var circState = proj.getCircuitState();
     final var context = new ComponentDrawContext(canvas, circ, circState, base, g, false);
     context.setHighlightedWires(highlightedWires);
+    final var clip = g.getClipBounds();
+    if (clip != null) {
+      // Include labels, connection dots, and strokes outside nominal bounds.
+      final int margin = Math.max(64, (int) Math.ceil(16 / canvas.getZoomFactor()));
+      clip.grow(margin, margin);
+    }
+    context.configureScreenRendering(CULL ? clip : null, PROFILE);
     circ.draw(context, hidden);
+    if (PROFILE) {
+      wireMs = context.getWirePaintNanos() / 1_000_000.0;
+      componentMs = context.getComponentPaintNanos() / 1_000_000.0;
+      drawnWires = context.getDrawnWires();
+      totalWires = context.getTotalWires();
+      drawnComponents = context.getDrawnComponents();
+      totalComponents = context.getTotalComponents();
+    }
     if (!(proj.getTool() instanceof PokeTool)) {
       sel.draw(context, hidden);
     }
@@ -189,10 +212,11 @@ class CanvasPainter implements PropertyChangeListener {
   // painting methods
   //
   void paintContents(Graphics g, Project proj) {
-    final var size = canvas.getSize();
+    final long started = PROFILE ? System.nanoTime() : 0;
     final double zoomFactor = canvas.getZoomFactor();
 
     grid.paintGrid(g);
+    if (PROFILE) gridMs = (System.nanoTime() - started) / 1_000_000.0;
     g.setColor(Color.black);
 
     final var gfxScaled = g.create();
@@ -225,6 +249,58 @@ class CanvasPainter implements PropertyChangeListener {
     gfxScaled.setColor(Color.MAGENTA); // fixme
     proj.getSimulator().drawPendingInputs(ptContext);
     gfxScaled.dispose();
+    if (PROFILE) finishFrame(started);
+  }
+
+  private void finishFrame(long started) {
+    final long now = System.nanoTime();
+    frameMs = (now - started) / 1_000_000.0;
+    if (frameWindowStart == 0) frameWindowStart = started;
+    frameCount++;
+    final long elapsed = now - frameWindowStart;
+    if (elapsed >= 1_000_000_000L) {
+      fps = frameCount * 1_000_000_000.0 / elapsed;
+      frameCount = 0;
+      frameWindowStart = now;
+    }
+    if (now - lastReport >= 1_000_000_000L) {
+      lastReport = now;
+      System.err.printf(Locale.ROOT,
+          "[canvas] paints/s %.1f | paint %.2f ms | grid %.2f | wires %.2f (%d/%d) | components %.2f (%d/%d)%n",
+          fps, frameMs, gridMs, wireMs, drawnWires, totalWires,
+          componentMs, drawnComponents, totalComponents);
+    }
+  }
+
+  void paintPerformanceOverlay(Graphics g, int width, int height) {
+    if (!PROFILE || width < 220 || height < 105) return;
+    final var copy = g.create();
+    try {
+      final String[] lines = {
+        String.format(Locale.ROOT, "Paints/s %.1f   %.2f ms", fps, frameMs),
+        String.format(Locale.ROOT, "Grid %.2f ms", gridMs),
+        String.format(Locale.ROOT, "Wires %.2f ms  %d/%d", wireMs, drawnWires, totalWires),
+        String.format(Locale.ROOT, "Parts %.2f ms  %d/%d", componentMs, drawnComponents, totalComponents)
+      };
+      copy.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 11));
+      final var fm = copy.getFontMetrics();
+      int w = 0;
+      for (final var line : lines) w = Math.max(w, fm.stringWidth(line));
+      w += 16;
+      final int h = 12 + lines.length * fm.getHeight();
+      final int x = Math.max(4, width - w - 12);
+      final int y = Math.max(4, height - h - 34);
+      copy.setColor(new Color(0xe622292a, true));
+      copy.fillRoundRect(x, y, w, h, 8, 8);
+      copy.setColor(new Color(0x597475));
+      copy.drawRoundRect(x, y, w, h, 8, 8);
+      copy.setColor(new Color(0xdadfda));
+      for (int i = 0; i < lines.length; i++) {
+        copy.drawString(lines[i], x + 8, y + 6 + fm.getAscent() + i * fm.getHeight());
+      }
+    } finally {
+      copy.dispose();
+    }
   }
 
   @Override
