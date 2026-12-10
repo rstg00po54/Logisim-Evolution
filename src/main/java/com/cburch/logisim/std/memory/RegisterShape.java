@@ -26,9 +26,11 @@ import com.cburch.logisim.util.LocaleManager;
 import com.cburch.logisim.util.StringGetter;
 import com.cburch.logisim.util.StringUtil;
 import com.cburch.logisim.util.UnmodifiableList;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.font.FontRenderContext;
 import java.util.List;
 import org.w3c.dom.Document;
@@ -97,9 +99,8 @@ public class RegisterShape extends DynamicElement {
     }
     final int digits = Math.max(1, (width + 3) / 4);
     final int w = Math.max(10, (int) Math.ceil((digitWidth * digits + 4) / 5.0) * 5);
-    final int h = Math.max(10, (int) Math.ceil(
-        (valueFont.getLineMetrics("0123456789ABCDEF", MEASURE).getHeight() + 2) / 5.0) * 5);
-    bounds = Bounds.create(bounds.getX(), bounds.getY(), w, h);
+    // The appearance editor uses a ten-unit electrical grid.
+    bounds = Bounds.create(bounds.getX(), bounds.getY(), w, 10);
   }
 
   @Override
@@ -179,11 +180,20 @@ public class RegisterShape extends DynamicElement {
       final String text = data != null && !data.value.isFullyDefined()
           ? "?".repeat((width + 3) / 4)
           : StringUtil.toHexString(width, data == null ? 0 : data.value.toLongValue());
-      GraphicsUtil.switchToWidth(copy, 1);
+      if (copy instanceof Graphics2D g2) {
+        g2.setStroke(new BasicStroke(0.5f));
+      } else {
+        GraphicsUtil.switchToWidth(copy, 1);
+      }
       copy.setColor(DrawAttr.appearanceColor(Color.BLACK, false));
       copy.drawRect(x, y, w, h);
       copy.setColor(DrawAttr.appearanceColor(Color.BLACK, true));
-      copy.setFont(valueFont);
+      // Fit the visible glyphs to the compact cell without changing the
+      // saved font preference or letting the text touch the border.
+      final double glyphHeight = valueFont.createGlyphVector(MEASURE,
+          "0123456789abcdefABCDEF?").getVisualBounds().getHeight();
+      final double scale = Math.min(1.0, (h - 2.0) / Math.max(1.0, glyphHeight));
+      copy.setFont(valueFont.deriveFont((float) (valueFont.getSize2D() * scale)));
       GraphicsUtil.drawVisualCenteredText(copy, text, x + w / 2.0, y + h / 2.0);
       drawRegisterLabel(copy, state == null);
     } finally {
