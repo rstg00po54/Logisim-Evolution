@@ -158,15 +158,14 @@ public class Canvas extends JPanel
     if (!(proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) return;
     final var circuit = getCircuit();
     if (circuit == null) return;
-    // A manually placed label keeps its guide even after deselection.
-    // Normal labels only show a guide while selected.
+    // Only manually positioned labels need a persistent association guide.
+    // Selecting a register with its automatic label must not draw a guide.
     for (final var comp : circuit.getNonWires()) {
       if (!(comp instanceof InstanceComponent instance)
           || !instance.getAttributeSet().containsAttribute(Register.ATTR_LABEL_OFFSET)) continue;
       if (drag != null && drag.moved && drag.component == instance) continue;
       final var offset = instance.getAttributeSet().getValue(Register.ATTR_LABEL_OFFSET);
-      if ((offset == null || offset.isBlank())
-          && !selection.getAnchoredComponents().contains(instance)) continue;
+      if (offset == null || offset.isBlank()) continue;
       final var label = instance.getLabelBounds(g);
       if (label.getWidth() > 0 && label.getHeight() > 0) {
         drawRegisterLabelGuide(g, label, registerVisibleBody(instance), getZoomFactor());
