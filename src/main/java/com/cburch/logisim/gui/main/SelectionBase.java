@@ -288,20 +288,11 @@ class SelectionBase {
     HashMap<Component, Component> newItem;
 
     if (mousePos != null) {
-      final double zoomFactor = canvas.getZoomFactor();
       Bounds bds = computeBounds(comps);
       int centerX = bds.getX() + bds.getWidth() / 2;
       int centerY = bds.getY() + bds.getHeight() / 2;
-      int dx = ((int) Math.round((mousePos.x / zoomFactor - centerX) / 10)) * 10;
-      int dy = ((int) Math.round((mousePos.y / zoomFactor - centerY) / 10)) * 10;
-      int newX = bds.getX() + dx;
-      int newY = bds.getY() + dy;
-      if (newX < 0) {
-        dx = dx - newX;
-      }
-      if (newY < 0) {
-        dy = dy - newY;
-      }
+      int dx = Canvas.snapXToGrid(canvas.canvasPixelToWorld(mousePos.x) - centerX);
+      int dy = Canvas.snapYToGrid(canvas.canvasPixelToWorld(mousePos.y) - centerY);
       newItem = copyComponents(comps, dx, dy, false);
     } else {
       newItem = copyComponents(comps, false);
