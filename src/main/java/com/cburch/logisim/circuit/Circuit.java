@@ -534,38 +534,46 @@ public class Circuit {
 
   private void drawComponents(ComponentDrawContext context, Collection<Component> hidden) {
     final var g = context.getGraphics();
-    var gCopy = g.create();
-    context.setGraphics(gCopy);
-    wires.draw(context, hidden);
+    final var clip = context.getScreenCull();
+    final boolean measure = context.measuresRendering();
+    final var wireGraphics = g.create();
+    try {
+      context.setGraphics(wireGraphics);
+      wires.draw(context, hidden);
+    } finally {
+      wireGraphics.dispose();
+      context.setGraphics(g);
+    }
 
-    if (CollectionUtil.isNullOrEmpty(hidden)) {
-      for (final var c : comps) {
-        final var gNew = g.create();
-        context.setGraphics(gNew);
-        gCopy.dispose();
-        gCopy = gNew;
-
-        c.draw(context);
-      }
-    } else {
-      for (final var c : comps) {
-        if (!hidden.contains(c)) {
-          final var gNew = g.create();
-          context.setGraphics(gNew);
-          gCopy.dispose();
-          gCopy = gNew;
-
-          try {
-            c.draw(context);
-          } catch (RuntimeException e) {
-            // this is a JAR developer error - display it and move on
-            e.printStackTrace();
-          }
+    final long started = measure ? System.nanoTime() : 0;
+    final boolean noHidden = CollectionUtil.isNullOrEmpty(hidden);
+    int drawn = 0;
+    for (final var c : comps) {
+      if (!noHidden && hidden.contains(c)) continue;
+      // getBounds(Graphics) includes the external label for instance components.
+      // Leave third-party components on their original drawing path.
+      if (clip != null && c instanceof com.cburch.logisim.instance.InstanceComponent
+          && c.getFactory().getClass().getName().startsWith("com.cburch.logisim.")) {
+        final var b = c.getBounds(g);
+        if (b != Bounds.EMPTY_BOUNDS && !clip.intersects(
+            b.getX(), b.getY(), Math.max(1, b.getWidth()), Math.max(1, b.getHeight()))) {
+          continue;
         }
       }
+      final var copy = g.create();
+      try {
+        context.setGraphics(copy);
+        c.draw(context);
+        drawn++;
+      } catch (RuntimeException e) {
+        if (noHidden) throw e;
+        e.printStackTrace();
+      } finally {
+        context.setGraphics(g);
+        copy.dispose();
+      }
     }
-    context.setGraphics(g);
-    gCopy.dispose();
+    if (measure) context.recordComponents(drawn, comps.size(), System.nanoTime() - started);
   }
 
   private void fireEvent(CircuitEvent event) {
