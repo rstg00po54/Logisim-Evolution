@@ -305,9 +305,35 @@ public final class GraphicsUtil {
     };
   }
 
+  // Only the interactive schematic uses this policy. Icons, printing and
+  // appearance editing retain their original stroke sizes.
+  private static final ThreadLocal<Boolean> SCHEMATIC_STROKES = new ThreadLocal<>();
+
+  public static void withSchematicStrokes(Runnable paint) {
+    final var previous = SCHEMATIC_STROKES.get();
+    SCHEMATIC_STROKES.set(Boolean.TRUE);
+    try {
+      paint.run();
+    } finally {
+      if (previous == null) SCHEMATIC_STROKES.remove();
+      else SCHEMATIC_STROKES.set(previous);
+    }
+  }
+
   public static void switchToWidth(Graphics gfx, int width) {
     if (gfx instanceof Graphics2D g2d) {
-      g2d.setStroke(new BasicStroke(width));
+      float stroke = width;
+      if (width > 0 && width <= 4 && Boolean.TRUE.equals(SCHEMATIC_STROKES.get())) {
+        final var transform = g2d.getTransform();
+        final double scale = Math.hypot(transform.getScaleX(), transform.getShearY());
+        // Standard symbol outlines, leads and internal marks share a thin
+        // stroke. Zoom changes the geometry, not the apparent border weight.
+        stroke = 0.9f;
+        if (Double.isFinite(scale) && scale > 0) {
+          stroke = (float) Math.min(stroke, 1.5 / scale);
+        }
+      }
+      g2d.setStroke(new BasicStroke(stroke));
     }
   }
 
