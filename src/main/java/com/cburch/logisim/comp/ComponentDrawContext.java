@@ -21,6 +21,7 @@ import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.util.GraphicsUtil;
 import java.awt.Color;
 import java.awt.Graphics;
+import java.awt.Rectangle;
 
 public class ComponentDrawContext {
   private static final int PIN_OFFS = 2;
@@ -36,6 +37,10 @@ public class ComponentDrawContext {
   private final boolean printView;
   private WireSet highlightedWires;
   private final InstancePainter instancePainter;
+  private Rectangle screenCull;
+  private int drawnComponents, totalComponents, drawnWires, totalWires;
+  private long wirePaintNanos, componentPaintNanos;
+  private boolean measureRendering;
 
   public ComponentDrawContext(
       java.awt.Component dest,
@@ -272,6 +277,33 @@ public class ComponentDrawContext {
   public CircuitState getCircuitState() {
     return circuitState;
   }
+
+  public void configureScreenRendering(Rectangle clip, boolean measure) {
+    screenCull = clip == null ? null : new Rectangle(clip);
+    measureRendering = measure;
+  }
+
+  public Rectangle getScreenCull() { return screenCull; }
+  public boolean measuresRendering() { return measureRendering; }
+
+  public void recordComponents(int drawn, int total, long nanos) {
+    drawnComponents = drawn;
+    totalComponents = total;
+    componentPaintNanos = nanos;
+  }
+
+  public void recordWires(int drawn, int total, long nanos) {
+    drawnWires = drawn;
+    totalWires = total;
+    wirePaintNanos = nanos;
+  }
+
+  public int getDrawnComponents() { return drawnComponents; }
+  public int getTotalComponents() { return totalComponents; }
+  public int getDrawnWires() { return drawnWires; }
+  public int getTotalWires() { return totalWires; }
+  public long getWirePaintNanos() { return wirePaintNanos; }
+  public long getComponentPaintNanos() { return componentPaintNanos; }
 
   public java.awt.Component getDestination() {
     return dest;
