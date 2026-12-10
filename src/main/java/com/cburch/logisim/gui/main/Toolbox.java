@@ -40,6 +40,8 @@ import javax.swing.event.DocumentEvent;
 class Toolbox extends JPanel {
   private static final long serialVersionUID = 1L;
   private final ProjectExplorer toolbox;
+  private final ProjectExplorer libraries;
+  private final JPanel libraryPanel = new JPanel(new BorderLayout());
 
   Toolbox(Project proj, Frame frame, MenuListener menu) {
     super(new BorderLayout());
@@ -48,20 +50,30 @@ class Toolbox extends JPanel {
     final var toolbar = new Toolbar(toolbarModel);
     add(toolbar, BorderLayout.NORTH);
 
-    toolbox = new ProjectExplorer(proj, false);
+    toolbox = new ProjectExplorer(proj, false, ProjectExplorer.View.CIRCUITS);
     toolbox.setListener(new ToolboxManip(proj, toolbox));
     add(new JScrollPane(toolbox), BorderLayout.CENTER);
-    add(new FilterPanel(), BorderLayout.SOUTH);
+
+    libraries = new ProjectExplorer(proj, false, ProjectExplorer.View.LIBRARIES);
+    libraries.setListener(new ToolboxManip(proj, libraries));
+    libraryPanel.add(new JScrollPane(libraries), BorderLayout.CENTER);
+    libraryPanel.add(new FilterPanel(), BorderLayout.SOUTH);
 
     toolbarModel.menuEnableChanged(menu);
   }
 
+  JPanel getLibraryPanel() {
+    return libraryPanel;
+  }
+
   void setHaloedTool(Tool value) {
     toolbox.setHaloedTool(value);
+    libraries.setHaloedTool(value);
   }
 
   public void updateStructure() {
     toolbox.updateStructure();
+    libraries.updateStructure();
   }
 
   /** Tree filter input */
@@ -103,7 +115,7 @@ class Toolbox extends JPanel {
     }
 
     private void filterChanged() {
-      toolbox.setFilterText(field.getText());
+      libraries.setFilterText(field.getText());
     }
 
     @Override
