@@ -167,12 +167,12 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
       final int right = compactDigitRight(b, radix);
       final int bottom = b.getY() + b.getHeight();
       if (!painter.getShowState()) {
-        GraphicsUtil.drawCenteredText(g, bits <= 1 ? "1" : "x" + bits,
+        GraphicsUtil.drawVisualCenteredText(g, bits <= 1 ? "1" : "x" + bits,
             b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2);
         return;
       }
       if (value.getWidth() == 0) {
-        GraphicsUtil.drawCenteredText(g, "-", b.getX() + b.getWidth() / 2,
+        GraphicsUtil.drawVisualCenteredText(g, "-", b.getX() + b.getWidth() / 2,
             b.getY() + b.getHeight() / 2);
         return;
       }
@@ -183,7 +183,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
           if (x < b.getX() || y < b.getY()) continue;
           final var bit = value.get(k);
           g.setColor(bit.isFullyDefined() ? base : bit.getColor());
-          GraphicsUtil.drawCenteredText(g, bit.toDisplayString(), x, y);
+          GraphicsUtil.drawVisualCenteredText(g, bit.toDisplayString(), x, y);
         }
       } else {
         final String digits = radix.toString(value);
@@ -192,15 +192,15 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
           for (int k = 0; k < digits.length(); k++) {
             final int x = right - 5 - COMPACT_CELL * k;
             if (x < b.getX()) break;
-            GraphicsUtil.drawCenteredText(g, digits.substring(digits.length() - 1 - k,
+            GraphicsUtil.drawVisualCenteredText(g, digits.substring(digits.length() - 1 - k,
                 digits.length() - k), x, bottom - 5);
           }
         } else {
-          GraphicsUtil.drawCenteredText(g, digits, (b.getX() + right) / 2, bottom - 5);
+          GraphicsUtil.drawVisualCenteredText(g, digits, (b.getX() + right) / 2, bottom - 5);
         }
         g.setColor(new Color(0x8298a8));
         g.setFont(Pin.CANVAS_VALUE_FONT.deriveFont(6f));
-        GraphicsUtil.drawCenteredText(g, radix.getIndexChar(), right + 5, bottom - 5);
+        GraphicsUtil.drawVisualCenteredText(g, radix.getIndexChar(), right + 5, bottom - 5);
       }
     } finally {
       g.dispose();
