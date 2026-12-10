@@ -155,21 +155,9 @@ public class Canvas extends JPanel
 
   private void paintRegisterLabelGuides(Graphics2D g) {
     final var drag = myListener.labelDrag;
-    if (!(proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) return;
-    final var circuit = getCircuit();
-    if (circuit == null) return;
-    // Association guides belong to edit/select mode, not simulation mode.
-    // Show them for both automatic and manually positioned register labels.
-    for (final var comp : circuit.getNonWires()) {
-      if (!(comp instanceof InstanceComponent instance)
-          || !instance.getAttributeSet().containsAttribute(Register.ATTR_LABEL_OFFSET)) continue;
-      if (drag != null && drag.moved && drag.component == instance) continue;
-      final var label = instance.getLabelBounds(g);
-      if (label.getWidth() > 0 && label.getHeight() > 0) {
-        drawRegisterLabelGuide(g, label, registerVisibleBody(instance), getZoomFactor());
-      }
-    }
-    if (drag != null && drag.moved && drag.circuit == circuit) {
+    // The association line is a transient drag preview, never a static overlay.
+    if (drag != null && drag.moved && drag.circuit == getCircuit()
+        && (proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) {
       drag.paint(g, getZoomFactor());
     }
   }
@@ -855,8 +843,7 @@ public class Canvas extends JPanel
       super.paintComponent(g);
       painter.paintContents(g, proj);
       if (myListener.adderResize != null || myListener.wireSegmentDrag != null
-          || myListener.labelDrag != null
-          || proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool) {
+          || (myListener.labelDrag != null && myListener.labelDrag.moved)) {
         final var previewGraphics = (Graphics2D) g.create();
         try {
           final var zoom = getZoomFactor();
