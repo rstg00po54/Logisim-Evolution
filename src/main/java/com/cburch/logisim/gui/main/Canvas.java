@@ -754,8 +754,20 @@ public class Canvas extends JPanel
     super.repaint(0L, r.x, r.y, r.width, r.height);
   }
 
+  // Called by the simulator coordinator even when its repaint is delayed.
+  void invalidateRasterCache() {
+    if (painter != null) painter.invalidateRasterCache();
+  }
+
   @Override
   public void repaint() {
+    invalidateRasterCache();
+    repaintVisibleOnly();
+  }
+
+  // Exposure after a pan does not change the circuit. Bypass the explicit
+  // full-content invalidation above, but still draw live state on release.
+  private void repaintVisibleOnly() {
     // A virtual canvas can be millions of pixels across. Never request a full
     // virtual-surface repaint when a visible viewport is available.
     if (canvasPane != null && isShowing()) {
@@ -776,6 +788,12 @@ public class Canvas extends JPanel
     final int top = origin + (int) Math.floor(y * zoom);
     final int right = origin + (int) Math.ceil((x + (double) width) * zoom);
     final int bottom = origin + (int) Math.ceil((y + (double) height) * zoom);
+    if (painter != null) {
+      final var dirty = new Rectangle(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
+      // Include strokes, labels and selection handles outside nominal bounds.
+      dirty.grow(Math.max(16, (int) Math.ceil(64 * zoom)), Math.max(16, (int) Math.ceil(64 * zoom)));
+      painter.invalidateRasterRegion(dirty);
+    }
     super.repaint(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
   }
 
@@ -1250,9 +1268,8 @@ public class Canvas extends JPanel
         rightPanLastScreen = null;
         rightPanning = false;
         if (wasPanning) {
-          // Return to current simulation state after displaying the pan snapshot.
-          painter.clearRasterCache();
-          Canvas.this.repaint();
+          // Draw current simulation state, but keep still-valid nearby tiles.
+          Canvas.this.repaintVisibleOnly();
           final var tool = proj.getTool();
           setCursor(tool == null ? Cursor.getDefaultCursor() : tool.getCursor());
           e.consume();
@@ -1388,6 +1405,8 @@ public class Canvas extends JPanel
 
     @Override
     public void circuitChanged(CircuitEvent event) {
+      // Structural changes may affect connected wires and old component bounds.
+      invalidateRasterCache();
       int act = event.getAction();
       if (act == CircuitEvent.ACTION_REMOVE) {
         final var c = (Component) event.getData();
@@ -1464,6 +1483,7 @@ public class Canvas extends JPanel
 
     @Override
     public void projectChanged(ProjectEvent event) {
+      invalidateRasterCache();
       int act = event.getAction();
       if (act == ProjectEvent.ACTION_SET_CURRENT) {
         viewport.setErrorMessage(null, null);
@@ -1527,6 +1547,7 @@ public class Canvas extends JPanel
 
     @Override
     public void simulatorReset(Simulator.Event e) {
+      invalidateRasterCache();
       waitForRepaintDone();
     }
   }
