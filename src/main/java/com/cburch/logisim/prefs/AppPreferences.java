@@ -128,19 +128,22 @@ public class AppPreferences {
           case "canvasBgColor", "gridBgColor" -> 0x2b2b2b;
           case "gridDotColor", "componentSecondaryColor" -> 0xaaaaaa;
           case "componentColor" -> 0xffffff;
-          case "SimTrueColor" -> 0x00ff00;
+          case "SimTrueColor" -> 0x85db68;
           case "SimFalseColor" -> 0x339933;
           case "SimBusColor" -> 0x79bbd9;
           case "SimNilColor" -> 0xbbbbbb;
           default -> -1;
         };
         if (oldStock >= 0) {
-          if ((prefs.getInt(key, getBuiltInDefault()) & 0xffffff) == oldStock) {
+          final boolean highSignal = "SimTrueColor".equals(getIdentifier());
+          final int storedDefault = prefs.getInt(key, getBuiltInDefault()) & 0xffffff;
+          if (storedDefault == oldStock || (highSignal && storedDefault == 0x00ff00)) {
             prefs.putInt(key, getBuiltInDefault());
           }
           final var currentKey = getPreferenceKey();
+          final int storedColor = prefs.getInt(currentKey, getBuiltInDefault()) & 0xffffff;
           if (prefs.get(currentKey, null) != null
-              && (prefs.getInt(currentKey, getBuiltInDefault()) & 0xffffff) == oldStock) {
+              && (storedColor == oldStock || (highSignal && storedColor == 0x00ff00))) {
             prefs.remove(currentKey);
           }
         }
@@ -829,7 +832,7 @@ public class AppPreferences {
   public static final int DEFAULT_FPGA_SELECTABLE_MAPPED_COLOR = 0x00A000;
   public static final int DEFAULT_FPGA_SELECT_COLOR = 0x0000FF;
   // dark mode default signal colors
-  public static final int DARK_TRUE_COLOR = 0xFF85DB68;
+  public static final int DARK_TRUE_COLOR = 0xFF39FF14;
   public static final int DARK_FALSE_COLOR = 0xFF259A9A;
   public static final int DARK_UNKNOWN_COLOR = 0xFF3399FF;
   public static final int DARK_ERROR_COLOR = 0xFFFF4444;
