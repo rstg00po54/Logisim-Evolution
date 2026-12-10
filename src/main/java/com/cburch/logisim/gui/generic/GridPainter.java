@@ -11,6 +11,7 @@ package com.cburch.logisim.gui.generic;
 
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.gui.main.Canvas;
+import com.cburch.logisim.gui.appear.AppearanceCanvas;
 import java.awt.image.BufferedImage;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
@@ -43,7 +44,7 @@ public class GridPainter implements PropertyChangeListener {
   public GridPainter(Component destination) {
     this.destination = destination;
     support = new PropertyChangeSupport(this);
-    createGridImage(gridSize, zoomFactor);
+    if (!usesBufferedGrid()) createGridImage(gridSize, zoomFactor);
 
     AppPreferences.LAYOUT_GRID_SPACING.addPropertyChangeListener(this);
     AppPreferences.GRID_BG_COLOR.addPropertyChangeListener(this);
@@ -74,7 +75,7 @@ public class GridPainter implements PropertyChangeListener {
     final var oldValue = zoomFactor;
     if (oldValue != value) {
       zoomFactor = value;
-      if (!(destination instanceof Canvas)) createGridImage(gridSize, value);
+      if (!usesBufferedGrid()) createGridImage(gridSize, value);
       support.firePropertyChange(ZOOM_PROPERTY, oldValue, value);
     }
   }
@@ -104,9 +105,13 @@ public class GridPainter implements PropertyChangeListener {
     }
   }
 
+  private boolean usesBufferedGrid() {
+    return destination instanceof Canvas || destination instanceof AppearanceCanvas;
+  }
+
   public void paintGrid(Graphics g) {
     if (!showGrid) return;
-    if (destination instanceof Canvas) {
+    if (usesBufferedGrid()) {
       paintLayoutGrid(g);
       return;
     }
@@ -125,12 +130,12 @@ public class GridPainter implements PropertyChangeListener {
     final var clip = g.getClipBounds();
     final double zoom = zoomFactor;
     if (clip == null || clip.isEmpty() || !Double.isFinite(zoom) || zoom <= 0) return;
-    if (destination instanceof Canvas canvas && canvas.isShowing()) {
-      final var visible = clip.intersection(canvas.getVisibleRect());
+    if (destination instanceof javax.swing.JComponent component && component.isShowing()) {
+      final var visible = clip.intersection(component.getVisibleRect());
       if (visible.isEmpty()) return;
       clip.setBounds(visible);
     }
-    double spacing = AppPreferences.LAYOUT_GRID_SPACING.get();
+    double spacing = destination instanceof Canvas ? AppPreferences.LAYOUT_GRID_SPACING.get() : 10;
     if (spacing != 10 && spacing != 5 && spacing != 2.5 && spacing != 1) spacing = 10;
     final int bg = AppPreferences.GRID_BG_COLOR.get();
     final int dot = AppPreferences.GRID_DOT_COLOR.get();
@@ -302,7 +307,7 @@ public class GridPainter implements PropertyChangeListener {
         || AppPreferences.GRID_DOT_COLOR.isSource(event)
         || AppPreferences.GRID_ZOOMED_DOT_COLOR.isSource(event)) {
       SwingUtilities.invokeLater(() -> {
-        if (!(destination instanceof Canvas)) createGridImage(gridSize, zoomFactor);
+        if (!usesBufferedGrid()) createGridImage(gridSize, zoomFactor);
         destination.repaint();
       });
     }
