@@ -340,6 +340,11 @@ public final class InstanceComponent implements Component, AttributeListener, To
     return bounds;
   }
 
+  /** Bounds of the editable label alone, excluding the electrical body. */
+  public Bounds getLabelBounds(Graphics g) {
+    return textField == null || g == null ? Bounds.EMPTY_BOUNDS : textField.getBounds(g);
+  }
+
   @Override
   public Bounds getBounds(Graphics g) {
     var ret = bounds;
