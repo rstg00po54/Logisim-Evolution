@@ -142,16 +142,8 @@ public class SelectTool extends Tool {
 
 
   private void computeDxDy(Project proj, MouseEvent e, Graphics g) {
-    final var bds = proj.getSelection().getBounds(g);
-    int dx;
-    int dy;
-    if (bds == Bounds.EMPTY_BOUNDS) {
-      dx = e.getX() - start.getX();
-      dy = e.getY() - start.getY();
-    } else {
-      dx = Math.max(e.getX() - start.getX(), -bds.getX());
-      dy = Math.max(e.getY() - start.getY(), -bds.getY());
-    }
+    int dx = e.getX() - start.getX();
+    int dy = e.getY() - start.getY();
 
     final var sel = proj.getSelection();
     if (sel.shouldSnap()) {
