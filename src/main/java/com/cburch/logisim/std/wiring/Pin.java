@@ -437,7 +437,9 @@ public class Pin extends InstanceFactory {
       final int r = radix == RadixOption.RADIX_16 ? 4
           : radix == RadixOption.RADIX_8 ? 3 : radix == RadixOption.RADIX_2 ? 1 : 0;
       if (r == 0) return -1;
-      final var b = state.getInstance().getBounds();
+      final var full = state.getInstance().getBounds();
+      if (bits == 1) return full.contains(e.getX(), e.getY()) ? 0 : -1;
+      final var b = pinTextBounds(full, state.getAttributeSet());
       final int right = Probe.compactDigitRight(b, radix);
       final int bottom = b.getY() + b.getHeight();
       if (e.getX() < b.getX() || e.getX() >= right
@@ -584,7 +586,7 @@ public class Pin extends InstanceFactory {
       final int r = radix == RadixOption.RADIX_16 ? 4
           : radix == RadixOption.RADIX_8 ? 3 : radix == RadixOption.RADIX_2 ? 1 : 0;
       if (r == 0 || bits <= r) return;
-      final var b = painter.getInstance().getBounds();
+      final var b = pinTextBounds(painter.getInstance().getBounds(), painter.getAttributeSet());
       final int x = Probe.compactDigitRight(b, radix)
           - Probe.COMPACT_CELL * (1 + (r == 1 ? bitCaret % 8 : bitCaret / r));
       final int y = b.getY() + b.getHeight()
@@ -721,7 +723,79 @@ public class Pin extends InstanceFactory {
   public Bounds getOffsetBounds(AttributeSet attrs) {
     Direction facing = attrs.getValue(StdAttr.FACING);
     BitWidth width = attrs.getValue(StdAttr.WIDTH);
-    return Probe.getCompactBounds(facing, width, attrs.getValue(RadixOption.ATTRIBUTE));
+    final var digits = Probe.getCompactBounds(Direction.EAST, width,
+        attrs.getValue(RadixOption.ATTRIBUTE));
+    final int w = Math.max(20, digits.getWidth());
+    final int h = Math.max(10, digits.getHeight());
+    // One ten-unit arrowhead and one ten-unit lead, in addition to the text body.
+    if (facing == Direction.EAST) return Bounds.create(-w - 20, -h / 2, w + 20, h);
+    if (facing == Direction.WEST) return Bounds.create(0, -h / 2, w + 20, h);
+    if (facing == Direction.NORTH) return Bounds.create(-w / 2, 0, w, h + 20);
+    return Bounds.create(-w / 2, -h - 20, w, h + 20);
+  }
+
+  // Keep the original port coordinate while laying the symbol out in grid cells.
+  private static Bounds pinBodyBounds(Bounds full, AttributeSet attrs) {
+    final var dir = attrs.getValue(StdAttr.FACING);
+    final boolean output = attrs.getValue(ATTR_TYPE) == OUTPUT;
+    final int x = full.getX(), y = full.getY();
+    final int w = full.getWidth(), h = full.getHeight();
+    if (dir == Direction.EAST) return Bounds.create(x + (output ? 10 : 0), y, w - 20, h);
+    if (dir == Direction.WEST) return Bounds.create(x + (output ? 10 : 20), y, w - 20, h);
+    if (dir == Direction.NORTH) return Bounds.create(x, y + (output ? 10 : 20), w, h - 20);
+    return Bounds.create(x, y + (output ? 10 : 0), w, h - 20);
+  }
+
+  private static Bounds pinTextBounds(Bounds full, AttributeSet attrs) {
+    final var b = pinBodyBounds(full, attrs);
+    final var radix = attrs.getValue(RadixOption.ATTRIBUTE);
+    if (attrs.getValue(StdAttr.WIDTH).getWidth() == 1
+        && (radix == null || radix == RadixOption.RADIX_2)) {
+      return Bounds.create(b.getX() + (b.getWidth() - 10) / 2, b.getY(), 10, b.getHeight());
+    }
+    return b;
+  }
+
+  private static void paintGridPin(InstancePainter painter, Bounds full, Color color,
+      Value signal, boolean ghost) {
+    final var attrs = painter.getAttributeSet();
+    final var b = pinBodyBounds(full, attrs);
+    final var dir = attrs.getValue(StdAttr.FACING);
+    final boolean output = attrs.getValue(ATTR_TYPE) == OUTPUT;
+    final int dx = dir == Direction.EAST ? 1 : dir == Direction.WEST ? -1 : 0;
+    final int dy = dir == Direction.SOUTH ? 1 : dir == Direction.NORTH ? -1 : 0;
+    final int ax = output ? -dx : dx;
+    final int ay = output ? -dy : dy;
+    final int l = b.getX(), t = b.getY(), r = l + b.getWidth(), bottom = t + b.getHeight();
+    final int cx = l + b.getWidth() / 2, cy = t + b.getHeight() / 2;
+    final var g = painter.getGraphics().create();
+    try {
+      g.setColor(color);
+      GraphicsUtil.switchToWidth(g, 1);
+      if (ax > 0) {
+        g.drawPolygon(new int[] {l, r, r + 10, r, l},
+            new int[] {t, t, cy, bottom, bottom}, 5);
+      } else if (ax < 0) {
+        g.drawPolygon(new int[] {l, r, r, l, l - 10},
+            new int[] {t, t, bottom, bottom, cy}, 5);
+      } else if (ay > 0) {
+        g.drawPolygon(new int[] {l, r, r, cx, l},
+            new int[] {t, t, bottom, bottom + 10, bottom}, 5);
+      } else {
+        g.drawPolygon(new int[] {l, cx, r, r, l},
+            new int[] {t, t - 10, t, bottom, bottom}, 5);
+      }
+      final var port = painter.getLocation();
+      final boolean bus = attrs.getValue(StdAttr.WIDTH).getWidth() > 1;
+      if (!ghost) {
+        g.setColor(signal == null || !painter.getShowState()
+            ? (bus ? Value.multiColor : color) : signal.getColor());
+      }
+      Wire.useRenderStroke(g, bus, false);
+      g.drawLine(port.getX() - dx * 10, port.getY() - dy * 10, port.getX(), port.getY());
+    } finally {
+      g.dispose();
+    }
   }
 
   /** Edit the live simulation value, without changing the pin's reset value or label. */
@@ -1121,7 +1195,7 @@ public class Pin extends InstanceFactory {
   public void paintGhost(InstancePainter painter) {
     final var loc = painter.getLocation();
     final var b = painter.getOffsetBounds().translate(loc.getX(), loc.getY());
-    Probe.paintCompactFrame(painter.getGraphics(), b, Color.GRAY);
+    paintGridPin(painter, b, Color.GRAY, null, true);
   }
 
   @Override
@@ -1202,9 +1276,10 @@ public class Pin extends InstanceFactory {
   public void paintInstance(InstancePainter painter) {
     final var b = painter.getInstance().getBounds();
     final var state = getState(painter);
-    Probe.paintCompactFrame(painter.getGraphics(), b,
-        new Color(AppPreferences.COMPONENT_COLOR.get()));
-    Probe.paintCompactValue(painter, state.intendedValue, b,
+    paintGridPin(painter, b, new Color(AppPreferences.COMPONENT_COLOR.get()),
+        state.foundValue, false);
+    Probe.paintCompactValue(painter, state.intendedValue,
+        pinTextBounds(b, painter.getAttributeSet()),
         painter.getAttributeValue(StdAttr.WIDTH).getWidth());
     painter.drawLabel();
     painter.drawPorts();
