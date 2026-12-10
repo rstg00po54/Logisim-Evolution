@@ -62,7 +62,7 @@ class CanvasPaintCoordinator {
           sCleaned = sDirtied;
           tCleaned = tDirtied;
         }
-        canvas.repaint();
+        canvas.repaintVisibleOnly();
       }
     });
     timer.setRepeats(false);
@@ -72,6 +72,10 @@ class CanvasPaintCoordinator {
     // Mark cached signal values stale immediately, even if the next actual
     // repaint is delayed by the coordinator's rate limit.
     canvas.invalidateRasterCache();
+    requestDisplayRepaint();
+  }
+
+  public void requestDisplayRepaint() {
     long now = System.currentTimeMillis();
     boolean repaintNow = false;
     long repaintSoon = 0;
@@ -94,7 +98,7 @@ class CanvasPaintCoordinator {
       }
     }
     if (repaintNow) {
-      canvas.repaint();
+      canvas.repaintVisibleOnly();
     } else if (repaintSoon > 0) {
       timer.setInitialDelay((int) repaintSoon);
       timer.start();
@@ -123,7 +127,7 @@ class CanvasPaintCoordinator {
       }
     }
     if (repaintNow) {
-      canvas.repaint();
+      canvas.repaintVisibleOnly();
     } else if (repaintSoon > 0) {
       timer.setInitialDelay((int) repaintSoon);
       timer.start();
