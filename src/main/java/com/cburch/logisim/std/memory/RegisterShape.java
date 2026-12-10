@@ -15,10 +15,13 @@ import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.draw.shapes.SvgCreator;
 import com.cburch.draw.shapes.SvgReader;
 import com.cburch.logisim.circuit.CircuitState;
+import com.cburch.logisim.circuit.SubcircuitFactory;
 import com.cburch.logisim.circuit.appear.DynamicElement;
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.data.Bounds;
+import com.cburch.logisim.data.BitWidth;
+import com.cburch.logisim.data.Value;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.std.base.Text;
 import com.cburch.logisim.util.GraphicsUtil;
@@ -167,6 +170,76 @@ public class RegisterShape extends DynamicElement {
     GraphicsUtil.drawText(g, labelFont, text, x, y, ha, va);
   }
 
+  private BitWidth registerWidth() {
+    final var width = path.leafGetAttributeValue(StdAttr.WIDTH);
+    return width == null ? BitWidth.create(8) : width;
+  }
+
+  public int digitCount() {
+    return Math.max(1, (registerWidth().getWidth() + 3) / 4);
+  }
+
+  public Bounds getValueBounds() {
+    calculateBounds();
+    return bounds;
+  }
+
+  private Font fittedFont() {
+    final double glyphHeight = valueFont.createGlyphVector(MEASURE,
+        "0123456789abcdefABCDEF?").getVisualBounds().getHeight();
+    final double scale = Math.min(1.0, (bounds.getHeight() - 2.0)
+        / Math.max(1.0, glyphHeight));
+    return valueFont.deriveFont((float) (valueFont.getSize2D() * scale));
+  }
+
+  private double digitAdvance() {
+    return Math.max(1.0, fittedFont().getStringBounds("0", MEASURE).getWidth());
+  }
+
+  private double digitLeft() {
+    return bounds.getX() + bounds.getWidth() / 2.0 - digitCount() * digitAdvance() / 2.0;
+  }
+
+  public int digitAt(int x) {
+    return Math.max(0, Math.min(digitCount() - 1,
+        (int) Math.floor((x - digitLeft()) / digitAdvance())));
+  }
+
+  public void paintDigitCaret(Graphics2D g, int digit) {
+    final double step = digitAdvance();
+    final double x = digitLeft() + digit * step;
+    final double y = bounds.getY() + bounds.getHeight() - 1;
+    g.setColor(new Color(0x5296b8));
+    final var tx = g.getTransform();
+    final double scale = Math.hypot(tx.getScaleX(), tx.getShearY());
+    g.setStroke(new BasicStroke((float) (scale > 0 ? Math.min(1.0, 1.5 / scale) : 1.0)));
+    g.draw(new java.awt.geom.Line2D.Double(x, y, x + step, y));
+  }
+
+  /** Edit only the selected placed instance's simulation data. */
+  public boolean editDigit(CircuitState state, int digit, int value) {
+    for (int i = 0; i < path.elt.length - 1; i++) {
+      if (state == null || !state.getCircuit().contains(path.elt[i])
+          || !(path.elt[i].getFactory() instanceof SubcircuitFactory factory)) return false;
+      state = factory.getSubstate(state, path.elt[i]);
+    }
+    if (state == null || !state.getCircuit().contains(path.leaf())
+        || digit < 0 || digit >= digitCount() || value < 0 || value > 15) return false;
+    final var width = registerWidth();
+    final int shift = 4 * (digitCount() - 1 - digit);
+    if (shift >= 64) return false;
+    var data = (RegisterData) state.getData(path.leaf());
+    if (data == null) {
+      data = new RegisterData(width);
+      state.setData(path.leaf(), data);
+    }
+    final long old = data.value.isFullyDefined() ? data.value.toLongValue() : 0;
+    final long next = ((old & ~(15L << shift)) | ((long) value << shift)) & width.getMask();
+    data.value = Value.createKnown(width, next);
+    state.markComponentAsDirty(path.leaf());
+    return true;
+  }
+
   @Override
   public void paintDynamic(Graphics g, CircuitState state) {
     calculateBounds();
@@ -190,10 +263,7 @@ public class RegisterShape extends DynamicElement {
       copy.setColor(DrawAttr.appearanceColor(Color.BLACK, true));
       // Fit the visible glyphs to the compact cell without changing the
       // saved font preference or letting the text touch the border.
-      final double glyphHeight = valueFont.createGlyphVector(MEASURE,
-          "0123456789abcdefABCDEF?").getVisualBounds().getHeight();
-      final double scale = Math.min(1.0, (h - 2.0) / Math.max(1.0, glyphHeight));
-      copy.setFont(valueFont.deriveFont((float) (valueFont.getSize2D() * scale)));
+      copy.setFont(fittedFont());
       GraphicsUtil.drawVisualCenteredText(copy, text, x + w / 2.0, y + h / 2.0);
       drawRegisterLabel(copy, state == null);
     } finally {
