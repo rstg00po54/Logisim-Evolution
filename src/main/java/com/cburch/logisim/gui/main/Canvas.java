@@ -126,9 +126,10 @@ public class Canvas extends JPanel
   private final CanvasPainter painter;
   private final Timer autoPanTimer;
   private final Timer arrowUpdateTimer;
-  private final Timer wheelZoomTimer;
-  private int pendingZoomSteps;
-  private Point pendingZoomAnchor;
+  private static final boolean PROFILE_INPUT = Boolean.getBoolean("logisim.canvas.profile");
+  private long lastInputNanos;
+  private double lastInputQueueMs;
+  private String lastInputKind;
   private final Object repaintLock = new Object(); // for waitForRepaintDone
   private int autoPanDeltaX;
   private int autoPanDeltaY;
@@ -152,8 +153,6 @@ public class Canvas extends JPanel
     this.autoPanTimer.setCoalesce(true);
     this.arrowUpdateTimer = new Timer(16, event -> updateArrows());
     this.arrowUpdateTimer.setRepeats(false);
-    this.wheelZoomTimer = new Timer(16, event -> applyWheelZoom());
-    this.wheelZoomTimer.setRepeats(false);
 
     // font size scales with OS display scaling on some OSes (not Windows)
     // so force a fixed font size, without forcing a whole font
@@ -393,9 +392,6 @@ public class Canvas extends JPanel
   public void closeCanvas() {
     stopAutoPan();
     arrowUpdateTimer.stop();
-    wheelZoomTimer.stop();
-    pendingZoomSteps = 0;
-    pendingZoomAnchor = null;
     // paintCoordinator.requestStop();
   }
 
@@ -696,6 +692,7 @@ public class Canvas extends JPanel
 
   @Override
   public void paintComponent(final Graphics g) {
+    final long inputAtPaint = lastInputNanos;
     // Also update register values showing in the state registers tab
     getProject().getFrame().getRegTabContent().writeValuesToLabels();
 
@@ -730,18 +727,35 @@ public class Canvas extends JPanel
         inPaint = false;
         repaintLock.notifyAll();
       }
+      if (PROFILE_INPUT && inputAtPaint != 0) {
+        painter.recordInputLatency(lastInputKind, lastInputQueueMs,
+            (System.nanoTime() - inputAtPaint) / 1_000_000.0);
+        if (lastInputNanos == inputAtPaint) lastInputNanos = 0;
+      }
       paintCoordinator.repaintCompleted();
     }
   }
 
+  // AWT event timestamps measure queue age, not device-to-screen latency.
+  private void noteInput(MouseEvent e, String kind) {
+    if (!PROFILE_INPUT) return;
+    lastInputNanos = System.nanoTime();
+    lastInputQueueMs = Math.max(0, System.currentTimeMillis() - e.getWhen());
+    lastInputKind = kind;
+  }
+
   @Override
   protected void processMouseEvent(final MouseEvent e) {
+    if (e.getID() == MouseEvent.MOUSE_PRESSED || e.getID() == MouseEvent.MOUSE_RELEASED) {
+      noteInput(e, "click");
+    }
     repairMouseEvent(e);
     super.processMouseEvent(e);
   }
 
   @Override
   protected void processMouseMotionEvent(final MouseEvent e) {
+    noteInput(e, e.getID() == MouseEvent.MOUSE_DRAGGED ? "drag" : "move");
     repairMouseEvent(e);
     super.processMouseMotionEvent(e);
   }
@@ -859,8 +873,13 @@ public class Canvas extends JPanel
   }
 
   public void setScrollBar(int posX, int posY) {
-    setHorizontalScrollBar(posX);
-    setVerticalScrollBar(posY);
+    if (canvasPane == null) return;
+    final var size = viewport.getViewSize();
+    final var extent = viewport.getExtentSize();
+    final int x = Math.max(0, Math.min(posX, size.width - extent.width));
+    final int y = Math.max(0, Math.min(posY, size.height - extent.height));
+    final var old = viewport.getViewPosition();
+    if (x != old.x || y != old.y) viewport.setViewPosition(new Point(x, y));
   }
 
   public void showPopupMenu(JPopupMenu menu, int x, int y) {
@@ -908,15 +927,6 @@ public class Canvas extends JPanel
     canvasPane.zoomLayoutSteps(anchor, zoomIn ? 1 : -1);
   }
 
-  private void applyWheelZoom() {
-    final int steps = pendingZoomSteps;
-    final Point anchor = pendingZoomAnchor;
-    pendingZoomSteps = 0;
-    pendingZoomAnchor = null;
-    if (canvasPane != null && isShowing() && steps != 0) {
-      canvasPane.zoomLayoutSteps(anchor, steps);
-    }
-  }
 
   private class MyListener
       implements BaseMouseInputListenerContract,
@@ -1035,18 +1045,27 @@ public class Canvas extends JPanel
           rightPanning = true;
           setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         }
-        // Screen coordinates do not change when the viewport scrolls or zooms.
-        setScrollBar(
-            getHorizontalScrollBar() + rightPanLastScreen.x - screen.x,
-            getVerticalScrollBar() + rightPanLastScreen.y - screen.y);
+        // Use the actual viewport position and move both axes in one operation.
+        // Scrollbar models may be updated by layout after the view has already moved.
+        final var position = viewport.getViewPosition();
+        setScrollBar(position.x + rightPanLastScreen.x - screen.x,
+            position.y + rightPanLastScreen.y - screen.y);
         rightPanLastScreen = screen;
         e.consume();
         return;
       }
       if (dragTool != null) {
-        dragTool.mouseDragged(Canvas.this, getGraphics(), e);
-        scrollRectToVisible(new Rectangle(
-            worldToCanvasPixel(e.getX()), worldToCanvasPixel(e.getY()), 1, 1));
+        final var graphics = getGraphics();
+        try {
+          dragTool.mouseDragged(Canvas.this, graphics, e);
+        } finally {
+          if (graphics != null) graphics.dispose();
+        }
+        final int x = worldToCanvasPixel(e.getX());
+        final int y = worldToCanvasPixel(e.getY());
+        if (!getViewableBaseRect().contains(x, y)) {
+          scrollRectToVisible(new Rectangle(x, y, 1, 1));
+        }
       }
     }
 
@@ -1089,7 +1108,12 @@ public class Canvas extends JPanel
 
       final var tool = getToolFor(e);
       if (tool != null) {
-        tool.mouseMoved(Canvas.this, getGraphics(), e);
+        final var graphics = getGraphics();
+        try {
+          tool.mouseMoved(Canvas.this, graphics, e);
+        } finally {
+          if (graphics != null) graphics.dispose();
+        }
       }
     }
 
@@ -1281,6 +1305,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
+      noteInput(mwe, "wheel");
       if (canvasPane == null || rightPanPress != null || adderResize != null
           || wireSegmentDrag != null || mwe.getWheelRotation() == 0) {
         mwe.consume();
@@ -1296,9 +1321,10 @@ public class Canvas extends JPanel
         tool.keyPressed(Canvas.this, e);
       } else {
         final var view = getViewableBaseRect();
-        pendingZoomAnchor = new Point(mwe.getX() - view.x, mwe.getY() - view.y);
-        pendingZoomSteps = Math.max(-32, Math.min(32, pendingZoomSteps - mwe.getWheelRotation()));
-        if (!wheelZoomTimer.isRunning()) wheelZoomTimer.start();
+        final var anchor = new Point(mwe.getX() - view.x, mwe.getY() - view.y);
+        // Avoid adding a fixed frame of latency to the first wheel event.
+        // Swing still coalesces repaint requests generated by rapid input.
+        canvasPane.zoomLayoutSteps(anchor, -mwe.getWheelRotation());
       }
       mwe.consume();
     }
