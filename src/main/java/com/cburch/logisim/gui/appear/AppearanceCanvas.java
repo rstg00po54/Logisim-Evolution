@@ -19,6 +19,7 @@ import com.cburch.draw.model.CanvasModelEvent;
 import com.cburch.draw.model.CanvasModelListener;
 import com.cburch.draw.model.CanvasObject;
 import com.cburch.draw.model.ReorderRequest;
+import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.draw.undo.UndoAction;
 import com.cburch.logisim.circuit.Circuit;
 import com.cburch.logisim.circuit.CircuitState;
@@ -284,8 +285,11 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
     if (zoom != 1.0 && zoom != 0.0 && gfxScaled instanceof Graphics2D g2d) {
       g2d.scale(zoom, zoom);
     }
-    super.paintForeground(gfxScaled);
-    gfxScaled.dispose();
+    try {
+      DrawAttr.withAppearanceColors(() -> super.paintForeground(gfxScaled));
+    } finally {
+      gfxScaled.dispose();
+    }
   }
 
   @Override
