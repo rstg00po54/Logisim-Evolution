@@ -15,6 +15,7 @@ import com.cburch.logisim.circuit.appear.AppearanceElement;
 import com.cburch.logisim.circuit.appear.AppearancePort;
 import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.std.wiring.PinTextShape;
+import com.cburch.logisim.std.memory.RegisterShape;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -32,6 +33,21 @@ public class AppearanceSelection extends Selection {
     if (shouldSnap(getSelected())) {
       dx = Math.round(dx / 10.0f) * 10;
       dy = Math.round(dy / 10.0f) * 10;
+    } else if (dx != 0 || dy != 0) {
+      // Snap the actual top-left of the selected register display, not just
+      // its displacement: legacy displays may start between grid points.
+      int x = Integer.MAX_VALUE;
+      int y = Integer.MAX_VALUE;
+      for (final var shape : getSelected()) {
+        if (shape instanceof RegisterShape) {
+          x = Math.min(x, shape.getBounds().getX());
+          y = Math.min(y, shape.getBounds().getY());
+        }
+      }
+      if (x != Integer.MAX_VALUE) {
+        dx = canvas.snapX(x + dx) - x;
+        dy = canvas.snapY(y + dy) - y;
+      }
     }
     super.setMovingDelta(dx, dy);
   }
