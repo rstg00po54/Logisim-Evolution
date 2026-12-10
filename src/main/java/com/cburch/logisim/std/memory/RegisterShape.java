@@ -29,12 +29,14 @@ import com.cburch.logisim.util.UnmodifiableList;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.font.FontRenderContext;
 import java.util.List;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
 public class RegisterShape extends DynamicElement {
   static final Font DEFAULT_FONT = new Font("monospaced", Font.PLAIN, 10);
+  private static final FontRenderContext MEASURE = new FontRenderContext(null, true, true);
 
   private static final Attribute<String> SOURCE = Attributes.forString(
       "sourceRegister", new StringGetter() {
@@ -75,9 +77,7 @@ public class RegisterShape extends DynamicElement {
 
   private String editorLabel() {
     final var name = displayLabel.isBlank() ? sourceLabel() : displayLabel;
-    final var location = path.leaf().getLocation();
-    return name.isBlank() ? "REG " + location
-        : name + " " + location;
+    return name.isBlank() ? "REG" : name;
   }
 
   @Override
@@ -88,10 +88,18 @@ public class RegisterShape extends DynamicElement {
   void calculateBounds() {
     final var widthVal = path.leaf().getAttributeSet().getValue(StdAttr.WIDTH);
     int width = (widthVal == null ? 8 : widthVal.getWidth());
-    final var zeros = StringUtil.toHexString(width, 0);
-    int x = bounds.getX();
-    int y = bounds.getY();
-    bounds = StringUtil.estimateBounds(zeros, valueFont).translate(x, y);
+    // Reserve enough room for every hexadecimal digit, with padding.
+    // Quantize dimensions so equal-width displays line up on the grid.
+    double digitWidth = 0;
+    for (final char ch : "0123456789abcdefABCDEF?".toCharArray()) {
+      digitWidth = Math.max(digitWidth,
+          valueFont.getStringBounds(String.valueOf(ch), MEASURE).getWidth());
+    }
+    final int digits = Math.max(1, (width + 3) / 4);
+    final int w = Math.max(10, (int) Math.ceil((digitWidth * digits + 4) / 5.0) * 5);
+    final int h = Math.max(10, (int) Math.ceil(
+        (valueFont.getLineMetrics("0123456789ABCDEF", MEASURE).getHeight() + 2) / 5.0) * 5);
+    bounds = Bounds.create(bounds.getX(), bounds.getY(), w, h);
   }
 
   @Override
@@ -140,7 +148,7 @@ public class RegisterShape extends DynamicElement {
     int x = bounds.getCenterX();
     int y = bounds.getCenterY();
     int ha = GraphicsUtil.H_CENTER;
-    int va = GraphicsUtil.V_CENTER;
+    int va = GraphicsUtil.V_CENTER_OVERALL;
     if (position == LABEL_TOP) {
       y = bounds.getY() - 2;
       va = GraphicsUtil.V_BOTTOM;
@@ -176,7 +184,7 @@ public class RegisterShape extends DynamicElement {
       copy.drawRect(x, y, w, h);
       copy.setColor(DrawAttr.appearanceColor(Color.BLACK, true));
       copy.setFont(valueFont);
-      GraphicsUtil.drawCenteredText(copy, text, bounds.getCenterX(), bounds.getCenterY());
+      GraphicsUtil.drawVisualCenteredText(copy, text, x + w / 2.0, y + h / 2.0);
       drawRegisterLabel(copy, state == null);
     } finally {
       copy.dispose();
