@@ -9,6 +9,7 @@
 
 package com.cburch.logisim.gui.main;
 
+import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.logisim.circuit.Circuit;
 import com.cburch.logisim.circuit.WireSet;
 import com.cburch.logisim.comp.Component;
@@ -204,10 +205,14 @@ class CanvasPainter implements PropertyChangeListener {
       gfxScaled.dispose();
       return;
     }
-    GraphicsUtil.withSchematicStrokes(() -> {
-      GraphicsUtil.switchToWidth(gfxScaled, 1);
-      drawWithUserState(g, gfxScaled, proj);
-    });
+    // Custom subcircuit symbols use the drawing model's stored black defaults.
+    // Apply the same display-only theme mapping as the appearance editor,
+    // including placement ghosts and selected components, but not exports.
+    GraphicsUtil.withSchematicStrokes(() ->
+        DrawAttr.withAppearanceColors(() -> {
+          GraphicsUtil.switchToWidth(gfxScaled, 1);
+          drawWithUserState(g, gfxScaled, proj);
+        }));
     drawWidthIncompatibilityData(g, gfxScaled, proj);
 
     final var circState = proj.getCircuitState();
