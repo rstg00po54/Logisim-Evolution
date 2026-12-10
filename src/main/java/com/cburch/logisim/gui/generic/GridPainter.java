@@ -152,7 +152,8 @@ public class GridPainter implements PropertyChangeListener {
       tileBackground = bg;
       tileDot = dot;
     }
-    final int origin = destination instanceof Canvas canvas ? canvas.getCanvasOriginPixels() : 0;
+    final int origin = destination instanceof Canvas canvas ? canvas.getCanvasOriginPixels()
+        : destination instanceof AppearanceCanvas appearance ? appearance.getCanvasOriginPixels() : 0;
     if (layoutTile == null) {
       // No exact bounded repeat exists: render the visible grid from world coordinates.
       paintUncachedGrid(g, clip, origin, zoom, spacing, bg, dot);
