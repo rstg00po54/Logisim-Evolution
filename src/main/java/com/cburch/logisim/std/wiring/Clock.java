@@ -13,7 +13,6 @@ import static com.cburch.logisim.std.Strings.S;
 
 import com.cburch.logisim.LogisimVersion;
 import com.cburch.logisim.circuit.CircuitState;
-import com.cburch.logisim.circuit.RadixOption;
 import com.cburch.logisim.circuit.Wire;
 import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.data.Attribute;
@@ -209,9 +208,11 @@ public class Clock extends InstanceFactory {
 
   @Override
   public Bounds getOffsetBounds(AttributeSet attrs) {
-    final var newAppear = attrs.getValue(ProbeAttributes.PROBEAPPEARANCE).equals(ProbeAttributes.APPEAR_EVOLUTION_NEW);
-    return Probe.getOffsetBounds(
-        attrs.getValue(StdAttr.FACING), BitWidth.ONE, RadixOption.RADIX_2, newAppear, newAppear);
+    final var dir = attrs.getValue(StdAttr.FACING);
+    if (dir == Direction.EAST) return Bounds.create(-40, -5, 40, 10);
+    if (dir == Direction.WEST) return Bounds.create(0, -5, 40, 10);
+    if (dir == Direction.NORTH) return Bounds.create(-5, 0, 10, 40);
+    return Bounds.create(-5, -40, 10, 40);
   }
 
   @Override
@@ -255,115 +256,46 @@ public class Clock extends InstanceFactory {
     g.fillOval(pinx, piny, 3, 3);
   }
 
-  private void paintNewShape(
-      InstancePainter painter,
-      int x,
-      int y,
-      int width,
-      int height,
-      Direction dir,
-      boolean ghost) {
-    java.awt.Graphics g = painter.getGraphics();
-    Graphics2D g2 = (Graphics2D) g;
-    var xpos = x + width;
-    var ypos = y + height / 2;
-    var rwidth = width;
-    var rheight = height;
-    double rotation = 0;
-    if (dir == Direction.NORTH) {
-      rotation = -Math.PI / 2;
-      xpos = x + width / 2;
-      ypos = y;
-      rwidth = height;
-      rheight = width;
-    } else if (dir == Direction.SOUTH) {
-      rotation = Math.PI / 2;
-      xpos = x + width / 2;
-      ypos = y + height;
-      rwidth = height;
-      rheight = width;
-    } else if (dir == Direction.WEST) {
-      rotation = Math.PI;
-      xpos = x;
-      ypos = y + height / 2;
+  private void paintCompactClock(InstancePainter painter, boolean ghost) {
+    final var dir = painter.getAttributeValue(StdAttr.FACING);
+    final var loc = painter.getLocation();
+    final var g = (Graphics2D) painter.getGraphics().create();
+    try {
+      g.translate(loc.getX(), loc.getY());
+      if (dir == Direction.WEST) g.rotate(Math.PI);
+      else if (dir == Direction.NORTH) g.rotate(-Math.PI / 2);
+      else if (dir == Direction.SOUTH) g.rotate(Math.PI / 2);
+
+      final var outline = ghost ? g.getColor() : new Color(AppPreferences.COMPONENT_COLOR.get());
+      final var signal = !ghost && painter.getShowState() ? getState(painter).sending : null;
+      g.setColor(outline);
+      GraphicsUtil.switchToWidth(g, 1);
+      // Rectangular body 20 x 10, arrowhead 10 x 10, lead 10.
+      g.drawPolygon(new int[] {-40, -20, -10, -20, -40},
+          new int[] {-5, -5, 0, 5, 5}, 5);
+      if (signal != null) g.setColor(signal.getColor());
+      Wire.useRenderStroke(g, false, false);
+      g.drawLine(-10, 0, 0, 0);
+
+      GraphicsUtil.switchToWidth(g, 1);
+      final boolean up = signal == null || signal == Value.TRUE;
+      final int a = up ? -3 : 3, b = -a;
+      g.drawPolyline(new int[] {-37, -37, -30, -30, -23, -23},
+          new int[] {0, a, a, b, b, 0}, 6);
+    } finally {
+      g.dispose();
     }
-    g2.translate(xpos, ypos);
-    g2.rotate(rotation);
-    GraphicsUtil.switchToWidth(g, Wire.WIDTH);
-    if (!ghost) g.drawLine(-5, 0, 0, 0);
-    GraphicsUtil.switchToWidth(g, 1);
-    int[] xPoints = new int[] {-rwidth, -15, -5, -15, -rwidth};
-    int yBottom = rheight / 2;
-    int yTop = -yBottom;
-    int[] yPoints = new int[] {yTop, yTop, 0, yBottom, yBottom};
-    g.drawPolygon(xPoints, yPoints, 5);
-    g2.rotate(-rotation);
-    g2.translate(-xpos, -ypos);
   }
 
   @Override
   public void paintGhost(InstancePainter painter) {
-    final var bds = painter.getBounds();
-    final var x = bds.getX();
-    final var y = bds.getY();
-    final var width = bds.getWidth();
-    final var height = bds.getHeight();
-    final var newAppear = painter.getAttributeValue(ProbeAttributes.PROBEAPPEARANCE).equals(ProbeAttributes.APPEAR_EVOLUTION_NEW);
-    final var dir = painter.getAttributeValue(StdAttr.FACING);
-    Graphics g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 1);
-    g.setColor(Color.GRAY);
-    if (newAppear) {
-      paintNewShape(painter, x, y, width, height, dir, true);
-    } else {
-      g.drawRect(x, y, width, height);
-    }
+    paintCompactClock(painter, true);
   }
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    java.awt.Graphics g = painter.getGraphics();
-    Bounds bds = painter.getInstance().getBounds(); // intentionally with no
-    // graphics object - we
-    // don't want label
-    // included
-    var x = bds.getX();
-    var y = bds.getY();
-    final var width = bds.getWidth();
-    final var height = bds.getHeight();
-    final var newAppear = painter.getAttributeValue(ProbeAttributes.PROBEAPPEARANCE).equals(ProbeAttributes.APPEAR_EVOLUTION_NEW);
-    final var dir = painter.getAttributeValue(StdAttr.FACING);
-    GraphicsUtil.switchToWidth(g, 1);
-    final var shapeColor = new Color(AppPreferences.COMPONENT_COLOR.get());
-    g.setColor(shapeColor);
-    if (newAppear) {
-      paintNewShape(painter, x, y, width, height, dir, false);
-    } else {
-      g.drawRect(x, y, width, height);
-    }
-
+    paintCompactClock(painter, false);
     painter.drawLabel();
-
-    boolean drawUp;
-    if (painter.getShowState()) {
-      ClockState state = getState(painter);
-      g.setColor(state.sending.getColor());
-      drawUp = state.sending == Value.TRUE;
-    } else {
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-      drawUp = true;
-    }
-    x += (dir == Direction.WEST && newAppear) ? 30 : 10;
-    y += (dir == Direction.NORTH && newAppear) ? 30 : 10;
-    int[] xs = {x - 6, x - 6, x, x, x + 6, x + 6};
-    int[] ys;
-    if (drawUp) {
-      ys = new int[] {y, y - 4, y - 4, y + 4, y + 4, y};
-    } else {
-      ys = new int[] {y, y + 4, y + 4, y - 4, y - 4, y};
-    }
-    g.drawPolyline(xs, ys, xs.length);
-
     painter.drawPorts();
   }
 
