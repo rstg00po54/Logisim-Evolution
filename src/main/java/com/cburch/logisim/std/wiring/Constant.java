@@ -28,6 +28,7 @@ import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
 import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.tools.key.BitWidthConfigurator;
 import com.cburch.logisim.tools.key.JoinedConfigurator;
 import com.cburch.logisim.util.GraphicsUtil;
@@ -131,8 +132,7 @@ public class Constant extends InstanceFactory {
 
   public static final InstanceFactory FACTORY = new Constant();
 
-  private static final Color BACKGROUND_COLOR = new Color(230, 230, 230);
-  private static final Font DEFAULT_FONT = new Font("monospaced", Font.PLAIN, 12);
+  private static final Font DEFAULT_FONT = new Font("monospaced", Font.PLAIN, 10);
 
   private static final List<Attribute<?>> ATTRIBUTES =
       Arrays.asList(StdAttr.FACING, StdAttr.WIDTH, ATTR_VALUE);
@@ -168,11 +168,11 @@ public class Constant extends InstanceFactory {
     final var width = attrs.getValue(StdAttr.WIDTH);
     final var hexOffset = (width.getWidth() == 1) ? 0 : 2;
     final var chars = ((width.getWidth() + 3) / 4) + hexOffset;
-    final var w = 7 + 7 * chars;
-    if (facing == Direction.EAST) return Bounds.create(-w, -8, w, 16);
-    else if (facing == Direction.WEST) return Bounds.create(0, -8, w, 16);
-    else if (facing == Direction.SOUTH) return Bounds.create(-w / 2, -16, w, 16);
-    else if (facing == Direction.NORTH) return Bounds.create(-w / 2, 0, w, 16);
+    final var w = Math.max(10, ((chars * 7 + 2 + 9) / 10) * 10);
+    if (facing == Direction.EAST) return Bounds.create(-w, -5, w, 10);
+    else if (facing == Direction.WEST) return Bounds.create(0, -5, w, 10);
+    else if (facing == Direction.SOUTH) return Bounds.create(-w / 2, -10, w, 10);
+    else if (facing == Direction.NORTH) return Bounds.create(-w / 2, 0, w, 10);
     else throw new IllegalArgumentException("unrecognized arguments " + facing + " " + width);
   }
 
@@ -195,12 +195,13 @@ public class Constant extends InstanceFactory {
     final var vStr = (width == 1) ? Long.toHexString(v) : "0x" + Long.toHexString(v);
     final var bds = getOffsetBounds(painter.getAttributeSet());
 
-    final var g = painter.getGraphics();
-    GraphicsUtil.switchToWidth(g, 2);
-    g.fillOval(-2, -2, 4, 4);
-    g.setFont(DEFAULT_FONT);
-    GraphicsUtil.drawCenteredText(
-        g, vStr, bds.getX() + bds.getWidth() / 2, bds.getY() + bds.getHeight() / 2 - 2);
+    final var g = painter.getGraphics().create();
+    try {
+      paintValueBox(g, vStr, bds.getX(), bds.getY(), bds.getWidth(), bds.getHeight());
+      g.fillOval(-2, -2, 4, 4);
+    } finally {
+      g.dispose();
+    }
   }
 
   //
@@ -246,29 +247,24 @@ public class Constant extends InstanceFactory {
     final var x = loc.getX();
     final var y = loc.getY();
 
-    final var g = painter.getGraphics();
-    if (painter.shouldDrawColor()) {
-      g.setColor(BACKGROUND_COLOR);
-      g.fillRect(x + bds.getX(), y + bds.getY(), bds.getWidth(), bds.getHeight());
-    }
-    if (v.getWidth() == 1) {
-      if (painter.shouldDrawColor()) g.setColor(v.getColor());
-      g.setFont(DEFAULT_FONT);
-      GraphicsUtil.drawCenteredText(
-          g,
-          v.toString(),
-          x + bds.getX() + bds.getWidth() / 2,
-          y + bds.getY() + bds.getHeight() / 2 - 2);
-    } else {
-      g.setColor(Color.BLACK);
-      g.setFont(DEFAULT_FONT);
-      GraphicsUtil.drawCenteredText(
-          g,
-          "0x" + v.toHexString(),
-          x + bds.getX() + bds.getWidth() / 2,
-          y + bds.getY() + bds.getHeight() / 2 - 2);
+    final var g = painter.getGraphics().create();
+    try {
+      g.setColor(painter.isPrintView() ? Color.BLACK
+          : new Color(AppPreferences.COMPONENT_COLOR.get()));
+      final var text = width.getWidth() == 1 ? v.toString() : "0x" + v.toHexString();
+      paintValueBox(g, text, x + bds.getX(), y + bds.getY(),
+          bds.getWidth(), bds.getHeight());
+    } finally {
+      g.dispose();
     }
     painter.drawPorts();
+  }
+
+  private static void paintValueBox(Graphics g, String text, int x, int y, int w, int h) {
+    GraphicsUtil.switchToWidth(g, 1);
+    g.drawRect(x, y, w, h);
+    g.setFont(DEFAULT_FONT);
+    GraphicsUtil.drawVisualCenteredText(g, text, x + w / 2.0, y + h / 2.0);
   }
 
   @Override

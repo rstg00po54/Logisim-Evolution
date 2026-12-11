@@ -29,6 +29,7 @@ import com.cburch.logisim.instance.Port;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.tools.key.BitWidthConfigurator;
+import com.cburch.logisim.util.GraphicsUtil;
 
 import java.awt.Color;
 
@@ -105,8 +106,20 @@ public class Comparator extends InstanceFactory {
   public void paintInstance(InstancePainter painter) {
     painter.getGraphics().setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     painter.drawBounds();
-    painter.drawPort(IN0);
-    painter.drawPort(IN1);
+    painter.drawPort(IN0, "A", Direction.EAST);
+    painter.drawPort(IN1, "B", Direction.EAST);
+    final var g = painter.getGraphics().create();
+    try {
+      final var loc = painter.getLocation();
+      g.setFont(g.getFont().deriveFont(7.0f));
+      GraphicsUtil.drawVisualCenteredText(g, "CMP", loc.getX() - 20, loc.getY() - 11);
+      g.setFont(g.getFont().deriveFont(6.0f));
+      GraphicsUtil.drawVisualCenteredText(g,
+          painter.getAttributeValue(StdAttr.WIDTH).getWidth() + "b",
+          loc.getX() - 20, loc.getY() + 3);
+    } finally {
+      g.dispose();
+    }
     painter.drawPort(GT, ">", Direction.WEST);
     painter.drawPort(EQ, "=", Direction.WEST);
     painter.drawPort(LT, "<", Direction.WEST);
