@@ -24,6 +24,9 @@ import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Location;
 import com.cburch.draw.shapes.ImageShape;
+import com.cburch.draw.shapes.Text;
+import com.cburch.draw.util.EditableLabel;
+import com.cburch.draw.util.TextMetrics;
 import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.InstanceComponent;
 import com.cburch.logisim.instance.InstancePainter;
@@ -39,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
@@ -315,6 +319,47 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
     }
     final var isPrintView = painter.isPrintView();
     final var shapes = getObjectsFromBottom();
+    final var body = getOffsetBounds();
+    final int left = body.getX() + offset.getX();
+    final int top = body.getY() + offset.getY();
+    final int right = left + body.getWidth();
+    final int bottom = top + body.getHeight();
+    final boolean dark = !isPrintView
+        && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+    final var widthColor = dark ? new Color(0xb8c1c8) : new Color(0x505862);
+    final var portLabels = new HashMap<Text, AppearancePort>();
+    final var matchedPorts = new HashSet<AppearancePort>();
+
+    // Associate existing artwork text with its actual pin, without modifying the
+    // saved drawing. Pick the closest matching label for repeated pin names.
+    for (final var shape : shapes) {
+      if (!(shape instanceof AppearancePort port) || port.getPin() == null) continue;
+      final var name = port.getPin().getAttributeValue(StdAttr.LABEL);
+      if (name == null || name.isBlank()) continue;
+      final var loc = port.getLocation();
+      Text best = null;
+      long bestDistance = Long.MAX_VALUE;
+      for (final var candidate : shapes) {
+        if (!(candidate instanceof Text text) || portLabels.containsKey(text)) continue;
+        final String value = text.getText();
+        final boolean abbreviated = isDefaultAppearance() && value.endsWith("...")
+            && name.startsWith(value.substring(0, value.length() - 3));
+        if (!name.equals(value) && !abbreviated) continue;
+        final var labelLoc = text.getLocation();
+        final long dx = (long) labelLoc.getX() - loc.getX();
+        final long dy = (long) labelLoc.getY() - loc.getY();
+        final long distance = dx * dx + dy * dy;
+        if (distance < bestDistance) {
+          best = text;
+          bestDistance = distance;
+        }
+      }
+      if (best != null) {
+        portLabels.put(best, port);
+        matchedPorts.add(port);
+      }
+    }
+
     for (final var shape : shapes) {
       if (!(shape instanceof AppearanceElement)) {
         final var dup = g.create();
@@ -332,27 +377,28 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
           dynEl.paintDynamic(dup, state);
           if (shape instanceof DynamicElementWithPoker dynElWithPoker)
             dynElWithPoker.setAnchor(offset);
+        } else if (shape instanceof Text text && portLabels.containsKey(text)) {
+          final var port = portLabels.get(text);
+          final var bits = port.getPin().getAttributeValue(StdAttr.WIDTH);
+          if (bits == null) {
+            shape.paint(dup, null);
+          } else {
+            paintPortLabel(dup, text, "(" + bits.getWidth() + "b)", left, right, widthColor);
+          }
         } else shape.paint(dup, null);
         dup.dispose();
       }
     }
-    // Draw widths from actual appearance ports, including unlabeled pins and
-    // symbols whose visible labels are independently drawn artwork.
-    final var body = getOffsetBounds();
-    final int left = body.getX() + offset.getX();
-    final int top = body.getY() + offset.getY();
-    final int right = left + body.getWidth();
-    final int bottom = top + body.getHeight();
+    // Unlabeled/custom artwork ports still show a small width inside the body.
     final var widthGraphics = g.create();
     try {
-      final boolean dark = !isPrintView
-          && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
-      widthGraphics.setColor(dark ? new Color(0xb8c1c8) : new Color(0x505862));
-      widthGraphics.setFont(widthGraphics.getFont().deriveFont(7.0f));
+      widthGraphics.setColor(widthColor);
+      widthGraphics.setFont(widthGraphics.getFont().deriveFont(4.5f));
       for (final var shape : shapes) {
-        if (!(shape instanceof AppearancePort port) || port.getPin() == null) continue;
-        final var width = port.getPin().getAttributeValue(StdAttr.WIDTH);
-        if (width == null) continue;
+        if (!(shape instanceof AppearancePort port) || port.getPin() == null
+            || matchedPorts.contains(port)) continue;
+        final var bits = port.getPin().getAttributeValue(StdAttr.WIDTH);
+        if (bits == null) continue;
         final var loc = port.getLocation();
         final int x = loc.getX();
         final int y = loc.getY();
@@ -361,17 +407,20 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
         final int dt = Math.abs(y - top);
         final int db = Math.abs(y - bottom);
         final int nearest = Math.min(Math.min(dl, dr), Math.min(dt, db));
-        final String label = width.getWidth() + "b";
+        final String suffix = "(" + bits.getWidth() + "b)";
         if (nearest == dl) {
-          GraphicsUtil.drawText(widthGraphics, label, x - 4, y - 3,
-              GraphicsUtil.H_RIGHT, GraphicsUtil.V_BASELINE);
-        } else if (nearest == dr) {
-          GraphicsUtil.drawText(widthGraphics, label, x + 4, y - 3,
+          GraphicsUtil.drawText(widthGraphics, suffix, left + 3, y - 2,
               GraphicsUtil.H_LEFT, GraphicsUtil.V_BASELINE);
+        } else if (nearest == dr) {
+          GraphicsUtil.drawText(widthGraphics, suffix, right - 3, y - 2,
+              GraphicsUtil.H_RIGHT, GraphicsUtil.V_BASELINE);
         } else {
-          GraphicsUtil.drawText(widthGraphics, label, x + 4, y + (nearest == dt ? -3 : 3),
+          final int textWidth = widthGraphics.getFontMetrics().stringWidth(suffix);
+          final int tx = Math.max(left + 2, Math.min(x + 2, right - textWidth - 2));
+          GraphicsUtil.drawText(widthGraphics, suffix, tx,
+              nearest == dt ? top + 2 : bottom - 2,
               GraphicsUtil.H_LEFT, nearest == dt
-                  ? GraphicsUtil.V_BASELINE : GraphicsUtil.V_TOP);
+                  ? GraphicsUtil.V_TOP : GraphicsUtil.V_BASELINE);
         }
       }
     } finally {
@@ -380,6 +429,42 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
     g.translate(offset.getX(), offset.getY());
     if (rotate != 0.0) {
       ((Graphics2D) g).rotate(-rotate);
+    }
+  }
+
+  private static void paintPortLabel(Graphics g, Text text, String suffix,
+      int left, int right, Color widthColor) {
+    final var label = text.getLabel();
+    final var font = label.getFont();
+    final var metrics = new TextMetrics(g, font, text.getText());
+    final float textX = switch (label.getHorizontalAlignment()) {
+      case EditableLabel.RIGHT -> label.getX() - metrics.width;
+      case EditableLabel.CENTER -> label.getX() - metrics.width / 2.0f;
+      default -> label.getX();
+    };
+    final float baseline = switch (label.getVerticalAlignment()) {
+      case EditableLabel.TOP -> label.getY() + metrics.ascent;
+      case EditableLabel.MIDDLE -> label.getY() + (metrics.ascent - metrics.descent) / 2.0f;
+      case EditableLabel.BOTTOM -> label.getY() - metrics.descent;
+      default -> label.getY();
+    };
+    final var small = font.deriveFont(Math.max(3.0f, Math.min(5.0f, font.getSize2D() * 0.55f)));
+    final int suffixWidth = new TextMetrics(g, small, suffix).width;
+    final float suffixX = textX + metrics.width + 1.5f;
+    // Right-aligned labels may already be close to the edge. Move only the
+    // painted label just enough to fit the suffix; do not move its saved anchor.
+    final int shift = Math.min(0, (int) Math.floor(right - 3 - suffixWidth - suffixX));
+    final int safeShift = Math.max(shift, Math.min(0, (int) Math.ceil(left + 2 - textX)));
+    g.translate(safeShift, 0);
+    text.paint(g, null);
+    g.translate(-safeShift, 0);
+    g.setFont(small);
+    g.setColor(widthColor);
+    final int sx = Math.round(suffixX + safeShift);
+    // In an exceptionally narrow hand-drawn symbol, keep the label unchanged
+    // rather than overflowing; the real width remains available on the pin.
+    if (sx + suffixWidth <= right - 1 && sx >= left) {
+      g.drawString(suffix, sx, Math.round(baseline));
     }
   }
 
