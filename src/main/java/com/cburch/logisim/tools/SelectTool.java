@@ -31,6 +31,7 @@ import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.std.gates.GateKeyboardModifier;
 import com.cburch.logisim.std.plexers.PlexersLibrary;
 import com.cburch.logisim.std.wiring.Pin;
+import com.cburch.logisim.std.wiring.Probe;
 import com.cburch.logisim.tools.key.KeyConfigurationEvent;
 import com.cburch.logisim.tools.key.KeyConfigurationResult;
 import com.cburch.logisim.tools.key.KeyConfigurator;
@@ -571,7 +572,16 @@ public class SelectTool extends Tool {
 
     // if the user clicks into the selection,
     // selection is being modified
-    final var inSel = sel.getComponentsContaining(start, g);
+    final var circuit = canvas.getCircuit();
+    final var clicked = new ArrayList<>(circuit.getAllContaining(start, g));
+    final var inSel = new ArrayList<>(sel.getComponentsContaining(start, g));
+    final boolean additive = (e.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) != 0;
+    // Inline probes deliberately overlap wires. A normal click selects
+    // the visible probe, rather than the wire underneath its value box.
+    if (!additive && clicked.stream().anyMatch(c -> c.getFactory() instanceof Probe)) {
+      clicked.removeIf(c -> !(c.getFactory() instanceof Probe));
+      inSel.removeIf(c -> !(c.getFactory() instanceof Probe));
+    }
     if (!inSel.isEmpty()) {
       if ((e.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) == 0) {
         setState(proj, MOVING);
@@ -586,11 +596,9 @@ public class SelectTool extends Tool {
     }
 
     // if the user clicks into a component outside selection, user wants to add/reset selection
-    final var circuit = canvas.getCircuit();
-    final var clicked = circuit.getAllContaining(start, g);
     if (!clicked.isEmpty()) {
       if ((e.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) == 0) {
-        if (sel.getComponentsContaining(start).isEmpty()) {
+        if (inSel.isEmpty()) {
           final var act = SelectionActions.dropAll(sel);
           if (act != null) {
             proj.doAction(act);

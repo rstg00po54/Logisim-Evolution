@@ -107,6 +107,7 @@ public class ProbeAttributes extends AbstractAttributeSet implements ConvertEven
     } else if (attr == RadixOption.ATTRIBUTE) {
       RadixOption NewValue = (RadixOption) value;
       if (radix.equals(NewValue)) return;
+      Oldvalue = (V) radix;
       radix = NewValue;
     } else if (attr == PROBEAPPEARANCE) {
       AttributeOption NewAppearance = (AttributeOption) value;

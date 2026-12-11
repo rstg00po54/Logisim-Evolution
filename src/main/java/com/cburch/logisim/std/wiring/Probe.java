@@ -450,6 +450,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
         || attr == ProbeAttributes.PROBEAPPEARANCE) {
       instance.recomputeBounds();
       instance.computeLabelTextField(Instance.AVOID_LEFT);
+      instance.fireInvalidated();
     }
   }
 
