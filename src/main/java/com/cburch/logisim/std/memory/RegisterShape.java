@@ -76,8 +76,15 @@ public class RegisterShape extends DynamicElement {
   }
 
   private String sourceDescription() {
-    final var name = sourceLabel();
-    return (name.isBlank() ? "" : name + " — ") + path.toSvgString();
+    // Keep the serialized path unchanged: these names are display-only.
+    final var description = new StringBuilder();
+    for (final var component : path.elt) {
+      final var label = component.getAttributeSet().getValue(StdAttr.LABEL);
+      if (!description.isEmpty()) description.append(" / ");
+      if (label != null && !label.isBlank()) description.append(label);
+      else description.append(component.getFactory().getName()).append(component.getLocation());
+    }
+    return description.toString();
   }
 
   private String editorLabel() {

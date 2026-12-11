@@ -29,6 +29,7 @@ import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -221,14 +222,33 @@ public class ShowStateDialog extends JDialog implements ActionListener {
   }
 
   private RefTreeNode enumerate(Circuit circuit, InstanceComponent ic) {
-    final var root = new RefTreeNode(new CircuitRef(circuit, ic));
-    for (final var c : circuit.getNonWires()) {
+    return enumerate(circuit, ic, 0, 0);
+  }
+
+  private RefTreeNode enumerate(Circuit circuit, InstanceComponent ic, int index, int total) {
+    final var root = new RefTreeNode(new CircuitRef(circuit, ic, index, total));
+    final var components = new ArrayList<>(circuit.getNonWires());
+    components.sort(Comparator
+        .comparingInt((com.cburch.logisim.comp.Component c) -> c.getLocation().getY())
+        .thenComparingInt(c -> c.getLocation().getX())
+        .thenComparing(c -> c.getFactory().getName()));
+    final var totals = new HashMap<Circuit, Integer>();
+    final var seen = new HashMap<Circuit, Integer>();
+    for (final var c : components) {
+      if (c instanceof InstanceComponent child
+          && child.getFactory() instanceof SubcircuitFactory sub) {
+        totals.merge(sub.getSubcircuit(), 1, Integer::sum);
+      }
+    }
+    for (final var c : components) {
       if (c instanceof InstanceComponent child) {
         final var factory = child.getFactory();
         if (factory instanceof DynamicElementProvider) {
           root.add(new RefTreeNode(new Ref(child)));
         } else if (factory instanceof SubcircuitFactory sub) {
-          final var node = enumerate(sub.getSubcircuit(), child);
+          final var target = sub.getSubcircuit();
+          final int ordinal = seen.merge(target, 1, Integer::sum);
+          final var node = enumerate(target, child, ordinal, totals.get(target));
           if (node != null) root.add(node);
         }
       }
@@ -275,15 +295,24 @@ public class ShowStateDialog extends JDialog implements ActionListener {
 
   private static class CircuitRef extends Ref {
     final Circuit circuit;
+    final int index;
+    final int total;
 
-    CircuitRef(Circuit c, InstanceComponent ic) {
+    CircuitRef(Circuit c, InstanceComponent ic, int index, int total) {
       super(ic);
       this.circuit = c;
+      this.index = index;
+      this.total = total;
     }
 
     @Override
     public String toString() {
-      return (ic == null) ? S.get("showStateDialogNodeTitle", circuit.getName()) : super.toString();
+      if (ic == null) return S.get("showStateDialogNodeTitle", circuit.getName());
+      final var label = ic.getAttributeSet().getValue(StdAttr.LABEL);
+      final var loc = ic.getLocation();
+      final var title = circuit.getName() + (total > 1 ? " #" + index : "");
+      return (label == null || label.isBlank() ? title : label + " (" + title + ")")
+          + " @ (" + loc.getX() + ", " + loc.getY() + ")";
     }
   }
 
