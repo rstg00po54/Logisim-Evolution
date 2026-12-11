@@ -48,7 +48,7 @@ public final class ControlTable extends InstanceFactory {
   private static final int ROW = 10;
   private static final int TOP = 30;
   private static final int BODY_TOP = -10;
-  private static final int FORMAT_ROW = 20;
+  private static final int FORMAT_ROW = 30;
   private static final int FORMAT_MIN_CELL = 30;
   private static final int FOOTER = 20;
 
@@ -218,6 +218,23 @@ public final class ControlTable extends InstanceFactory {
     return attrs.getValue(COLUMNS).items();
   }
 
+  // Keep configuration/storage indices stable; only the visual order changes.
+  // Table-controlled outputs first, then direct fields MSB to LSB, then OP.
+  static List<Integer> displayOrder(AttributeSet attrs) {
+    final var cols = columns(attrs);
+    final var order = new ArrayList<Integer>();
+    for (int i = 0; i < cols.size(); i++) order.add(i);
+    order.sort((a, b) -> {
+      final var first = cols.get(a);
+      final var second = cols.get(b);
+      if (first.direct() != second.direct()) return first.direct() ? 1 : -1;
+      if (!first.direct()) return Integer.compare(a, b);
+      final int byBit = Integer.compare(second.sourceLsb(), first.sourceLsb());
+      return byBit == 0 ? Integer.compare(a, b) : byBit;
+    });
+    return order;
+  }
+
   private static int width(AttributeSet attrs) {
     return LEFT + CELL * columns(attrs).size();
   }
@@ -301,9 +318,11 @@ public final class ControlTable extends InstanceFactory {
     final var ports = new Port[cols.size() + 1];
     ports[0] = new Port(0, 0, Port.INPUT, CTRL_WIDTH);
     ports[0].setToolTip(label("CTRL instruction word", "CTRL 完整指令"));
-    for (int col = 0; col < cols.size(); col++) {
+    final var order = displayOrder(attrs);
+    for (int slot = 0; slot < order.size(); slot++) {
+      final int col = order.get(slot);
       final var field = cols.get(col);
-      ports[col + 1] = new Port(LEFT + col * CELL + CELL / 2, bottom(attrs),
+      ports[col + 1] = new Port(slot * CELL + CELL / 2, bottom(attrs),
           Port.OUTPUT, field.bits());
       ports[col + 1].setToolTip(com.cburch.logisim.util.StringUtil.constantGetter(
           field.name() + ":" + field.bits()
@@ -370,6 +389,11 @@ public final class ControlTable extends InstanceFactory {
     return String.format(Locale.ROOT, "%0" + ((bits + 3) / 4) + "X", value);
   }
 
+  private static String displayValue(Value value, int bits) {
+    return value.isFullyDefined() ? hex(value.toLongValue(), bits)
+        : value.isErrorValue() ? "!".repeat((bits + 3) / 4) : value.toHexString();
+  }
+
   private static void centered(Graphics g, String text, int x, int y, int maxWidth) {
     final var old = g.getFont();
     if (g.getFontMetrics().stringWidth(text) > maxWidth) {
@@ -380,8 +404,8 @@ public final class ControlTable extends InstanceFactory {
     g.setFont(old);
   }
 
-  private static void paintFormat(Graphics g, AttributeSet attrs, Color fg, Color muted,
-      Color grid, boolean dark) {
+  private static void paintFormat(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
+      Color fg, Color muted, Color grid, boolean dark) {
     final var fields = formatFields(attrs);
     final int maxCols = formatColumns(attrs);
     final int top = formatTop(attrs);
@@ -409,6 +433,14 @@ public final class ControlTable extends InstanceFactory {
           cell.setFont(font.deriveFont(8.0f));
           cell.setColor(f.name().equals("RSV") ? muted : fg);
           centered(cell, f.name(), cx, y + 15, cellWidth - 4);
+          final int bits = f.high() - f.low() + 1;
+          final Value value = live
+              ? slice(ctrl, f.low(), bits, attrs.getValue(CTRL_WIDTH).getWidth())
+              : Value.createUnknown(BitWidth.create(bits));
+          cell.setFont(new Font("Monospaced", Font.PLAIN, 8));
+          cell.setColor(live && value.isFullyDefined()
+              ? (dark ? new Color(0xa4ffaf) : new Color(0x245b34)) : muted);
+          centered(cell, displayValue(value, bits), cx, y + 25, cellWidth - 4);
         } finally {
           cell.dispose();
         }
@@ -425,6 +457,7 @@ public final class ControlTable extends InstanceFactory {
       boolean dark, Color outline) {
     final int active = live ? selected(attrs, ctrl) : -1;
     final var cols = columns(attrs);
+    final var order = displayOrder(attrs);
     final int rowCount = rows(attrs);
     final int w = width(attrs);
     final int end = bottom(attrs);
@@ -441,7 +474,7 @@ public final class ControlTable extends InstanceFactory {
       g.fillRect(1, TOP + active * ROW + 1, w - 1, ROW - 1);
     }
 
-    paintFormat(g, attrs, fg, muted, grid, dark);
+    paintFormat(g, attrs, ctrl, live, fg, muted, grid, dark);
     g.setColor(outline);
     final int top = formatTop(attrs);
     g.drawRect(0, top, w, end - top);
@@ -451,21 +484,23 @@ public final class ControlTable extends InstanceFactory {
     g.setColor(grid);
     g.drawLine(0, 10, w, 10);
     g.drawLine(0, TOP, w, TOP);
-    g.drawLine(LEFT, 10, LEFT, end);
+    final int opX = w - LEFT;
+    final int opCenter = opX + LEFT / 2;
+    g.drawLine(opX, 10, opX, end);
     g.setColor(muted);
-    centered(g, "OP", LEFT / 2, 15, LEFT - 4);
+    centered(g, "OP", opCenter, 15, LEFT - 4);
     g.setFont(g.getFont().deriveFont(7.0f));
     final int opStart = attrs.getValue(OPCODE_LSB);
     centered(g, "[" + (opStart + attrs.getValue(OPCODE_WIDTH).getWidth() - 1)
-        + ":" + opStart + "]", LEFT / 2, 25, LEFT - 4);
+        + ":" + opStart + "]", opCenter, 25, LEFT - 4);
     g.setFont(g.getFont().deriveFont(9.0f));
 
-    for (int col = 0; col < cols.size(); col++) {
-      final int x = LEFT + col * CELL;
+    for (int slot = 0; slot < order.size(); slot++) {
+      final int x = slot * CELL;
       final int cx = x + CELL / 2;
-      final var field = cols.get(col);
+      final var field = cols.get(order.get(slot));
       g.setColor(grid);
-      if (col > 0) g.drawLine(x, 10, x, end);
+      if (slot > 0) g.drawLine(x, 10, x, end);
       g.setColor(fg);
       centered(g, field.name(), cx, (field.direct() || attrs.getValue(SHOW_WIDTH)) ? 15 : 20,
           CELL - 4);
@@ -489,27 +524,28 @@ public final class ControlTable extends InstanceFactory {
       final String name = row < names.length ? names[row].trim() : "";
       final String prefix = (row == active ? "> " : "") + hex(row,
           attrs.getValue(OPCODE_WIDTH).getWidth());
-      centered(g, name.isEmpty() ? prefix : prefix + " " + name, LEFT / 2,
+      centered(g, name.isEmpty() ? prefix : prefix + " " + name, opCenter,
           y + ROW / 2, LEFT - 4);
-      for (int col = 0; col < cols.size(); col++) {
+      for (int slot = 0; slot < order.size(); slot++) {
+        final int col = order.get(slot);
         final var field = cols.get(col);
         g.setColor(field.direct() ? muted : (row == active && dark ? new Color(0xa4ffaf) : fg));
         final String text = field.direct() ? "-" : hex(cell(attrs, row, col), field.bits());
-        centered(g, text, LEFT + col * CELL + CELL / 2, y + ROW / 2, CELL - 4);
+        centered(g, text, slot * CELL + CELL / 2, y + ROW / 2, CELL - 4);
       }
     }
 
     g.setFont(new Font("SansSerif", Font.PLAIN, 9));
     g.setColor(muted);
-    centered(g, "OUT", LEFT / 2, end - FOOTER / 2, LEFT - 4);
+    centered(g, "OUT", opCenter, end - FOOTER / 2, LEFT - 4);
     g.setFont(new Font("Monospaced", Font.PLAIN, 10));
-    for (int col = 0; col < cols.size(); col++) {
+    for (int slot = 0; slot < order.size(); slot++) {
+      final int col = order.get(slot);
       final int bits = cols.get(col).bits();
       g.setColor(active >= 0 && dark ? new Color(0xa4ffaf) : fg);
       final Value out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(bits));
-      final String value = out.isFullyDefined() ? hex(out.toLongValue(), bits)
-          : out.isErrorValue() ? "!".repeat((bits + 3) / 4) : out.toHexString();
-      centered(g, value, LEFT + col * CELL + CELL / 2, end - FOOTER / 2, CELL - 4);
+      centered(g, displayValue(out, bits), slot * CELL + CELL / 2,
+          end - FOOTER / 2, CELL - 4);
     }
   }
 
@@ -566,10 +602,11 @@ public final class ControlTable extends InstanceFactory {
 
     private boolean select(InstanceState state, MouseEvent e) {
       final var loc = state.getInstance().getLocation();
-      final int x = e.getX() - loc.getX() - LEFT;
+      final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY() - TOP;
+      final var order = displayOrder(state.getAttributeSet());
       row = y < 0 ? -1 : y / ROW;
-      col = x < 0 ? -1 : x / CELL;
+      col = x < 0 || x / CELL >= order.size() ? -1 : order.get(x / CELL);
       fresh = true;
       return valid(state.getAttributeSet());
     }
@@ -589,9 +626,11 @@ public final class ControlTable extends InstanceFactory {
       final var attrs = state.getAttributeSet();
       if (!valid(attrs)) return;
       final var loc = state.getInstance().getLocation();
-      final int x = e.getX() - loc.getX() - LEFT;
+      final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY() - TOP;
-      if (x >= 0 && y >= 0 && x / CELL == col && y / ROW == row) {
+      final var order = displayOrder(attrs);
+      if (x >= 0 && y >= 0 && x / CELL < order.size()
+          && order.get(x / CELL) == col && y / ROW == row) {
         // Every cell is directly editable with the mouse, including multi-bit
         // control fields. The width mask in set() provides wraparound.
         set(state, cell(attrs, row, col) + 1);
@@ -644,13 +683,15 @@ public final class ControlTable extends InstanceFactory {
           if (row + 1 < rows(attrs)) row++;
         }
         case KeyEvent.VK_LEFT -> {
-          for (int i = col - 1; i >= 0; i--) {
-            if (!columns(attrs).get(i).direct()) { col = i; break; }
+          final var order = displayOrder(attrs);
+          for (int i = order.indexOf(col) - 1; i >= 0; i--) {
+            if (!columns(attrs).get(order.get(i)).direct()) { col = order.get(i); break; }
           }
         }
         case KeyEvent.VK_RIGHT -> {
-          for (int i = col + 1; i < columns(attrs).size(); i++) {
-            if (!columns(attrs).get(i).direct()) { col = i; break; }
+          final var order = displayOrder(attrs);
+          for (int i = order.indexOf(col) + 1; i < order.size(); i++) {
+            if (!columns(attrs).get(order.get(i)).direct()) { col = order.get(i); break; }
           }
         }
         default -> { return; }
@@ -668,7 +709,8 @@ public final class ControlTable extends InstanceFactory {
       try {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
-        g.drawRect(loc.getX() + LEFT + col * CELL + 1,
+        final int slot = displayOrder(painter.getAttributeSet()).indexOf(col);
+        g.drawRect(loc.getX() + slot * CELL + 1,
             loc.getY() + TOP + row * ROW + 1, CELL - 2, ROW - 2);
       } finally {
         g.dispose();
