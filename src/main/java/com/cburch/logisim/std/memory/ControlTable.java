@@ -45,7 +45,7 @@ public final class ControlTable extends InstanceFactory {
   static final int MAX_ROWS = 256;
   private static final int LEFT = 70;
   private static final int CELL = 60;
-  private static final int ROW = 20;
+  private static final int ROW = 10;
   private static final int TOP = 30;
   private static final int BODY_TOP = -10;
   private static final int FOOTER = 20;
@@ -340,13 +340,13 @@ public final class ControlTable extends InstanceFactory {
       g.setColor(grid);
       g.drawLine(0, y + ROW, w, y + ROW);
       g.setColor(row == active && dark ? new Color(0xa4ffaf) : fg);
-      g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+      g.setFont(new Font("SansSerif", Font.PLAIN, 7));
       final String name = row < names.length ? names[row].trim() : "";
       final String prefix = (row == active ? "> " : "") + hex(row,
           attrs.getValue(CTRL_WIDTH).getWidth());
       centered(g, name.isEmpty() ? prefix : prefix + " " + name, LEFT / 2,
           y + ROW / 2, LEFT - 4);
-      g.setFont(new Font("Monospaced", Font.PLAIN, 10));
+      g.setFont(new Font("Monospaced", Font.PLAIN, 7));
       for (int col = 0; col < cols.size(); col++) {
         centered(g, hex(cell(attrs, row, col), cols.get(col).bits()),
             LEFT + col * CELL + CELL / 2, y + ROW / 2, CELL - 4);
