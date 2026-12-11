@@ -98,11 +98,13 @@ public class SplitterAttributes extends AbstractAttributeSet {
     final int value;
     final boolean isVertical;
     final boolean isLast;
+    final boolean reverse;
 
-    BitOutOption(int value, boolean isVertical, boolean isLast) {
+    BitOutOption(int value, boolean isVertical, boolean isLast, boolean reverse) {
       this.value = value;
       this.isVertical = isVertical;
       this.isLast = isLast;
+      this.reverse = reverse;
     }
 
     @Override
@@ -120,7 +122,7 @@ public class SplitterAttributes extends AbstractAttributeSet {
           noteDir = null;
         }
         if (noteDir != null) {
-          ret += " (" + noteDir.toVerticalDisplayString() + ")";
+          ret += " (" + (reverse ? noteDir.reverse() : noteDir).toVerticalDisplayString() + ")";
         }
         return ret;
       }
@@ -214,11 +216,16 @@ public class SplitterAttributes extends AbstractAttributeSet {
 
   public static final Attribute<AttributeOption> ATTR_APPEARANCE = Attributes.forOption("appear", S.getter("splitterAppearanceAttr"), new AttributeOption[] {APPEAR_LEFT, APPEAR_RIGHT, APPEAR_CENTER, APPEAR_LEGACY});
 
-  public static final Attribute<BitWidth> ATTR_WIDTH = Attributes.forBitWidth("incoming", S.getter("splitterBitWidthAttr"));
+  public static final Attribute<BitWidth> ATTR_WIDTH = Attributes.forBitWidth("incoming", S.getter("splitterBitWidthAttr"), 1, BitWidth.MAXWIDTH);
 
   public static final Attribute<Integer> ATTR_FANOUT = Attributes.forIntegerRange("fanout", S.getter("splitterFanOutAttr"), 1, 64);
 
-  private static final List<Attribute<?>> INIT_ATTRIBUTES = Arrays.asList(StdAttr.FACING, ATTR_FANOUT, ATTR_WIDTH, ATTR_APPEARANCE, ATTR_SPACING);
+  public static final Attribute<Boolean> ATTR_REVERSE_BRANCHES = Attributes.forBoolean(
+      "reverseBranches", () -> "Reverse branches");
+
+  private static final List<Attribute<?>> INIT_ATTRIBUTES = Arrays.asList(
+      StdAttr.FACING, ATTR_FANOUT, ATTR_WIDTH, ATTR_APPEARANCE, ATTR_SPACING,
+      ATTR_REVERSE_BRANCHES);
 
   private static final String UNCHOSEN_VAL = "none";
   private ArrayList<Attribute<?>> attrs = new ArrayList<>(INIT_ATTRIBUTES);
@@ -226,6 +233,7 @@ public class SplitterAttributes extends AbstractAttributeSet {
   AttributeOption appear = APPEAR_LEFT;
   Direction facing = Direction.EAST;
   int spacing = 1;
+  boolean reverseBranches = false;
   byte fanout = 2; // number of ends this splits into
   byte[] bitEnd = new byte[2]; // how each bit maps to an end (0 if nowhere);
 
@@ -236,6 +244,31 @@ public class SplitterAttributes extends AbstractAttributeSet {
     configureOptions();
     configureDefaults();
     parameters = new SplitterParameters(this);
+  }
+
+  /** Return a copy with contiguous low-to-high branch groups. */
+  public SplitterAttributes withBranchWidths(int[] widths) {
+    if (widths.length < 1 || widths.length > 64) {
+      throw new IllegalArgumentException("Expected 1 to 64 branches");
+    }
+    int total = 0;
+    for (final int width : widths) {
+      if (width < 1 || width > BitWidth.MAXWIDTH || total + width > BitWidth.MAXWIDTH) {
+        throw new IllegalArgumentException("Branch widths must be positive; total at most "
+            + BitWidth.MAXWIDTH);
+      }
+      total += width;
+    }
+    final var copy = (SplitterAttributes) clone();
+    copy.setValue(ATTR_FANOUT, widths.length);
+    copy.setValue(ATTR_WIDTH, BitWidth.create(total));
+    int bit = 0;
+    for (int end = 0; end < widths.length; end++) {
+      for (int i = 0; i < widths[end]; i++) {
+        copy.setValue((BitOutAttribute) copy.getBitOutAttribute(bit++), end + 1);
+      }
+    }
+    return copy;
   }
 
   public boolean isNoConnect(int index) {
@@ -285,7 +318,7 @@ public class SplitterAttributes extends AbstractAttributeSet {
     options = new BitOutOption[fanout + 1];
     var isVertical = facing == Direction.EAST || facing == Direction.WEST;
     for (var i = -1; i < fanout; i++) {
-      options[i + 1] = new BitOutOption(i, isVertical, i == fanout - 1);
+      options[i + 1] = new BitOutOption(i, isVertical, i == fanout - 1, reverseBranches);
     }
 
     // go ahead and set the options for the existing attributes
@@ -327,6 +360,7 @@ public class SplitterAttributes extends AbstractAttributeSet {
     dest.fanout = this.fanout;
     dest.appear = this.appear;
     dest.spacing = this.spacing;
+    dest.reverseBranches = this.reverseBranches;
     dest.bitEnd = this.bitEnd.clone();
     dest.options = this.options;
   }
@@ -358,6 +392,8 @@ public class SplitterAttributes extends AbstractAttributeSet {
       return (V) appear;
     } else if (attr == ATTR_SPACING) {
       return (V) Integer.valueOf(spacing);
+    } else if (attr == ATTR_REVERSE_BRANCHES) {
+      return (V) Boolean.valueOf(reverseBranches);
     } else if (attr instanceof BitOutAttribute bitOut) {
       return (V) Integer.valueOf(bitEnd[bitOut.which]);
     } else {
@@ -395,6 +431,12 @@ public class SplitterAttributes extends AbstractAttributeSet {
       final var appearance = (AttributeOption) value;
       if (appear.equals(appearance)) return;
       appear = appearance;
+      parameters = null;
+    } else if (attr == ATTR_REVERSE_BRANCHES) {
+      final boolean next = (Boolean) value;
+      if (reverseBranches == next) return;
+      reverseBranches = next;
+      configureOptions();
       parameters = null;
     } else if (attr instanceof BitOutAttribute bitOutAttr) {
       int val = (value instanceof Integer) ? (Integer) value : ((BitOutOption) value).value + 1;

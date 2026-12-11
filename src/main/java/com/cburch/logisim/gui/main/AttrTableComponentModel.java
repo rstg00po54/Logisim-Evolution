@@ -37,13 +37,16 @@ class AttrTableComponentModel extends AttributeSetTableModel {
 
   @Override
   public int getRowCount() {
-    return super.getRowCount() + (comp instanceof Splitter ? 1 : 0);
+    return super.getRowCount() + (comp instanceof Splitter ? 2 : 0);
   }
 
   @Override
   public AttrTableModelRow getRow(int index) {
-    if (index == super.getRowCount() && comp instanceof Splitter splitter) {
-      return new SplitterDistributionRow(proj, circ, splitter, () -> true);
+    if (comp instanceof Splitter splitter) {
+      if (index == super.getRowCount()) return new SplitterWidthsRow(proj, circ, splitter, () -> true);
+      if (index == super.getRowCount() + 1) {
+        return new SplitterDistributionRow(proj, circ, splitter, () -> true);
+      }
     }
     return super.getRow(index);
   }

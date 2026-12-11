@@ -26,11 +26,16 @@ class SplitterParameters {
   private final int textAngle; // angle to rotate text
   private final int halign; // justification of text
   private final int valign;
+  private final boolean mirrorX;
+  private final boolean mirrorY;
 
   SplitterParameters(SplitterAttributes attrs) {
     final var appear = attrs.appear;
     final var fanout = attrs.fanout;
     final var facing = attrs.facing;
+    final boolean horizontal = facing == Direction.EAST || facing == Direction.WEST;
+    mirrorX = attrs.reverseBranches && !horizontal;
+    mirrorY = attrs.reverseBranches && horizontal;
 
     int justify;
     if (appear == SplitterAttributes.APPEAR_CENTER || appear == SplitterAttributes.APPEAR_LEGACY) {
@@ -82,43 +87,43 @@ class SplitterParameters {
   }
 
   public int getEnd0X() {
-    return dxEnd0;
+    return mirrorX ? -dxEnd0 : dxEnd0;
   }
 
   public int getEnd0Y() {
-    return dyEnd0;
+    return mirrorY ? -dyEnd0 : dyEnd0;
   }
 
   public int getEndToEndDeltaX() {
-    return ddxEnd;
+    return mirrorX ? -ddxEnd : ddxEnd;
   }
 
   public int getEndToEndDeltaY() {
-    return ddyEnd;
+    return mirrorY ? -ddyEnd : ddyEnd;
   }
 
   public int getEndToSpineDeltaX() {
-    return dxEndSpine;
+    return mirrorX ? -dxEndSpine : dxEndSpine;
   }
 
   public int getEndToSpineDeltaY() {
-    return dyEndSpine;
+    return mirrorY ? -dyEndSpine : dyEndSpine;
   }
 
   public int getSpine0X() {
-    return dxSpine0;
+    return mirrorX ? -dxSpine0 : dxSpine0;
   }
 
   public int getSpine0Y() {
-    return dySpine0;
+    return mirrorY ? -dySpine0 : dySpine0;
   }
 
   public int getSpine1X() {
-    return dxSpine1;
+    return mirrorX ? -dxSpine1 : dxSpine1;
   }
 
   public int getSpine1Y() {
-    return dySpine1;
+    return mirrorY ? -dySpine1 : dySpine1;
   }
 
   public int getTextAngle() {
@@ -130,6 +135,8 @@ class SplitterParameters {
   }
 
   public int getTextVertAlign() {
-    return valign;
+    return mirrorX || mirrorY
+        ? (valign == GraphicsUtil.V_TOP ? GraphicsUtil.V_BASELINE : GraphicsUtil.V_TOP)
+        : valign;
   }
 }

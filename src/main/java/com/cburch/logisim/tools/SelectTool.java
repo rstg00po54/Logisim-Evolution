@@ -13,6 +13,7 @@ import static com.cburch.logisim.tools.Strings.S;
 
 import com.cburch.logisim.LogisimVersion;
 import com.cburch.logisim.circuit.ReplacementMap;
+import com.cburch.logisim.circuit.SplitterAttributes;
 import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.comp.ComponentDrawContext;
 import com.cburch.logisim.data.AttributeSet;
@@ -432,6 +433,23 @@ public class SelectTool extends Tool {
         final var action = new SetAttributeAction(circuit, S.getter("changeComponentAttributesAction"));
         for (final var comp : canvas.getSelection().getComponents()) {
           final var attrs = comp.getAttributeSet();
+          if (attrs instanceof SplitterAttributes) {
+            final var facing = attrs.getValue(StdAttr.FACING);
+            final boolean horizontal = facing == Direction.EAST || facing == Direction.WEST;
+            if (flipX == horizontal) {
+              action.set(comp, StdAttr.FACING, facing.reverse());
+              final var appearance = attrs.getValue(SplitterAttributes.ATTR_APPEARANCE);
+              if (appearance == SplitterAttributes.APPEAR_LEFT) {
+                action.set(comp, SplitterAttributes.ATTR_APPEARANCE, SplitterAttributes.APPEAR_RIGHT);
+              } else if (appearance == SplitterAttributes.APPEAR_RIGHT) {
+                action.set(comp, SplitterAttributes.ATTR_APPEARANCE, SplitterAttributes.APPEAR_LEFT);
+              }
+            } else {
+              action.set(comp, SplitterAttributes.ATTR_REVERSE_BRANCHES,
+                  !Boolean.TRUE.equals(attrs.getValue(SplitterAttributes.ATTR_REVERSE_BRANCHES)));
+            }
+            continue;
+          }
           if (!attrs.containsAttribute(PlexersLibrary.ATTR_REVERSE_PORTS)) continue;
           final var facing = attrs.getValue(StdAttr.FACING);
           final boolean horizontal = facing == Direction.EAST || facing == Direction.WEST;

@@ -53,16 +53,20 @@ class AttrTableSelectionModel extends AttributeSetTableModel implements Selectio
 
   @Override
   public int getRowCount() {
-    return super.getRowCount() + (selectedSplitter() != null ? 1 : 0);
+    return super.getRowCount() + (selectedSplitter() != null ? 2 : 0);
   }
 
   @Override
   public AttrTableModelRow getRow(int index) {
     final var splitter = selectedSplitter();
-    if (index == super.getRowCount() && splitter != null) {
+    if (splitter != null) {
       final var circuit = frame.getCanvas().getCircuit();
-      return new SplitterDistributionRow(project, circuit, splitter,
-          () -> selectedSplitter() == splitter && frame.getCanvas().getCircuit() == circuit);
+      final java.util.function.BooleanSupplier current =
+          () -> selectedSplitter() == splitter && frame.getCanvas().getCircuit() == circuit;
+      if (index == super.getRowCount()) return new SplitterWidthsRow(project, circuit, splitter, current);
+      if (index == super.getRowCount() + 1) {
+        return new SplitterDistributionRow(project, circuit, splitter, current);
+      }
     }
     return super.getRow(index);
   }
