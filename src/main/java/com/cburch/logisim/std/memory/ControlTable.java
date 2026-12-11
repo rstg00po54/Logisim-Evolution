@@ -283,7 +283,7 @@ public final class ControlTable extends InstanceFactory {
       final float size = old.getSize2D() * maxWidth / g.getFontMetrics().stringWidth(text);
       g.setFont(old.deriveFont(Math.max(4.0f, size)));
     }
-    GraphicsUtil.drawText(g, text, x, y, GraphicsUtil.H_CENTER, GraphicsUtil.V_CENTER);
+    GraphicsUtil.drawVisualCenteredText(g, text, x, y);
     g.setFont(old);
   }
 
@@ -328,7 +328,9 @@ public final class ControlTable extends InstanceFactory {
       centered(g, field.name(), cx, attrs.getValue(SHOW_WIDTH) ? 15 : 20, CELL - 4);
       if (attrs.getValue(SHOW_WIDTH)) {
         g.setColor(muted);
+        g.setFont(g.getFont().deriveFont(7.0f));
         centered(g, field.bits() + "b", cx, 25, CELL - 4);
+        g.setFont(g.getFont().deriveFont(9.0f));
       }
     }
 
@@ -340,13 +342,12 @@ public final class ControlTable extends InstanceFactory {
       g.setColor(grid);
       g.drawLine(0, y + ROW, w, y + ROW);
       g.setColor(row == active && dark ? new Color(0xa4ffaf) : fg);
-      g.setFont(new Font("SansSerif", Font.PLAIN, 7));
+      g.setFont(new Font("Monospaced", Font.PLAIN, 7));
       final String name = row < names.length ? names[row].trim() : "";
       final String prefix = (row == active ? "> " : "") + hex(row,
           attrs.getValue(CTRL_WIDTH).getWidth());
       centered(g, name.isEmpty() ? prefix : prefix + " " + name, LEFT / 2,
           y + ROW / 2, LEFT - 4);
-      g.setFont(new Font("Monospaced", Font.PLAIN, 7));
       for (int col = 0; col < cols.size(); col++) {
         centered(g, hex(cell(attrs, row, col), cols.get(col).bits()),
             LEFT + col * CELL + CELL / 2, y + ROW / 2, CELL - 4);
@@ -405,7 +406,7 @@ public final class ControlTable extends InstanceFactory {
     g.drawLine(12, 3, 12, 15);
   }
 
-  /** Poke a bit to toggle it; select wider cells and type hexadecimal or use up/down. */
+  /** Click to increment any cell; type hexadecimal to replace its value. */
   public static final class Poker extends InstancePoker {
     private int row = -1;
     private int col = -1;
@@ -442,9 +443,13 @@ public final class ControlTable extends InstanceFactory {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX() - LEFT;
       final int y = e.getY() - loc.getY() - TOP;
-      if (x >= 0 && y >= 0 && x / CELL == col && y / ROW == row
-          && columns(attrs).get(col).bits() == 1) {
-        set(state, cell(attrs, row, col) ^ 1L);
+      if (x >= 0 && y >= 0 && x / CELL == col && y / ROW == row) {
+        // Every cell is directly editable with the mouse, including multi-bit
+        // control fields. The width mask in set() provides wraparound.
+        set(state, cell(attrs, row, col) + 1);
+        fresh = true;
+        // The attribute panel may have taken focus on the first poke.
+        e.getComponent().requestFocusInWindow();
       }
     }
 
@@ -511,8 +516,8 @@ public final class ControlTable extends InstanceFactory {
       try {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
-        g.drawRect(loc.getX() + LEFT + col * CELL + 2,
-            loc.getY() + TOP + row * ROW + 2, CELL - 4, ROW - 4);
+        g.drawRect(loc.getX() + LEFT + col * CELL + 1,
+            loc.getY() + TOP + row * ROW + 1, CELL - 2, ROW - 2);
       } finally {
         g.dispose();
       }
