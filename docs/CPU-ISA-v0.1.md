@@ -367,6 +367,22 @@ ESTATUS 保存进入异常前的 STATUS，32 位。访问权限和位定义的�
 
 仍未验证：实际 ALU 功能编号与进位行为、Logisim 译码器/状态机、总线时序、精确异常和硬件资源/频率；乘除法、循环移位和 WFI 暂不实现。上述补充约定需在画电路前确认，具体控制字编码待数据通路确定。
 
-实施建议：先完成寄存器组、PC/IR、ALU 与立即数生成器；再实现固定五阶段和基础 MOV/ADD/NOP；接入统一总线、LDW/STW；完成跳转、FLAGS、子字访存；最后实现系统寄存器及中断异常，配套汇编器与指令级测试。第一版功能跑通前不追求流水线。
+### 13.1 实现优先级（P0 → P6）
+
+[指令集速查表 PDF（含优先级）](CPU-ISA-Reference-v0.1.pdf)
+
+| 优先级 | 新增 | 累计目标 | 目标 | 指令 |
+|---|---:|---:|---|---|
+| P0 | 6 | 6 | 跑通取指、译码、ALU、写回 | NOP, MOV, MOVL, MOVH, ADD, ADDI |
+| P1 | 7 | 13 | 循环、条件跳转、字访存 | SUB, CMP, LDW, STW, JMP, JE, JNE |
+| P2 | 5 | 18 | 系统寄存器、中断、异常、停止 | MRS, MSR, HALT, IRET, SYSCALL |
+| P3 | 22 | 40 | 补齐整数运算、逻辑、移位、比较 | SUBI, ADDC, ADDCI, SUBC, SUBCI, NEG, AND, ANDI, OR, ORI, XOR, XORI, NOT, SHL, SHLI, SHR, SHRI, SAR, SARI, CMPI, TEST, TESTI |
+| P4 | 14 | 54 | 条件跳转、间接跳转与函数调用 | JMPR, JLT, JGE, JGT, JLE, JLTU, JGEU, JGTU, JLEU, JC, JNC, CALL, CALLR, RET |
+| P5 | 6 | 60 | 补齐字节与半字访存 | LDH, LDB, LDHU, LDBU, STH, STB |
+| P6 | 13 | 不计入第一版 | 预留扩展 | ROL, ROLI, ROR, RORI, MUL, MULH, MULHU, MULHSU, DIV, DIVU, REM, REMU, WFI |
+
+P0：构建寄存器组、PC/IR、ALU、立即数生成器、五阶段状态机，验证逐条取指及正确写回。P1：接入共享总线，验证字读写、循环计数、条件真假分支及 PC 对齐。P2：优先研究外部 IRQ 与精确异常，检查挂起、屏蔽、EPC/EFLAGS/ESTATUS 保存及 IRET 恢复；使用现有 STW/LDW 由软件保存 GPR（不依赖 CALL/RET 或子字访存）。P3：验证算术进位、借位、溢出、移位及比较。P4：验证条件跳转、有符号/无符号条件与嵌套函数 LR 保存。P5：验证字节 lane、符号扩展及未对齐异常。P6 保留，执行仍触发非法指令异常。
+
+优先级仅表示实现顺序，不修改任何 Opcode、指令语义或格式。第一版功能跑通前不追求流水线；各阶段配套机器码测试。
 
 本文件仍为独立 Markdown，未来可由 Logisim 工程内 README 功能管理。本次只更新文档，不修改 Logisim 源码或电路。
