@@ -1298,8 +1298,8 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
     painter.drawPorts();
   }
 
-  // Keep the value area and port coordinates unchanged. The width is a
-  // compact annotation above the rectangular portion of the pin symbol.
+  // Keep the value area and port coordinates unchanged. Put the width
+  // annotation beside the arrow tip instead of above the value box.
   private static void paintBitWidth(InstancePainter painter, Bounds full) {
     final var attrs = painter.getAttributeSet();
     final var body = pinBodyBounds(full, attrs);
@@ -1311,13 +1311,23 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
       g.setFont(new Font("SansSerif", Font.PLAIN, 5));
       final String text = "(" + attrs.getValue(StdAttr.WIDTH).getWidth() + "b)";
       final var dir = attrs.getValue(StdAttr.FACING);
-      if (dir == Direction.NORTH || dir == Direction.SOUTH) {
-        // Vertical pins use a side annotation to avoid their top/bottom label.
-        GraphicsUtil.drawText(g, text, body.getX() + body.getWidth() + 2,
-            body.getY() + body.getHeight() / 2, GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
+      final boolean output = attrs.getValue(ATTR_TYPE) == OUTPUT;
+      final int dx = dir == Direction.EAST ? 1 : dir == Direction.WEST ? -1 : 0;
+      final int dy = dir == Direction.SOUTH ? 1 : dir == Direction.NORTH ? -1 : 0;
+      final int ax = output ? -dx : dx;
+      final int ay = output ? -dy : dy;
+      final int cx = body.getX() + body.getWidth() / 2;
+      final int cy = body.getY() + body.getHeight() / 2;
+      // Use the same arrow tip coordinates as paintGridPin. Horizontal
+      // annotations sit just above the point; vertical ones sit beside it.
+      if (ax != 0) {
+        final int tipX = ax > 0 ? body.getX() + body.getWidth() + 10 : body.getX() - 10;
+        GraphicsUtil.drawText(g, text, tipX + ax * 2, cy - 2,
+            GraphicsUtil.H_CENTER, GraphicsUtil.V_BASELINE);
       } else {
-        GraphicsUtil.drawText(g, text, body.getX() + body.getWidth() - 1,
-            body.getY() - 2, GraphicsUtil.H_RIGHT, GraphicsUtil.V_BASELINE);
+        final int tipY = ay > 0 ? body.getY() + body.getHeight() + 10 : body.getY() - 10;
+        GraphicsUtil.drawText(g, text, cx + 3, tipY,
+            GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
       }
     } finally {
       g.dispose();
