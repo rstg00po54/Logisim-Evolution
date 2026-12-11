@@ -210,6 +210,15 @@ public class Canvas extends JComponent {
     return y; // subclass will have to override this
   }
 
+  /** Appearance artwork may use a finer grid than electrical ports. */
+  public boolean usesHalfGridForRectangles() {
+    return false;
+  }
+
+  public static int snapHalfGrid(int coordinate) {
+    return (int) (Math.round(coordinate / 5.0) * 5);
+  }
+
   public void toolGestureComplete(CanvasTool tool, CanvasObject created) {
     // nothing to do - subclass may override
   }

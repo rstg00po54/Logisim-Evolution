@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.cburch.draw.canvas.Canvas;
 import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.draw.shapes.Text;
+import com.cburch.draw.shapes.Rectangle;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.std.wiring.PinTextShape;
@@ -80,5 +81,19 @@ class AppearanceTextSnapTest {
     assertEquals(-55, AppearanceSelection.snapRegisterCoordinate(-56));
     assertEquals(0, AppearanceSelection.snapRegisterCoordinate(2));
     assertEquals(10, AppearanceSelection.snapRegisterCoordinate(8));
+  }
+
+  @Test
+  void rectangleCanMoveToHalfGridWithoutChangingSize() {
+    final var rect = new Rectangle(10, 20, 55, 30);
+    final var delta = AppearanceSelection.snapArtworkDelta(List.of(rect), 4, -6);
+    assertEquals(Location.create(5, -5, false), delta);
+    rect.translate(delta.getX(), delta.getY());
+    assertEquals(15, rect.getX());
+    assertEquals(15, rect.getY());
+    assertEquals(55, rect.getWidth());
+    assertEquals(30, rect.getHeight());
+    assertEquals(Location.create(0, 0, false),
+        AppearanceSelection.snapArtworkDelta(List.of(rect), 0, 0));
   }
 }

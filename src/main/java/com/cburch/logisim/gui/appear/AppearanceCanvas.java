@@ -483,6 +483,11 @@ public class AppearanceCanvas extends Canvas implements CanvasPaneContents, Acti
   }
 
   @Override
+  public boolean usesHalfGridForRectangles() {
+    return true;
+  }
+
+  @Override
   public int snapX(int x) {
     return (x < 0)
          ? -((-x + 5) / 10 * 10)

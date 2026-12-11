@@ -13,6 +13,8 @@ import com.cburch.draw.canvas.Selection;
 import com.cburch.draw.model.CanvasObject;
 import com.cburch.draw.canvas.Canvas;
 import com.cburch.draw.shapes.Text;
+import com.cburch.draw.shapes.Rectangle;
+import com.cburch.draw.shapes.RoundRectangle;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.circuit.appear.AppearanceElement;
 import com.cburch.logisim.circuit.appear.AppearancePort;
@@ -42,19 +44,10 @@ public class AppearanceSelection extends Selection {
         super.setMovingDelta(textDelta.getX(), textDelta.getY());
         return;
       }
-      // Snap the actual top-left of the selected register display, not just
-      // its displacement: legacy displays may start between grid points.
-      int x = Integer.MAX_VALUE;
-      int y = Integer.MAX_VALUE;
-      for (final var shape : getSelected()) {
-        if (shape instanceof RegisterShape) {
-          x = Math.min(x, shape.getBounds().getX());
-          y = Math.min(y, shape.getBounds().getY());
-        }
-      }
-      if (x != Integer.MAX_VALUE) {
-        dx = snapRegisterCoordinate(x + dx) - x;
-        dy = snapRegisterCoordinate(y + dy) - y;
+      final var artworkDelta = snapArtworkDelta(getSelected(), dx, dy);
+      if (artworkDelta != null) {
+        dx = artworkDelta.getX();
+        dy = artworkDelta.getY();
       }
     }
     super.setMovingDelta(dx, dy);
@@ -107,10 +100,33 @@ public class AppearanceSelection extends Selection {
     return Location.create(canvas.snapX(x + dx) - x, canvas.snapY(y + dy) - y, false);
   }
 
-  // Register displays are artwork, not electrical ports. Allow half-grid
-  // placement without changing their size or the ten-unit port grid.
+  // Use actual rectangle corners, excluding any stroke expansion.
+  // A shared delta preserves spacing when several objects move together.
+  static Location snapArtworkDelta(Collection<? extends CanvasObject> shapes, int dx, int dy) {
+    int x = Integer.MAX_VALUE;
+    int y = Integer.MAX_VALUE;
+    for (final var shape : shapes) {
+      if (shape instanceof AppearanceElement) return null;
+      if (shape instanceof RegisterShape) {
+        x = Math.min(x, shape.getBounds().getX());
+        y = Math.min(y, shape.getBounds().getY());
+      } else if (shape instanceof Rectangle rect) {
+        x = Math.min(x, rect.getX());
+        y = Math.min(y, rect.getY());
+      } else if (shape instanceof RoundRectangle rect) {
+        x = Math.min(x, rect.getX());
+        y = Math.min(y, rect.getY());
+      }
+    }
+    if (x == Integer.MAX_VALUE) return null;
+    if (dx == 0 && dy == 0) return Location.create(0, 0, false);
+    return Location.create(snapRegisterCoordinate(x + dx) - x,
+        snapRegisterCoordinate(y + dy) - y, false);
+  }
+
+  // Register displays and rectangles share the five-unit artwork grid.
   static int snapRegisterCoordinate(int value) {
-    return (int) (Math.round(value / 5.0) * 5);
+    return Canvas.snapHalfGrid(value);
   }
 
   private boolean shouldSnap(Collection<? extends CanvasObject> shapes) {

@@ -18,6 +18,8 @@ import com.cburch.draw.model.CanvasObject;
 import com.cburch.draw.model.Handle;
 import com.cburch.draw.model.HandleGesture;
 import com.cburch.draw.shapes.Text;
+import com.cburch.draw.shapes.Rectangle;
+import com.cburch.draw.shapes.RoundRectangle;
 import com.cburch.logisim.std.wiring.PinTextShape;
 import com.cburch.logisim.std.memory.RegisterShape;
 import com.cburch.logisim.data.Attribute;
@@ -454,8 +456,12 @@ public class SelectTool extends AbstractTool {
     switch (curAction) {
       case MOVE_HANDLE -> {
         final var gesture = curGesture;
-        if (ctrlPressed) {
-          final var h = gesture.getHandle();
+        final var h = gesture.getHandle();
+        if (canvas.usesHalfGridForRectangles()
+            && (h.getObject() instanceof Rectangle || h.getObject() instanceof RoundRectangle)) {
+          dx = Canvas.snapHalfGrid(h.getX() + dx) - h.getX();
+          dy = Canvas.snapHalfGrid(h.getY() + dy) - h.getY();
+        } else if (ctrlPressed) {
           dx = canvas.snapX(h.getX() + dx) - h.getX();
           dy = canvas.snapY(h.getY() + dy) - h.getY();
         }
@@ -466,7 +472,9 @@ public class SelectTool extends AbstractTool {
         // AppearanceSelection already snaps register displays on a finer grid.
         // Do not quantize their drag to ten units before it receives the delta.
         if (ctrlPressed && canvas.getSelection().getSelected().stream()
-            .noneMatch(RegisterShape.class::isInstance)) {
+            .noneMatch(o -> o instanceof RegisterShape
+                || (canvas.usesHalfGridForRectangles()
+                    && (o instanceof Rectangle || o instanceof RoundRectangle)))) {
           var minX = Integer.MAX_VALUE;
           var minY = Integer.MAX_VALUE;
           final var selected = canvas.getSelection().getSelected();

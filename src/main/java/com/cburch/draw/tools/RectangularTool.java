@@ -48,7 +48,13 @@ abstract class RectangularTool extends AbstractTool {
     }
 
     final var ctrlDown = (mods & MouseEvent.CTRL_DOWN_MASK) != 0;
-    if (ctrlDown) {
+    if (canvas.usesHalfGridForRectangles()
+        && (this instanceof RectangleTool || this instanceof RoundRectangleTool)) {
+      x0 = Canvas.snapHalfGrid(x0);
+      y0 = Canvas.snapHalfGrid(y0);
+      x1 = Canvas.snapHalfGrid(x1);
+      y1 = Canvas.snapHalfGrid(y1);
+    } else if (ctrlDown) {
       x0 = canvas.snapX(x0);
       y0 = canvas.snapY(y0);
       x1 = canvas.snapX(x1);
