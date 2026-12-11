@@ -51,6 +51,8 @@ public final class ControlTable extends InstanceFactory {
   private static final int FORMAT_ROW = 30;
   private static final int FORMAT_MIN_CELL = 30;
   private static final int FOOTER = 20;
+  private static final int PAGE_ROWS = 16;
+  private static final int PAGE_ARROW = 12;
 
   static StringGetter label(String english, String chinese) {
     return new StringGetter() {
@@ -76,6 +78,11 @@ public final class ControlTable extends InstanceFactory {
       "showWidths", label("Show widths", "显示位宽"));
   static final Attribute<Boolean> HIGHLIGHT = Attributes.forBoolean(
       "highlightRow", label("Highlight active row", "高亮当前行"));
+
+  // -1 follows the input opcode; nonnegative values pin a display page.
+  // This attribute only affects appearance, never decoding or stored rows.
+  static final Attribute<Integer> DISPLAY_PAGE = Attributes.forIntegerRange(
+      "displayPage", label("Display page (-1 = auto)", "显示页（-1 自动）"), -1, 15);
 
   // A nonnegative source bit means this column is wired directly to CTRL.
   record Column(String name, int bits, int sourceLsb) {
@@ -203,15 +210,39 @@ public final class ControlTable extends InstanceFactory {
   public ControlTable() {
     super(_ID, DISPLAY);
     setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
-        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS},
+        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE},
         new Object[] {BitWidth.create(16), BitWidth.create(4), 0,
             Columns.parse("RA:3@4,RB:3@7,WA:3@10,ALU:3,WE:1"),
-            "", true, true, new Contents(Map.of())});
+            "", true, true, new Contents(Map.of()), -1});
     setInstancePoker(Poker.class);
   }
 
   private static int rows(AttributeSet attrs) {
     return 1 << attrs.getValue(OPCODE_WIDTH).getWidth();
+  }
+
+  static int visibleRows(AttributeSet attrs) {
+    return Math.min(PAGE_ROWS, rows(attrs));
+  }
+
+  static int pageCount(AttributeSet attrs) {
+    return Math.max(1, rows(attrs) / PAGE_ROWS);
+  }
+
+  static int displayPage(AttributeSet attrs, int active) {
+    final int pinned = attrs.getValue(DISPLAY_PAGE);
+    final int page = pinned < 0 ? Math.max(0, active) / PAGE_ROWS : pinned;
+    return Math.min(pageCount(attrs) - 1, page);
+  }
+
+  static int firstVisibleRow(AttributeSet attrs, int active) {
+    return displayPage(attrs, active) * PAGE_ROWS;
+  }
+
+  static int rowAt(AttributeSet attrs, int active, int y) {
+    final int local = y - TOP;
+    if (local < 0 || local >= visibleRows(attrs) * ROW) return -1;
+    return firstVisibleRow(attrs, active) + local / ROW;
   }
 
   private static List<Column> columns(AttributeSet attrs) {
@@ -289,7 +320,7 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static int bottom(AttributeSet attrs) {
-    return TOP + ROW * rows(attrs) + FOOTER;
+    return TOP + ROW * visibleRows(attrs) + FOOTER;
   }
 
   private static long mask(int bits) {
@@ -458,7 +489,8 @@ public final class ControlTable extends InstanceFactory {
     final int active = live ? selected(attrs, ctrl) : -1;
     final var cols = columns(attrs);
     final var order = displayOrder(attrs);
-    final int rowCount = rows(attrs);
+    final int rowCount = visibleRows(attrs);
+    final int firstRow = firstVisibleRow(attrs, active);
     final int w = width(attrs);
     final int end = bottom(attrs);
     final var fg = dark ? new Color(0xe2e7e3) : Color.BLACK;
@@ -469,9 +501,9 @@ public final class ControlTable extends InstanceFactory {
     g.setFont(new Font("SansSerif", Font.PLAIN, 9));
     GraphicsUtil.switchToWidth(g, 1);
 
-    if (active >= 0 && active < rowCount && attrs.getValue(HIGHLIGHT)) {
+    if (active >= firstRow && active < firstRow + rowCount && attrs.getValue(HIGHLIGHT)) {
       g.setColor(dark ? new Color(0x19482b) : new Color(0xd7f0dc));
-      g.fillRect(1, TOP + active * ROW + 1, w - 1, ROW - 1);
+      g.fillRect(1, TOP + (active - firstRow) * ROW + 1, w - 1, ROW - 1);
     }
 
     paintFormat(g, attrs, ctrl, live, fg, muted, grid, dark);
@@ -480,7 +512,19 @@ public final class ControlTable extends InstanceFactory {
     g.drawRect(0, top, w, end - top);
     g.setColor(fg);
     centered(g, "CTRL:" + attrs.getValue(CTRL_WIDTH).getWidth(), LEFT / 2, 0, LEFT - 4);
-    centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
+    if (pageCount(attrs) > 1) {
+      final int bits = attrs.getValue(OPCODE_WIDTH).getWidth();
+      final boolean auto = attrs.getValue(DISPLAY_PAGE) < 0;
+      final String range = hex(firstRow, bits) + "-" + hex(firstRow + rowCount - 1, bits);
+      g.setColor(muted);
+      centered(g, "<", LEFT + PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
+      centered(g, ">", w - PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
+      g.setColor(fg);
+      centered(g, "Control Table  " + range + (auto ? " AUTO" : " MAN"),
+          (LEFT + w) / 2, 0, Math.max(4, w - LEFT - 2 * PAGE_ARROW - 2));
+    } else {
+      centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
+    }
     g.setColor(grid);
     g.drawLine(0, 10, w, 10);
     g.drawLine(0, TOP, w, TOP);
@@ -515,8 +559,9 @@ public final class ControlTable extends InstanceFactory {
     final int first = clip == null ? 0 : Math.max(0, (clip.y - TOP) / ROW);
     final int last = clip == null ? rowCount :
         Math.min(rowCount, Math.max(0, (clip.y + clip.height - TOP) / ROW + 1));
-    for (int row = first; row < last; row++) {
-      final int y = TOP + row * ROW;
+    for (int localRow = first; localRow < last; localRow++) {
+      final int row = firstRow + localRow;
+      final int y = TOP + localRow * ROW;
       g.setColor(grid);
       g.drawLine(0, y + ROW, w, y + ROW);
       g.setColor(row == active && dark ? new Color(0xa4ffaf) : fg);
@@ -594,21 +639,58 @@ public final class ControlTable extends InstanceFactory {
     private int row = -1;
     private int col = -1;
     private boolean fresh = true;
+    private int pageAction = 0;
 
     private boolean valid(AttributeSet attrs) {
       return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
           && !columns(attrs).get(col).direct();
     }
 
+    private static int activeRow(InstanceState state) {
+      return selected(state.getAttributeSet(), state.getPortValue(0));
+    }
+
+    private boolean visible(InstanceState state) {
+      final var attrs = state.getAttributeSet();
+      final int first = firstVisibleRow(attrs, activeRow(state));
+      return valid(attrs) && row >= first && row < first + visibleRows(attrs);
+    }
+
+    // Header arrows pin the previous/next page. Clicking the range restores AUTO.
+    private static int headerAction(AttributeSet attrs, int x, int y) {
+      if (pageCount(attrs) <= 1 || y < BODY_TOP || y >= 10
+          || x < LEFT || x >= width(attrs)) return 0;
+      if (x < LEFT + PAGE_ARROW) return -1;
+      if (x >= width(attrs) - PAGE_ARROW) return 1;
+      return 2;
+    }
+
+    private static void changePage(InstanceState state, int action) {
+      final var attrs = state.getAttributeSet();
+      final int count = pageCount(attrs);
+      final int current = displayPage(attrs, activeRow(state));
+      final int next = action == 2 ? -1 : Math.floorMod(current + action, count);
+      if (attrs.getValue(DISPLAY_PAGE) == next) return;
+      final var proj = state.getProject();
+      if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
+      mutation.set(state.getInstance().getComponent(), DISPLAY_PAGE, next);
+      proj.doAction(mutation.toAction(label("Change control table page", "切换控制字表页")));
+      state.fireInvalidated();
+      proj.repaintCanvas();
+    }
+
     private boolean select(InstanceState state, MouseEvent e) {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
-      final int y = e.getY() - loc.getY() - TOP;
-      final var order = displayOrder(state.getAttributeSet());
-      row = y < 0 ? -1 : y / ROW;
+      final int y = e.getY() - loc.getY();
+      final var attrs = state.getAttributeSet();
+      final var order = displayOrder(attrs);
+      pageAction = headerAction(attrs, x, y);
+      row = rowAt(attrs, activeRow(state), y);
       col = x < 0 || x / CELL >= order.size() ? -1 : order.get(x / CELL);
       fresh = true;
-      return valid(state.getAttributeSet());
+      return pageAction != 0 || valid(attrs);
     }
 
     @Override
@@ -624,13 +706,19 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void mouseReleased(InstanceState state, MouseEvent e) {
       final var attrs = state.getAttributeSet();
-      if (!valid(attrs)) return;
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
-      final int y = e.getY() - loc.getY() - TOP;
+      final int y = e.getY() - loc.getY();
+      if (pageAction != 0) {
+        final int action = pageAction;
+        pageAction = 0;
+        if (headerAction(attrs, x, y) == action) changePage(state, action);
+        return;
+      }
+      if (!visible(state)) return;
       final var order = displayOrder(attrs);
-      if (x >= 0 && y >= 0 && x / CELL < order.size()
-          && order.get(x / CELL) == col && y / ROW == row) {
+      if (x >= 0 && x / CELL < order.size()
+          && order.get(x / CELL) == col && rowAt(attrs, activeRow(state), y) == row) {
         // Every cell is directly editable with the mouse, including multi-bit
         // control fields. The width mask in set() provides wraparound.
         set(state, cell(attrs, row, col) + 1);
@@ -642,7 +730,7 @@ public final class ControlTable extends InstanceFactory {
 
     private void set(InstanceState state, long value) {
       final var attrs = state.getAttributeSet();
-      if (!valid(attrs)) return;
+      if (!visible(state)) return;
       final var proj = state.getProject();
       if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
       final var circ = impl.getCircuitState().getCircuit();
@@ -661,7 +749,7 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void keyTyped(InstanceState state, KeyEvent e) {
       final var attrs = state.getAttributeSet();
-      if (!valid(attrs)) return;
+      if (!visible(state)) return;
       final int digit = Character.digit(e.getKeyChar(), 16);
       if (digit < 0) return;
       final long old = fresh ? 0 : cell(attrs, row, col);
@@ -672,7 +760,7 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void keyPressed(InstanceState state, KeyEvent e) {
       final var attrs = state.getAttributeSet();
-      if (!valid(attrs)) return;
+      if (!visible(state)) return;
       final long old = cell(attrs, row, col);
       switch (e.getKeyCode()) {
         case KeyEvent.VK_UP -> set(state, old + 1);
@@ -680,7 +768,7 @@ public final class ControlTable extends InstanceFactory {
         case KeyEvent.VK_BACK_SPACE -> set(state, old >>> 4);
         case KeyEvent.VK_DELETE -> set(state, 0);
         case KeyEvent.VK_ENTER -> {
-          if (row + 1 < rows(attrs)) row++;
+          if (row + 1 < firstVisibleRow(attrs, activeRow(state)) + visibleRows(attrs)) row++;
         }
         case KeyEvent.VK_LEFT -> {
           final var order = displayOrder(attrs);
@@ -703,7 +791,10 @@ public final class ControlTable extends InstanceFactory {
 
     @Override
     public void paint(InstancePainter painter) {
-      if (!valid(painter.getAttributeSet())) return;
+      final var attrs = painter.getAttributeSet();
+      final int active = painter.getShowState() ? selected(attrs, painter.getPortValue(0)) : -1;
+      final int first = firstVisibleRow(attrs, active);
+      if (!valid(attrs) || row < first || row >= first + visibleRows(attrs)) return;
       final var loc = painter.getLocation();
       final var g = painter.getGraphics().create();
       try {
@@ -711,7 +802,7 @@ public final class ControlTable extends InstanceFactory {
         GraphicsUtil.switchToWidth(g, 1);
         final int slot = displayOrder(painter.getAttributeSet()).indexOf(col);
         g.drawRect(loc.getX() + slot * CELL + 1,
-            loc.getY() + TOP + row * ROW + 1, CELL - 2, ROW - 2);
+            loc.getY() + TOP + (row - first) * ROW + 1, CELL - 2, ROW - 2);
       } finally {
         g.dispose();
       }
