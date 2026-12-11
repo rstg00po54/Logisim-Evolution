@@ -24,9 +24,11 @@ import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Location;
 import com.cburch.draw.shapes.ImageShape;
+import com.cburch.draw.shapes.Text;
 import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.InstanceComponent;
 import com.cburch.logisim.instance.InstancePainter;
+import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.util.EventSourceWeakSupport;
 import com.cburch.logisim.util.ImageUtil;
 import java.awt.Graphics;
@@ -310,7 +312,24 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
       }
     }
     final var isPrintView = painter.isPrintView();
-    for (final var shape : getObjectsFromBottom()) {
+    final var shapes = getObjectsFromBottom();
+    // Custom appearance labels are ordinary Text objects. Resolve their widths
+    // against the actual pins at paint time without changing saved artwork.
+    final var pinWidths = new HashMap<String, Integer>();
+    if (!isDefaultAppearance()) {
+      for (final var shape : shapes) {
+        if (shape instanceof AppearancePort port) {
+          final var pin = port.getPin();
+          final var label = pin.getAttributeValue(StdAttr.LABEL);
+          final var width = pin.getAttributeValue(StdAttr.WIDTH);
+          if (label != null && !label.isBlank() && width != null) {
+            pinWidths.merge(label, width.getWidth(),
+                (first, second) -> first.equals(second) ? first : -1);
+          }
+        }
+      }
+    }
+    for (final var shape : shapes) {
       if (!(shape instanceof AppearanceElement)) {
         final var dup = g.create();
         if (shape instanceof ImageShape imgShape && isPrintView) {
@@ -327,6 +346,11 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
           dynEl.paintDynamic(dup, state);
           if (shape instanceof DynamicElementWithPoker dynElWithPoker)
             dynElWithPoker.setAnchor(offset);
+        } else if (shape instanceof Text text && pinWidths.containsKey(text.getText())
+            && pinWidths.get(text.getText()) > 0) {
+          final var annotated = text.clone();
+          annotated.setText(text.getText() + ":" + pinWidths.get(text.getText()));
+          annotated.paint(dup, null);
         } else shape.paint(dup, null);
         dup.dispose();
       }
