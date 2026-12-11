@@ -48,6 +48,8 @@ public final class ControlTable extends InstanceFactory {
   private static final int ROW = 10;
   private static final int TOP = 30;
   private static final int BODY_TOP = -10;
+  private static final int FORMAT_ROW = 20;
+  private static final int FORMAT_MIN_CELL = 30;
   private static final int FOOTER = 20;
 
   static StringGetter label(String english, String chinese) {
@@ -220,6 +222,55 @@ public final class ControlTable extends InstanceFactory {
     return LEFT + CELL * columns(attrs).size();
   }
 
+  // Build contiguous groups of instruction bits from the actual decoder
+  // configuration. Overlapping fields are shown together, not hidden.
+  record FormatField(int high, int low, String name) {
+    String range() {
+      return high == low ? Integer.toString(high) : high + ":" + low;
+    }
+  }
+
+  private static String bitName(AttributeSet attrs, int bit) {
+    final var names = new ArrayList<String>();
+    final int opStart = attrs.getValue(OPCODE_LSB);
+    if (bit >= opStart && bit < opStart + attrs.getValue(OPCODE_WIDTH).getWidth()) {
+      names.add("OP");
+    }
+    for (final var col : columns(attrs)) {
+      if (col.direct() && bit >= col.sourceLsb() && bit < col.sourceLsb() + col.bits()) {
+        names.add(col.name());
+      }
+    }
+    return names.isEmpty() ? "RSV" : String.join("/", names);
+  }
+
+  static List<FormatField> formatFields(AttributeSet attrs) {
+    final var fields = new ArrayList<FormatField>();
+    final int last = attrs.getValue(CTRL_WIDTH).getWidth() - 1;
+    int high = last;
+    String name = bitName(attrs, last);
+    for (int bit = last - 1; bit >= 0; bit--) {
+      final String next = bitName(attrs, bit);
+      if (!name.equals(next)) {
+        fields.add(new FormatField(high, bit + 1, name));
+        high = bit;
+        name = next;
+      }
+    }
+    fields.add(new FormatField(high, 0, name));
+    return fields;
+  }
+
+  private static int formatColumns(AttributeSet attrs) {
+    return Math.max(1, width(attrs) / FORMAT_MIN_CELL);
+  }
+
+  private static int formatTop(AttributeSet attrs) {
+    final int count = formatFields(attrs).size();
+    final int cols = formatColumns(attrs);
+    return BODY_TOP - FORMAT_ROW * ((count + cols - 1) / cols);
+  }
+
   private static int bottom(AttributeSet attrs) {
     return TOP + ROW * rows(attrs) + FOOTER;
   }
@@ -234,7 +285,8 @@ public final class ControlTable extends InstanceFactory {
 
   @Override
   public Bounds getOffsetBounds(AttributeSet attrs) {
-    return Bounds.create(0, BODY_TOP, width(attrs), bottom(attrs) - BODY_TOP);
+    final int top = formatTop(attrs);
+    return Bounds.create(0, top, width(attrs), bottom(attrs) - top);
   }
 
   @Override
@@ -264,6 +316,8 @@ public final class ControlTable extends InstanceFactory {
   protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
     if (attr == CTRL_WIDTH || attr == COLUMNS || attr == OPCODE_WIDTH) {
       updatePorts(instance);
+      instance.recomputeBounds();
+    } else if (attr == OPCODE_LSB) {
       instance.recomputeBounds();
     }
     instance.fireInvalidated();
@@ -326,6 +380,47 @@ public final class ControlTable extends InstanceFactory {
     g.setFont(old);
   }
 
+  private static void paintFormat(Graphics g, AttributeSet attrs, Color fg, Color muted,
+      Color grid, boolean dark) {
+    final var fields = formatFields(attrs);
+    final int maxCols = formatColumns(attrs);
+    final int top = formatTop(attrs);
+    final int w = width(attrs);
+    final var font = g.getFont();
+    for (int first = 0; first < fields.size(); first += maxCols) {
+      final int count = Math.min(maxCols, fields.size() - first);
+      final int y = top + (first / maxCols) * FORMAT_ROW;
+      for (int i = 0; i < count; i++) {
+        final var f = fields.get(first + i);
+        final int x = i * w / count;
+        final int right = (i + 1) * w / count;
+        final int cellWidth = right - x;
+        final int cx = (x + right) / 2;
+        final var cell = g.create();
+        try {
+          cell.clipRect(x + 1, y + 1, cellWidth - 1, FORMAT_ROW - 1);
+          if (f.name().equals("OP")) {
+            cell.setColor(dark ? new Color(0x19482b) : new Color(0xd7f0dc));
+            cell.fillRect(x + 1, y + 1, cellWidth - 1, FORMAT_ROW - 1);
+          }
+          cell.setFont(font.deriveFont(7.0f));
+          cell.setColor(muted);
+          centered(cell, f.range(), cx, y + 5, cellWidth - 4);
+          cell.setFont(font.deriveFont(8.0f));
+          cell.setColor(f.name().equals("RSV") ? muted : fg);
+          centered(cell, f.name(), cx, y + 15, cellWidth - 4);
+        } finally {
+          cell.dispose();
+        }
+        g.setColor(grid);
+        if (i > 0) g.drawLine(x, y, x, y + FORMAT_ROW);
+      }
+      g.setColor(grid);
+      g.drawLine(0, y + FORMAT_ROW, w, y + FORMAT_ROW);
+    }
+    g.setFont(font);
+  }
+
   private static void paintBody(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
       boolean dark, Color outline) {
     final int active = live ? selected(attrs, ctrl) : -1;
@@ -346,8 +441,10 @@ public final class ControlTable extends InstanceFactory {
       g.fillRect(1, TOP + active * ROW + 1, w - 1, ROW - 1);
     }
 
+    paintFormat(g, attrs, fg, muted, grid, dark);
     g.setColor(outline);
-    g.drawRect(0, BODY_TOP, w, end - BODY_TOP);
+    final int top = formatTop(attrs);
+    g.drawRect(0, top, w, end - top);
     g.setColor(fg);
     centered(g, "CTRL:" + attrs.getValue(CTRL_WIDTH).getWidth(), LEFT / 2, 0, LEFT - 4);
     centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
@@ -438,7 +535,8 @@ public final class ControlTable extends InstanceFactory {
     try {
       final var attrs = painter.getAttributeSet();
       GraphicsUtil.switchToWidth(g, 1);
-      g.drawRect(0, BODY_TOP, width(attrs), bottom(attrs) - BODY_TOP);
+      final int top = formatTop(attrs);
+      g.drawRect(0, top, width(attrs), bottom(attrs) - top);
       GraphicsUtil.drawCenteredText(g, "Control Table", width(attrs) / 2, 0);
     } finally {
       g.dispose();
