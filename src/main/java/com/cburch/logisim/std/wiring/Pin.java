@@ -1294,7 +1294,34 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
         pinTextBounds(b, painter.getAttributeSet()),
         painter.getAttributeValue(StdAttr.WIDTH).getWidth());
     painter.drawLabel();
+    paintBitWidth(painter, b);
     painter.drawPorts();
+  }
+
+  // Keep the value area and port coordinates unchanged. The width is a
+  // compact annotation above the rectangular portion of the pin symbol.
+  private static void paintBitWidth(InstancePainter painter, Bounds full) {
+    final var attrs = painter.getAttributeSet();
+    final var body = pinBodyBounds(full, attrs);
+    final var g = painter.getGraphics().create();
+    try {
+      final boolean dark = !painter.isPrintView()
+          && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+      g.setColor(dark ? new Color(0xb8c1c8) : new Color(0x505862));
+      g.setFont(new Font("SansSerif", Font.PLAIN, 5));
+      final String text = "(" + attrs.getValue(StdAttr.WIDTH).getWidth() + "b)";
+      final var dir = attrs.getValue(StdAttr.FACING);
+      if (dir == Direction.NORTH || dir == Direction.SOUTH) {
+        // Vertical pins use a side annotation to avoid their top/bottom label.
+        GraphicsUtil.drawText(g, text, body.getX() + body.getWidth() + 2,
+            body.getY() + body.getHeight() / 2, GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
+      } else {
+        GraphicsUtil.drawText(g, text, body.getX() + body.getWidth() - 1,
+            body.getY() - 2, GraphicsUtil.H_RIGHT, GraphicsUtil.V_BASELINE);
+      }
+    } finally {
+      g.dispose();
+    }
   }
 
   @Override
