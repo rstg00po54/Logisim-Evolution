@@ -1,6 +1,6 @@
 # 自研 32 位 CPU — 架构设计笔记 V0.1
 
-> 状态：架构讨论阶段。本文记录已确认的设计方向及讨论中的实现约定，不是已经验证的最终 ISA 规范。具体 Opcode 编号尚未分配。
+> 状态：架构及 Opcode 分配已完成（2026-12-11 更新）。本文件是实现前规范草案，不是经过电路验证的正式 ISA V1.0。第 12 节明确列出为落实已确认架构补充的实现约定；这些约定尚未逐项由作者确认。
 
 ## 1. 基本架构
 
@@ -40,7 +40,7 @@ Opcode 固定在 `[7:0]`，8 bit，共 256 个编码。寄存器运算与立即�
 - J 型：相对跳转；OFFSET24 = 指令[31:8]。
 - S 型：系统寄存器访问；SYS = 指令[19:12]。
 
-保留位必须为零，否则触发非法指令异常。汇编器必须将保留位置零。各专用指令的未用字段、JMPR/RET/MOVL/MOVH 等具体合法编码尚待定义。
+保留位必须为零，否则触发非法指令异常。汇编器必须将保留位置零。专用指令未用字段及合法编码掩码见第 4 节。
 
 ## 3. Opcode 分区（已确认）
 
@@ -59,26 +59,124 @@ Opcode 固定在 `[7:0]`，8 bit，共 256 个编码。寄存器运算与立即�
 | E0–EF | 系统控制 | 16 |
 | F0–FF | 保留扩展 | 16 |
 
-尚未为单条指令分配具体编号。未定义或未实现的指令触发非法指令异常。
+具体编号见第 4 节。未定义或未实现的指令触发非法指令异常。00 专门用于 NOP。
 
-## 4. 候选指令集
+## 4. 完整 Opcode 清单（第一版目标）
 
-| 类别 | 指令 |
+共 60 条第一版目标指令、13 条预留但尚未实现指令，另外 183 个未分配 Opcode。这里的“实现”是设计目标，不代表电路已经完成。JZ/JNZ 不占独立编码，可作为 JE/JNE 的汇编别名（补充约定）。
+
+### 4.1 合法编码掩码
+
+除 OP 本身必须匹配外，合法指令必须满足 `(IR & reserved_mask) == 0`。下表在五种基本格式上增加若干限制型子格式，不引入新的位域位置。
+
+| 格式 | 有效字段 | 必须为零的位 | reserved_mask |
+|---|---|---|---|
+| O | 仅 OP | 31:8 | 0xFFFFFF00 |
+| U | RD[11:8], RA[15:12], OP | 31:16 | 0xFFFF0000 |
+| L | RD[11:8], IMM16[31:16], OP | 15:12 | 0x0000F000 |
+| R | RD, RA, RB[19:16], OP | 31:20 | 0xFFF00000 |
+| I | RD, RA, IMM16, OP | 无 | 0x00000000 |
+| M | REG[11:8], BASE[15:12], OFFSET16, OP | 无 | 0x00000000 |
+| J | OFFSET24[31:8], OP | 无 | 0x00000000 |
+| S | REG, SYS[19:12], OP | 31:20 | 0xFFF00000 |
+| Q | RD, RA, SHAMT[20:16], OP | 31:21 | 0xFFE00000 |
+| C | RA, RB, OP | 31:20、11:8 | 0xFFF00F00 |
+| K | RA, IMM16, OP | 11:8 | 0x00000F00 |
+| P | RA, OP | 31:16、11:8 | 0xFFFF0F00 |
+
+A=旧 RA 值，B=旧 RB 值；所有整数结果及地址运算按 32 位截断。C_old 为指令执行前的进位标志。表中标志列“—”表示不改变 FLAGS；S 型 MSR 显式写 FLAGS 和 IRET 恢复例外。
+
+### 4.2 指令表
+
+| Opcode | 汇编 | 格式 | FLAGS | 语义 | 状态 |
+|---|---|---|---|---|---|
+| 0x00 | `NOP` | O | — | 空操作 | 实现 |
+| 0x01 | `MOV RD, RA` | U | — | RD=A | 实现 |
+| 0x02 | `MOVL RD, imm16` | L | — | RD=zeroext(imm16) | 实现 |
+| 0x03 | `MOVH RD, imm16` | L | — | RD=(旧 RD & 0xFFFF) OR (imm16 << 16) | 实现 |
+| 0x10 | `ADD RD, RA, RB` | R | ZNCV | RD=A+B | 实现 |
+| 0x11 | `ADDI RD, RA, imm16` | I | ZNCV | RD=A+signext(imm16) | 实现 |
+| 0x12 | `SUB RD, RA, RB` | R | ZNCV | RD=A-B | 实现 |
+| 0x13 | `SUBI RD, RA, imm16` | I | ZNCV | RD=A-signext(imm16) | 实现 |
+| 0x14 | `ADDC RD, RA, RB` | R | ZNCV | RD=A+B+C_old | 实现 |
+| 0x15 | `ADDCI RD, RA, imm16` | I | ZNCV | RD=A+signext(imm16)+C_old | 实现 |
+| 0x16 | `SUBC RD, RA, RB` | R | ZNCV | RD=A-B-(1-C_old) | 实现 |
+| 0x17 | `SUBCI RD, RA, imm16` | I | ZNCV | RD=A-signext(imm16)-(1-C_old) | 实现 |
+| 0x18 | `NEG RD, RA` | U | ZNCV | RD=0-A | 实现 |
+| 0x30 | `AND RD, RA, RB` | R | ZN | RD=A AND B | 实现 |
+| 0x31 | `ANDI RD, RA, imm16` | I | ZN | RD=A AND zeroext(imm16) | 实现 |
+| 0x32 | `OR RD, RA, RB` | R | ZN | RD=A OR B | 实现 |
+| 0x33 | `ORI RD, RA, imm16` | I | ZN | RD=A OR zeroext(imm16) | 实现 |
+| 0x34 | `XOR RD, RA, RB` | R | ZN | RD=A XOR B | 实现 |
+| 0x35 | `XORI RD, RA, imm16` | I | ZN | RD=A XOR zeroext(imm16) | 实现 |
+| 0x36 | `NOT RD, RA` | U | ZN | RD=按位取反 A | 实现 |
+| 0x40 | `SHL RD, RA, RB` | R | ZNC | 逻辑左移 A，数量=B[4:0] | 实现 |
+| 0x41 | `SHLI RD, RA, shamt` | Q | ZNC | 逻辑左移 A，数量=shamt | 实现 |
+| 0x42 | `SHR RD, RA, RB` | R | ZNC | 逻辑右移 A，数量=B[4:0] | 实现 |
+| 0x43 | `SHRI RD, RA, shamt` | Q | ZNC | 逻辑右移 A，数量=shamt | 实现 |
+| 0x44 | `SAR RD, RA, RB` | R | ZNC | 算术右移 A，数量=B[4:0] | 实现 |
+| 0x45 | `SARI RD, RA, shamt` | Q | ZNC | 算术右移 A，数量=shamt | 实现 |
+| 0x46 | `ROL RD, RA, RB` | R | 待定 | 循环左移 A，数量=B[4:0] | 预留 |
+| 0x47 | `ROLI RD, RA, shamt` | Q | 待定 | 循环左移 A，数量=shamt | 预留 |
+| 0x48 | `ROR RD, RA, RB` | R | 待定 | 循环右移 A，数量=B[4:0] | 预留 |
+| 0x49 | `RORI RD, RA, shamt` | Q | 待定 | 循环右移 A，数量=shamt | 预留 |
+| 0x50 | `CMP RA, RB` | C | ZNCV | A-B，仅更新标志 | 实现 |
+| 0x51 | `CMPI RA, imm16` | K | ZNCV | A-signext(imm16)，仅更新标志 | 实现 |
+| 0x52 | `TEST RA, RB` | C | ZN | A AND B，仅更新标志 | 实现 |
+| 0x53 | `TESTI RA, imm16` | K | ZN | A AND zeroext(imm16)，仅更新标志 | 实现 |
+| 0x60 | `LDW RD, [RA+off16]` | M | — | 读32位 | 实现 |
+| 0x61 | `LDH RD, [RA+off16]` | M | — | 读16位并符号扩展 | 实现 |
+| 0x62 | `LDB RD, [RA+off16]` | M | — | 读8位并符号扩展 | 实现 |
+| 0x63 | `LDHU RD, [RA+off16]` | M | — | 读16位并零扩展 | 实现 |
+| 0x64 | `LDBU RD, [RA+off16]` | M | — | 读8位并零扩展 | 实现 |
+| 0x70 | `STW REG, [RA+off16]` | M | — | 写低32位 | 实现 |
+| 0x71 | `STH REG, [RA+off16]` | M | — | 写低16位 | 实现 |
+| 0x72 | `STB REG, [RA+off16]` | M | — | 写低8位 | 实现 |
+| 0x80 | `JMP target` | J | — | 条件：恒真；成立时 PC=相对目标 | 实现 |
+| 0x81 | `JMPR RA` | P | — | PC=A | 实现 |
+| 0x82 | `JE target` | J | — | 条件：Z=1；成立时 PC=相对目标 | 实现 |
+| 0x83 | `JNE target` | J | — | 条件：Z=0；成立时 PC=相对目标 | 实现 |
+| 0x84 | `JLT target` | J | — | 条件：N≠V；成立时 PC=相对目标 | 实现 |
+| 0x85 | `JGE target` | J | — | 条件：N=V；成立时 PC=相对目标 | 实现 |
+| 0x86 | `JGT target` | J | — | 条件：Z=0 且 N=V；成立时 PC=相对目标 | 实现 |
+| 0x87 | `JLE target` | J | — | 条件：Z=1 或 N≠V；成立时 PC=相对目标 | 实现 |
+| 0x88 | `JLTU target` | J | — | 条件：C=0；成立时 PC=相对目标 | 实现 |
+| 0x89 | `JGEU target` | J | — | 条件：C=1；成立时 PC=相对目标 | 实现 |
+| 0x8A | `JGTU target` | J | — | 条件：C=1 且 Z=0；成立时 PC=相对目标 | 实现 |
+| 0x8B | `JLEU target` | J | — | 条件：C=0 或 Z=1；成立时 PC=相对目标 | 实现 |
+| 0x8C | `JC target` | J | — | 条件：C=1；成立时 PC=相对目标 | 实现 |
+| 0x8D | `JNC target` | J | — | 条件：C=0；成立时 PC=相对目标 | 实现 |
+| 0x90 | `CALL target` | J | — | LR=PC+4；PC=相对目标 | 实现 |
+| 0x91 | `CALLR RA` | P | — | LR=PC+4；PC=A（旧值） | 实现 |
+| 0x92 | `RET` | O | — | PC=LR | 实现 |
+| 0xA0 | `MUL RD, RA, RB` | R | 待定 | 乘积低32位 | 预留 |
+| 0xA1 | `MULH RD, RA, RB` | R | 待定 | 有符号乘积高32位 | 预留 |
+| 0xA2 | `MULHU RD, RA, RB` | R | 待定 | 无符号乘积高32位 | 预留 |
+| 0xA3 | `MULHSU RD, RA, RB` | R | 待定 | 有符号A乘无符号B的高32位 | 预留 |
+| 0xA4 | `DIV RD, RA, RB` | R | 待定 | 有符号除法 | 预留 |
+| 0xA5 | `DIVU RD, RA, RB` | R | 待定 | 无符号除法 | 预留 |
+| 0xA6 | `REM RD, RA, RB` | R | 待定 | 有符号取余 | 预留 |
+| 0xA7 | `REMU RD, RA, RB` | R | 待定 | 无符号取余 | 预留 |
+| 0xD0 | `MRS RD, SYS` | S | — | RD=SYS | 实现 |
+| 0xD1 | `MSR SYS, REG` | S | 显式写 FLAGS 时更新 | SYS=REG | 实现 |
+| 0xE0 | `HALT` | O | — | 停止，等待 RESET | 实现 |
+| 0xE1 | `IRET` | O | 恢复 | PC=EPC；恢复 FLAGS、STATUS | 实现 |
+| 0xE2 | `SYSCALL` | O | — | 主动触发同步异常 | 实现 |
+| 0xE3 | `WFI` | O | 待定 | 等待中断（未来） | 预留 |
+
+### 4.3 机器码示例
+
+| 汇编 | 机器码（32 位字） |
 |---|---|
-| 数据传送 | MOV, MOVL, MOVH |
-| 算术 | ADD, SUB, ADDI, SUBI |
-| 逻辑 | AND, OR, XOR, NOT, ANDI, ORI, XORI |
-| 移位 | SHL, SHR, SAR |
-| 比较 | CMP, CMPI |
-| 读取 | LDW, LDH, LDB, LDHU, LDBU |
-| 写入 | STW, STH, STB |
-| 跳转 | JMP, JMPR, JE, JNE, JLT, JLE, JGT, JGE, JLTU, JLEU, JGTU, JGEU |
-| 函数调用 | CALL, RET |
-| 系统寄存器 | MRS, MSR |
-| 系统控制 | NOP, HALT, IRET |
-| 乘除法（预留） | MUL, MULH, MULHU, DIV, DIVU, REM, REMU |
+| NOP | 00000000 |
+| MOV R1, R2 | 00002101 |
+| MOVL R3, 0x5678 | 56780302 |
+| MOVH R3, 0x1234 | 12340303 |
+| ADD R1, R2, R3 | 00032110 |
+| ADDI R1, R2, -1 | FFFF2111 |
+| STW R1, [R2+8] | 00082170 |
 
-第一版乘除法不实现；访存可先实现 LDW/STW，再补齐字节和半字访问。此前讨论过 JZ/JNZ/JC/JNC，最终是否独立编码或作为别名仍待确定。上述列表是候选，不代表最终完整指令清单。
+小端存储示例：ADD R1,R2,R3 的四字节为 10 21 03 00（从低地址到高地址）。
 
 ## 5. 立即数与数据通路
 
@@ -89,7 +187,7 @@ Opcode 固定在 `[7:0]`，8 bit，共 256 个编码。寄存器运算与立即�
 | 10 | IMM16 左移 16 位 |
 | 11 | OFFSET24 符号扩展后左移 2 位 |
 
-ADDI、SUBI、CMPI、访存偏移用符号扩展；ANDI、ORI、XORI、MOVL 用零扩展；JMP/CALL 相对偏移用模式 11。
+ADDI、SUBI、ADDCI、SUBCI、CMPI、访存偏移用符号扩展；ANDI、ORI、XORI、TESTI、MOVL 及立即数移位用零扩展；相对跳转/CALL 用模式 11。
 
 完整 32 位常量使用两条指令：
 
@@ -108,7 +206,7 @@ FLAGS 暂定 32 bit，低四位：bit0=Z、bit1=N、bit2=C、bit3=V；其余保�
 - C：加法进位；减法时 1 表示无借位。
 - V：有符号运算溢出。
 - CMP/CMPI 执行减法并更新 FLAGS，不写通用寄存器。
-- ADD/SUB 更新 FLAGS；逻辑运算更新 Z/N，C/V 暂定保持；移位更新 Z/N/C，V 暂定保持。MOV、访存、跳转不更新 FLAGS。逐条精确规则（特别是移位量为零及立即数变体）待定。
+- ADD、SUB、ADDC、SUBC、NEG 及立即数变体更新 Z/N/C/V；CMP 同减法。逻辑运算及 TEST 更新 Z/N，保持 C/V；移位更新 Z/N/C，保持 V。移位数量取低 5 位，立即数移位的其他位必须为零。C 保存最后移出的 bit，移位量为零时保持 C，仍更新 Z/N。MOV、访存、跳转不更新 FLAGS。
 
 | 条件 | 判定 |
 |---|---|
@@ -117,6 +215,7 @@ FLAGS 暂定 32 bit，低四位：bit0=Z、bit1=N、bit2=C、bit3=V；其余保�
 | JLE / JGT | Z=1 或 N≠V / Z=0 且 N=V |
 | JLTU / JGEU | C=0 / C=1 |
 | JLEU / JGTU | C=0 或 Z=1 / C=1 且 Z=0 |
+| JC / JNC | C=1 / C=0 |
 
 ## 7. PC、跳转与函数调用
 
@@ -134,7 +233,7 @@ func:
     RET
 ```
 
-CALL 暂按相对跳转设计；是否另外提供间接 CALL 待定。
+CALL 为相对跳转；CALLR 读取 RA 作为目标，也将 PC+4 写入 LR。
 
 ## 8. 内存与总线
 
@@ -196,7 +295,20 @@ IF -> ID -> EX -> MEM -> WB -> IF
 | STATUS | 32 | 中断使能、特权模式等 |
 | CAUSE | 32 | 中断/异常原因 |
 
-PC 单独维护；是否通过 MRS/MSR 暴露 PC，以及系统寄存器编号、访问权限和保留位规则尚待确定。MRS/MSR 使用独立的系统寄存器寻址空间。
+PC 单独维护，不映射为系统寄存器。MRS/MSR 使用独立的系统寄存器寻址空间。已确认的编号如下：
+
+| SYS | 名称 |
+|---|---|
+| 00 | STATUS |
+| 01 | FLAGS |
+| 02 | EPC |
+| 03 | EFLAGS |
+| 04 | IVEC |
+| 05 | CAUSE |
+| 06 | ESTATUS |
+| 07–FF | 保留 |
+
+ESTATUS 保存进入异常前的 STATUS，32 位。访问权限和位定义的补充约定见第 12 节。
 
 中断采用单 IRQ 输入、上升沿触发，IRQ_PENDING 挂起锁存。IE 关闭时也能记录请求；指令完成时检查挂起与 IE，响应时清除挂起；若同一周期出现新边沿则优先保留。高电平持续不重复触发。异步 IRQ 须同步，过短脉冲可能漏检，单挂起位不能累计事件次数。
 
@@ -204,14 +316,57 @@ PC 单独维护；是否通过 MRS/MSR 暴露 PC，以及系统寄存器编号�
 
 ## 11. 复位
 
-高电平有效同步复位；PC=00000000，FLAGS/EPC/EFLAGS/IVEC/CAUSE=0，STATUS 为内核模式且中断关闭，清除 IRQ_PENDING 和内部执行状态。R0～R15 不强制清零，由启动程序初始化。复位取消内部尚未完成的指令，已完成的外部写入不撤销；未完成总线请求的取消行为须与总线协议一致。
+高电平有效同步复位；PC=00000000，FLAGS/EPC/EFLAGS/IVEC/CAUSE=0，STATUS 为内核模式且中断关闭，ESTATUS=0，清除 IRQ_PENDING 和内部执行状态。R0～R15 不强制清零，由启动程序初始化。复位取消内部尚未完成的指令，已完成的外部写入不撤销；未完成总线请求的取消行为须与总线协议一致。
 
-## 12. 下一步（未完成）
+## 12. 实现前补充约定（本轮拟定，尚待电路验证）
 
-1. 正式分配每条指令的 Opcode，并建立指令合法位掩码、格式、语义和 FLAGS 更新规则。
-2. 明确系统寄存器地址、STATUS 位定义、异常原因编码及中断返回语义。
-3. 完善总线握手和子字访问规则，定义异常与复位边界。
-4. 根据 ISA 定义设计译码控制字、立即数生成器、PC 控制器和固定五阶段状态机。
-5. 编写汇编器、指令级参考测试，逐步完成 Logisim 电路和 FPGA 实现。
+这些细节是为避免硬件和汇编器各自解释而给出的建议，不改变已确认的 Opcode、基本格式和五阶段架构。
 
-文档暂作为独立 Markdown 保存；未来计划由 Logisim 工程内 README 功能直接管理。当前未修改 Logisim 源码，也未验证上述规范的电路实现。
+### 12.1 运算与控制字
+
+- 加法使用足够宽的中间结果，C 为无符号进位；减法含 SUBC 用 C=1 表示无借位。V 根据精确有符号结果是否超出 [-2^31, 2^31-1] 判定，必须包含进位/借位输入。NEG 等价于 0-A。Z/N 根据截断后的 32 位结果判断。
+- FLAGS 更新采用 4 位写掩码（Z/N/C/V），不是仅一个总写使能，避免逻辑和移位误改保留标志。
+- 两个读地址选择：A 可选 RA、REG/RD、固定 R14；B 可选 RB、REG/RD。写地址可选 RD、固定 R14。MSR 从 REG 读取；MOVH 读取旧 RD；STORE 从 BASE 与 REG 分别读取地址基数和写入数据。CALLR 即使 RA=R14 也使用旧 LR 作为目标。
+- 译码控制字的列与实际 ALU 编号尚未冻结。建议至少有 VALID、RESERVED_MASK、ALU_OP、A_SEL、B_SEL、IMM_MODE、REG_WE、WD_SEL、WB_SEL、FLAGS_MASK、MEM_CMD、MEM_SIZE、LOAD_UNSIGNED、BRANCH_COND、PC_SEL、SYS_CMD、SPECIAL；字段宽度按实际硬件确定。CTRL 指令位域保持固定提取，不需要每 Opcode 一套位域定义。
+- 现有 ALU 需支持 ADDC/SUBC、移位移出位、MOVH 合并（可用独立简单组合逻辑）。通用寄存器组需从当前原型扩为 16×32，保持 2R1W。
+- 固定五阶段可锁存 IR、操作数 A/B、IMM、EX_RESULT、MEM_DATA、候选 next_PC 与候选 FLAGS。PC 在正常 WB 才提交更新；跳转目标必须先检查对齐。EX 可通过一个 ALU 计算目标，PC+4 可用专用加法器，避免 CALL 同时要求两次 ALU 运算。
+- HALT 正常完成后停止取指，只允许 RESET 退出；WFI 暂未实现。
+
+### 12.2 总线及子字访问
+
+建议 ADDR 保留真实字节地址，32 位数据线按对齐字地址组织（lane 0 对应最低地址）。为避免新增读宽度引脚，建议 WSTRB 在读和写事务均表示有效字节 lane（名字保持原样，读时也有效）；IF 使用 1111。若外设控制器坚持 WSTRB 仅写有效，应改用独立读 lane 信号，而不是让字节读触发不应发生的 MMIO 副作用。
+
+- byte mask = 1 << ADDR[1:0]；halfword mask = 3 << ADDR[1:0]；word mask = 15。写数据按地址低两位左移 8×lane，读数据右移同样位数后截取并扩展。对齐检查通过后才允许发 REQ。
+- REQ=1 且 READY=1 的上升沿完成一次请求；ERR 仅在该完成沿有效，ERR=1 表示失败。成功写入仅在完成沿提交一次，等待期间不得重复写入；失败事务不应产生写副作用。未映射区域或不支持的 MMIO 宽度由从设备返回 ERR。
+- 等待期间 ADDR/WDATA/WSTRB/WE 保持稳定；完成后 REQ 撤销。RESET 同步取消未完成请求，CPU 与从设备共享取消规则；已完成写入不可撤销。
+
+### 12.3 系统状态及异常
+
+建议 STATUS bit0=IE；bit1=MODE（0 内核、1 用户，第一版只允许 0）；其余位保留为零。FLAGS/EFLAGS 仅低四位有效。ESTATUS 与 STATUS 同布局。保留位读取零，MSR 写入时屏蔽保留位；第一版尝试设置用户模式触发非法指令异常。CAUSE 建议只读；未定义 SYS 编号或非法写入触发非法指令异常。EPC/IVEC 写入地址须自然对齐，否则地址未对齐异常。
+
+| CAUSE 建议编码 | 原因 |
+|---|---|
+| 0x00000000 | 复位 / 无记录 |
+| 0x00000001 | 非法或未实现指令 |
+| 0x00000002 | 指令地址未对齐 |
+| 0x00000003 | 数据地址未对齐 |
+| 0x00000004 | 取指总线错误 |
+| 0x00000005 | 读数据总线错误 |
+| 0x00000006 | 写数据总线错误 |
+| 0x00000007 | SYSCALL |
+| 0x80000000 | 外部 IRQ |
+
+- 通过内部 TRAP_ACTIVE 锁存禁止嵌套；同步异常优先于外部 IRQ。普通故障在提交前进入统一入口，EPC 保存故障指令 PC，SYSCALL 保存 PC+4；IRQ 保存已完成指令的实际 next_PC（含跳转）。IRQ 保存提交后的 FLAGS/STATUS。
+- 进入异常原子保存 EPC/EFLAGS/ESTATUS，写 CAUSE，关闭 IE，进入内核模式，PC=IVEC。同步异常不受 IE 屏蔽。IRQ 只在正常指令提交边界受理，挂起请求仅在实际受理 IRQ 时清除。
+- IRET 只允许 TRAP_ACTIVE=1 时执行，原子恢复 PC、FLAGS、STATUS 并清除 TRAP_ACTIVE。若恢复 IE 后有挂起请求，可在该提交边界立即受理，保存恢复后的上下文。处理程序内部再发生同步异常时建议进入故障停止态，仅 RESET 退出，防止覆盖唯一的异常现场。
+- IRQ 采用同步后的上升沿置位，置位优先于清除；异步输入脉冲需满足同步采样条件。RESET 清零挂起及同步链；若复位结束后 IRQ 已高，允许同步链检测到一次上升沿。
+
+## 13. 检查结果与实施顺序
+
+本次用脚本检查 Opcode 重复、助记符重复、编码范围与保留掩码低八位；全部通过。60 条目标指令均可在双读单写寄存器组上表达，每条最多写一个 GPR；CALL/CALLR 同时更新独立 PC，不需要增加 GPR 写端口。共享总线在 IF/MEM 分阶段访问，不需要指令/数据同时请求。
+
+仍未验证：实际 ALU 功能编号与进位行为、Logisim 译码器/状态机、总线时序、精确异常和硬件资源/频率；乘除法、循环移位和 WFI 暂不实现。上述补充约定需在画电路前确认，具体控制字编码待数据通路确定。
+
+实施建议：先完成寄存器组、PC/IR、ALU 与立即数生成器；再实现固定五阶段和基础 MOV/ADD/NOP；接入统一总线、LDW/STW；完成跳转、FLAGS、子字访存；最后实现系统寄存器及中断异常，配套汇编器与指令级测试。第一版功能跑通前不追求流水线。
+
+本文件仍为独立 Markdown，未来可由 Logisim 工程内 README 功能管理。本次只更新文档，不修改 Logisim 源码或电路。
