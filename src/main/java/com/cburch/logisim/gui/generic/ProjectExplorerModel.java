@@ -65,10 +65,14 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
     return view;
   }
 
+  LogisimFile projectFile() {
+    return proj == null ? null : proj.getLogisimFile();
+  }
+
   Node<Tool> findTool(Tool tool) {
     final var root = (Node<?>) getRoot();
     if (root == null || tool == null) return null;
-    final var en = root.depthFirstEnumeration();
+    final var en = root.breadthFirstEnumeration();
     while (en.hasMoreElements()) {
       final var node = (Node<?>) en.nextElement();
       if (node.getValue() == tool) {
@@ -234,7 +238,7 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
 
   private void setLogisimFile(LogisimFile file) {
     final var oldRoot = (Node<?>) getRoot();
-    oldRoot.decommission();
+    if (oldRoot != null) oldRoot.decommission();
     setRoot(
         (file == null)
             ? null
@@ -292,7 +296,7 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
           return;
         }
         final var indices = new int[] {index};
-        final var items = new Object[] {this.getUserObject()};
+        final var items = new Object[] {this};
         model.fireTreeNodesChanged(this, parent.getPath(), indices, items);
       }
     }

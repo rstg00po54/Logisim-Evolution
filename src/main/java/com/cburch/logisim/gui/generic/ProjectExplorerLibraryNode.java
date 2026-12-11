@@ -220,6 +220,14 @@ public class ProjectExplorerLibraryNode extends ProjectExplorerModel.Node<Librar
       case LibraryEvent.ADD_LIBRARY:
       case LibraryEvent.REMOVE_LIBRARY:
         buildChildren();
+        if (projectRoot) {
+          final var nodes = breadthFirstEnumeration();
+          while (nodes.hasMoreElements()) {
+            if (nodes.nextElement() instanceof ProjectExplorerToolNode node) {
+              node.scheduleRefresh();
+            }
+          }
+        }
         break;
       default:
         fireStructureChanged();

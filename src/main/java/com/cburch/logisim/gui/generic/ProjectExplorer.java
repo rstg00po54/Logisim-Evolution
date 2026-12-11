@@ -327,11 +327,16 @@ public class ProjectExplorer extends JTree implements LocaleListener {
             }
             final var font = viewed ? new Font(plainFont.getFontName(), Font.BOLD, plainFont.getSize()) : plainFont;
             label.setFont(font);
-            label.setText(
-                highlightFilterMatches(
-                    viewed ? tool.getDisplayName() + " " + FontUtil.getDisplayableString(font, CURRENT_VIEW_SUFFIX_UNICODE, CURRENT_VIEW_SUFFIX) : tool.getDisplayName(), selected));
+            final String name = tool.getDisplayName()
+                + (toolNode.isReference() && toolNode.getInstanceCount() > 1
+                    ? " ×" + toolNode.getInstanceCount() : "");
+            label.setText(highlightFilterMatches(
+                viewed ? name + " " + FontUtil.getDisplayableString(font, CURRENT_VIEW_SUFFIX_UNICODE, CURRENT_VIEW_SUFFIX) : name, selected));
             label.setIcon(new ToolIcon(tool));
-            label.setToolTipText(tool.getDescription());
+            label.setToolTipText(toolNode.isReference()
+                ? tool.getDisplayName() + " — shared circuit definition ("
+                    + toolNode.getInstanceCount() + " instances)"
+                : tool.getDescription());
 
             if (viewed) {
               label.setForeground(ColorUtil.getThemeAccentColor());
@@ -365,7 +370,16 @@ public class ProjectExplorer extends JTree implements LocaleListener {
       if (e.isPopupTrigger()) {
         final var path = getPathForLocation(e.getX(), e.getY());
         if (path != null && listener != null) {
-          final var menu = listener.menuRequested(new Event(path));
+          final javax.swing.JPopupMenu menu;
+          if (path.getLastPathComponent() instanceof ProjectExplorerToolNode node
+              && node.isReference()) {
+            menu = new javax.swing.JPopupMenu();
+            final var open = new javax.swing.JMenuItem("Open circuit definition");
+            open.addActionListener(action -> listener.doubleClicked(new Event(path)));
+            menu.add(open);
+          } else {
+            menu = listener.menuRequested(new Event(path));
+          }
           if (menu != null) {
             menu.show(ProjectExplorer.this, e.getX(), e.getY());
           }
@@ -412,7 +426,9 @@ public class ProjectExplorer extends JTree implements LocaleListener {
     public void keyPressed(KeyEvent e) {
       if (e.getKeyCode() == KeyEvent.VK_F2) {
         final var path = getSelectionPath();
-        if (path != null && listener != null) {
+        if (path != null && listener != null
+            && !(path.getLastPathComponent() instanceof ProjectExplorerToolNode node
+                && node.isReference())) {
           listener.renameRequested(new Event(path));
         }
       }
