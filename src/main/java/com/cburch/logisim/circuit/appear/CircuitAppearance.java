@@ -24,13 +24,15 @@ import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Location;
 import com.cburch.draw.shapes.ImageShape;
-import com.cburch.draw.shapes.Text;
 import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.InstanceComponent;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.prefs.AppPreferences;
+import com.cburch.logisim.util.GraphicsUtil;
 import com.cburch.logisim.util.EventSourceWeakSupport;
 import com.cburch.logisim.util.ImageUtil;
+import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.util.ArrayList;
@@ -313,22 +315,6 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
     }
     final var isPrintView = painter.isPrintView();
     final var shapes = getObjectsFromBottom();
-    // Custom appearance labels are ordinary Text objects. Resolve their widths
-    // against the actual pins at paint time without changing saved artwork.
-    final var pinWidths = new HashMap<String, Integer>();
-    if (!isDefaultAppearance()) {
-      for (final var shape : shapes) {
-        if (shape instanceof AppearancePort port) {
-          final var pin = port.getPin();
-          final var label = pin.getAttributeValue(StdAttr.LABEL);
-          final var width = pin.getAttributeValue(StdAttr.WIDTH);
-          if (label != null && !label.isBlank() && width != null) {
-            pinWidths.merge(label, width.getWidth(),
-                (first, second) -> first.equals(second) ? first : -1);
-          }
-        }
-      }
-    }
     for (final var shape : shapes) {
       if (!(shape instanceof AppearanceElement)) {
         final var dup = g.create();
@@ -346,14 +332,50 @@ public class CircuitAppearance extends Drawing implements AttributeListener {
           dynEl.paintDynamic(dup, state);
           if (shape instanceof DynamicElementWithPoker dynElWithPoker)
             dynElWithPoker.setAnchor(offset);
-        } else if (shape instanceof Text text && pinWidths.containsKey(text.getText())
-            && pinWidths.get(text.getText()) > 0) {
-          final var annotated = text.clone();
-          annotated.setText(text.getText() + ":" + pinWidths.get(text.getText()));
-          annotated.paint(dup, null);
         } else shape.paint(dup, null);
         dup.dispose();
       }
+    }
+    // Draw widths from actual appearance ports, including unlabeled pins and
+    // symbols whose visible labels are independently drawn artwork.
+    final var body = getOffsetBounds();
+    final int left = body.getX() + offset.getX();
+    final int top = body.getY() + offset.getY();
+    final int right = left + body.getWidth();
+    final int bottom = top + body.getHeight();
+    final var widthGraphics = g.create();
+    try {
+      final boolean dark = !isPrintView
+          && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+      widthGraphics.setColor(dark ? new Color(0xb8c1c8) : new Color(0x505862));
+      widthGraphics.setFont(widthGraphics.getFont().deriveFont(7.0f));
+      for (final var shape : shapes) {
+        if (!(shape instanceof AppearancePort port) || port.getPin() == null) continue;
+        final var width = port.getPin().getAttributeValue(StdAttr.WIDTH);
+        if (width == null) continue;
+        final var loc = port.getLocation();
+        final int x = loc.getX();
+        final int y = loc.getY();
+        final int dl = Math.abs(x - left);
+        final int dr = Math.abs(x - right);
+        final int dt = Math.abs(y - top);
+        final int db = Math.abs(y - bottom);
+        final int nearest = Math.min(Math.min(dl, dr), Math.min(dt, db));
+        final String label = width.getWidth() + "b";
+        if (nearest == dl) {
+          GraphicsUtil.drawText(widthGraphics, label, x - 4, y - 3,
+              GraphicsUtil.H_RIGHT, GraphicsUtil.V_BASELINE);
+        } else if (nearest == dr) {
+          GraphicsUtil.drawText(widthGraphics, label, x + 4, y - 3,
+              GraphicsUtil.H_LEFT, GraphicsUtil.V_BASELINE);
+        } else {
+          GraphicsUtil.drawText(widthGraphics, label, x + 4, y + (nearest == dt ? -3 : 3),
+              GraphicsUtil.H_LEFT, nearest == dt
+                  ? GraphicsUtil.V_BASELINE : GraphicsUtil.V_TOP);
+        }
+      }
+    } finally {
+      widthGraphics.dispose();
     }
     g.translate(offset.getX(), offset.getY());
     if (rotate != 0.0) {
