@@ -30,6 +30,7 @@ import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.tools.key.BitWidthConfigurator;
 import com.cburch.logisim.util.GraphicsUtil;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 
@@ -65,8 +66,8 @@ public class Tunnel extends InstanceFactory {
     }
   }
 
-  static final int MARGIN = 3;
-  static final int ARROW_MARGIN = 5;
+  static final int MARGIN = 1;
+  static final int ARROW_MARGIN = 4;
   static final int ARROW_DEPTH = 4;
   static final int ARROW_MIN_WIDTH = 16;
   static final int ARROW_MAX_WIDTH = 20;
@@ -86,9 +87,8 @@ public class Tunnel extends InstanceFactory {
     int halign = attrs.getLabelHAlign();
     int valign = attrs.getLabelVAlign();
 
-    int minDim = ARROW_MIN_WIDTH - 2 * MARGIN;
-    int bw = Math.max(minDim, textWidth);
-    int bh = Math.max(minDim, textHeight);
+    int bw = Math.max(4, textWidth);
+    int bh = Math.max(4, textHeight);
     int bx;
     int by;
     bx = switch (halign) {
@@ -103,11 +103,15 @@ public class Tunnel extends InstanceFactory {
     };
 
     if (g != null) {
-      GraphicsUtil.drawText(
-          g, label, bx + bw / 2, by + bh / 2, GraphicsUtil.H_CENTER, GraphicsUtil.V_CENTER_OVERALL);
+      GraphicsUtil.drawVisualCenteredText(g, label, bx + bw / 2.0, by + bh / 2.0);
+      if (!label.isEmpty()) {
+        GraphicsUtil.switchToWidth(g, 1);
+        g.drawLine(bx, by + bh, bx + bw, by + bh);
+      }
     }
 
-    return Bounds.create(bx, by, bw, bh).expand(MARGIN).add(0, 0);
+    return Bounds.create(bx, by, bw, bh).expand(MARGIN)
+        .add(Bounds.create(-2, -2, 4, 4));
   }
 
   //
@@ -140,12 +144,19 @@ public class Tunnel extends InstanceFactory {
     return new TunnelAttributes();
   }
 
+  // Render the normal default label more compactly without overriding a
+  // deliberately customized font stored in an existing project.
+  private static Font displayFont(TunnelAttributes attrs) {
+    final var font = attrs.getFont();
+    return font.equals(StdAttr.DEFAULT_LABEL_FONT) ? font.deriveFont(8.0f) : font;
+  }
+
   @Override
   public Bounds getOffsetBounds(AttributeSet attrsBase) {
     TunnelAttributes attrs = (TunnelAttributes) attrsBase;
     Bounds bds = attrs.getOffsetBounds();
     if (bds == null) {
-      int ht = attrs.getFont().getSize();
+      int ht = displayFont(attrs).getSize();
       int wd = ht * attrs.getLabel().length() / 2;
       bds = computeBounds(attrs, wd, ht, null, "");
       attrs.setOffsetBounds(bds);
@@ -173,66 +184,31 @@ public class Tunnel extends InstanceFactory {
   //
   @Override
   public void paintGhost(InstancePainter painter) {
-    TunnelAttributes attrs = (TunnelAttributes) painter.getAttributeSet();
-    Direction facing = attrs.getFacing();
-    String label = attrs.getLabel();
+    final var attrs = (TunnelAttributes) painter.getAttributeSet();
+    final var facing = attrs.getFacing();
+    final var label = attrs.getLabel();
+    final var g = painter.getGraphics().create();
+    try {
+      g.setFont(displayFont(attrs));
+      final FontMetrics fm = g.getFontMetrics();
+      final Bounds bds = computeBounds(attrs, fm.stringWidth(label),
+          fm.getAscent() + fm.getDescent(), g, label);
+      if (attrs.setOffsetBounds(bds)) {
+        final Instance instance = painter.getInstance();
+        if (instance != null) instance.recomputeBounds();
+      }
 
-    Graphics g = painter.getGraphics();
-    g.setFont(attrs.getFont());
-    FontMetrics fm = g.getFontMetrics();
-    Bounds bds =
-        computeBounds(attrs, fm.stringWidth(label), fm.getAscent() + fm.getDescent(), g, label);
-    if (attrs.setOffsetBounds(bds)) {
-      Instance instance = painter.getInstance();
-      if (instance != null) instance.recomputeBounds();
+      // A tunnel is a named connection, not an input/output arrow.
+      // Use a small open terminal and a short stub toward the label.
+      GraphicsUtil.switchToWidth(g, 1);
+      g.drawOval(-2, -2, 4, 4);
+      if (facing == Direction.NORTH) g.drawLine(0, 2, 0, ARROW_MARGIN);
+      else if (facing == Direction.SOUTH) g.drawLine(0, -2, 0, -ARROW_MARGIN);
+      else if (facing == Direction.EAST) g.drawLine(-2, 0, -ARROW_MARGIN, 0);
+      else g.drawLine(2, 0, ARROW_MARGIN, 0);
+    } finally {
+      g.dispose();
     }
-
-    int x0 = bds.getX();
-    int y0 = bds.getY();
-    int x1 = x0 + bds.getWidth();
-    int y1 = y0 + bds.getHeight();
-    int mw = ARROW_MAX_WIDTH / 2;
-    int[] xp;
-    int[] yp;
-    if (facing == Direction.NORTH) {
-      int yb = y0 + ARROW_DEPTH;
-      if (x1 - x0 <= ARROW_MAX_WIDTH) {
-        xp = new int[] {x0, 0, x1, x1, x0};
-        yp = new int[] {yb, y0, yb, y1, y1};
-      } else {
-        xp = new int[] {x0, -mw, 0, mw, x1, x1, x0};
-        yp = new int[] {yb, yb, y0, yb, yb, y1, y1};
-      }
-    } else if (facing == Direction.SOUTH) {
-      int yb = y1 - ARROW_DEPTH;
-      if (x1 - x0 <= ARROW_MAX_WIDTH) {
-        xp = new int[] {x0, x1, x1, 0, x0};
-        yp = new int[] {y0, y0, yb, y1, yb};
-      } else {
-        xp = new int[] {x0, x1, x1, mw, 0, -mw, x0};
-        yp = new int[] {y0, y0, yb, yb, y1, yb, yb};
-      }
-    } else if (facing == Direction.EAST) {
-      int xb = x1 - ARROW_DEPTH;
-      if (y1 - y0 <= ARROW_MAX_WIDTH) {
-        xp = new int[] {x0, xb, x1, xb, x0};
-        yp = new int[] {y0, y0, 0, y1, y1};
-      } else {
-        xp = new int[] {x0, xb, xb, x1, xb, xb, x0};
-        yp = new int[] {y0, y0, -mw, 0, mw, y1, y1};
-      }
-    } else {
-      int xb = x0 + ARROW_DEPTH;
-      if (y1 - y0 <= ARROW_MAX_WIDTH) {
-        xp = new int[] {xb, x1, x1, xb, x0};
-        yp = new int[] {y0, y0, y1, y1, 0};
-      } else {
-        xp = new int[] {xb, x1, x1, xb, xb, x0, xb};
-        yp = new int[] {y0, y0, y1, y1, mw, 0, -mw};
-      }
-    }
-    GraphicsUtil.switchToWidth(g, 2);
-    g.drawPolygon(xp, yp, xp.length);
   }
 
   @Override
