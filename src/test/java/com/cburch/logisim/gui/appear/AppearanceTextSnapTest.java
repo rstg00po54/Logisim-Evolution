@@ -69,4 +69,16 @@ class AppearanceTextSnapTest {
     assertEquals(Location.create(30, 40, false),
         PinTextShape.textAnchor(Bounds.create(9, 30, 43, 20)));
   }
+
+  @Test
+  void registerDisplaysCanStopAtHalfGridPositions() {
+    assertEquals(5, AppearanceSelection.snapRegisterCoordinate(3));
+    assertEquals(5, AppearanceSelection.snapRegisterCoordinate(7));
+    assertEquals(55, AppearanceSelection.snapRegisterCoordinate(54));
+    assertEquals(55, AppearanceSelection.snapRegisterCoordinate(56));
+    assertEquals(-5, AppearanceSelection.snapRegisterCoordinate(-3));
+    assertEquals(-55, AppearanceSelection.snapRegisterCoordinate(-56));
+    assertEquals(0, AppearanceSelection.snapRegisterCoordinate(2));
+    assertEquals(10, AppearanceSelection.snapRegisterCoordinate(8));
+  }
 }

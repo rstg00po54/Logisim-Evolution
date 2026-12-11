@@ -53,8 +53,8 @@ public class AppearanceSelection extends Selection {
         }
       }
       if (x != Integer.MAX_VALUE) {
-        dx = canvas.snapX(x + dx) - x;
-        dy = canvas.snapY(y + dy) - y;
+        dx = snapRegisterCoordinate(x + dx) - x;
+        dy = snapRegisterCoordinate(y + dy) - y;
       }
     }
     super.setMovingDelta(dx, dy);
@@ -105,6 +105,12 @@ public class AppearanceSelection extends Selection {
     }
     if (dx == 0 && dy == 0) return Location.create(0, 0, false);
     return Location.create(canvas.snapX(x + dx) - x, canvas.snapY(y + dy) - y, false);
+  }
+
+  // Register displays are artwork, not electrical ports. Allow half-grid
+  // placement without changing their size or the ten-unit port grid.
+  static int snapRegisterCoordinate(int value) {
+    return (int) (Math.round(value / 5.0) * 5);
   }
 
   private boolean shouldSnap(Collection<? extends CanvasObject> shapes) {

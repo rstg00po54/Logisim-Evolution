@@ -19,6 +19,7 @@ import com.cburch.draw.model.Handle;
 import com.cburch.draw.model.HandleGesture;
 import com.cburch.draw.shapes.Text;
 import com.cburch.logisim.std.wiring.PinTextShape;
+import com.cburch.logisim.std.memory.RegisterShape;
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Location;
@@ -462,7 +463,10 @@ public class SelectTool extends AbstractTool {
         canvas.getSelection().setHandleGesture(curGesture);
       }
       case MOVE_ALL -> {
-        if (ctrlPressed) {
+        // AppearanceSelection already snaps register displays on a finer grid.
+        // Do not quantize their drag to ten units before it receives the delta.
+        if (ctrlPressed && canvas.getSelection().getSelected().stream()
+            .noneMatch(RegisterShape.class::isInstance)) {
           var minX = Integer.MAX_VALUE;
           var minY = Integer.MAX_VALUE;
           final var selected = canvas.getSelection().getSelected();
