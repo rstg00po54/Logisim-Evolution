@@ -1,0 +1,521 @@
+/*
+ * Logisim-evolution - digital logic design tool and simulator
+ * Copyright by the Logisim-evolution developers
+ *
+ * This is free software released under GNU GPLv3 license
+ */
+
+package com.cburch.logisim.std.memory;
+
+import com.cburch.logisim.circuit.CircuitMutation;
+import com.cburch.logisim.data.Attribute;
+import com.cburch.logisim.data.AttributeSet;
+import com.cburch.logisim.data.Attributes;
+import com.cburch.logisim.data.BitWidth;
+import com.cburch.logisim.data.Bounds;
+import com.cburch.logisim.data.Value;
+import com.cburch.logisim.instance.Instance;
+import com.cburch.logisim.instance.InstanceFactory;
+import com.cburch.logisim.instance.InstancePainter;
+import com.cburch.logisim.instance.InstancePoker;
+import com.cburch.logisim.instance.InstanceState;
+import com.cburch.logisim.instance.InstanceStateImpl;
+import com.cburch.logisim.instance.Port;
+import com.cburch.logisim.prefs.AppPreferences;
+import com.cburch.logisim.util.GraphicsUtil;
+import com.cburch.logisim.util.StringGetter;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** Asynchronous, independently sized control-word outputs selected by CTRL. */
+public final class ControlTable extends InstanceFactory {
+  public static final String _ID = "ControlTable";
+
+  static final int MAX_COLUMNS = 64;
+  static final int MAX_ROWS = 256;
+  private static final int LEFT = 70;
+  private static final int CELL = 60;
+  private static final int ROW = 20;
+  private static final int TOP = 30;
+  private static final int BODY_TOP = -10;
+  private static final int FOOTER = 20;
+
+  static StringGetter label(String english, String chinese) {
+    return new StringGetter() {
+      @Override
+      public String toString() {
+        return "zh".equals(com.cburch.logisim.util.LocaleManager.getLocale().getLanguage())
+            ? chinese : english;
+      }
+    };
+  }
+
+  static final StringGetter DISPLAY = label("Control Table", "控制字表");
+
+  static final Attribute<BitWidth> CTRL_WIDTH = Attributes.forBitWidth(
+      "ctrlWidth", label("CTRL bits", "CTRL 位宽"), 1, 8);
+  static final Attribute<String> ROW_NAMES = Attributes.forString(
+      "rowNames", label("Row names (; separated)", "行名称（分号分隔）"));
+  static final Attribute<Boolean> SHOW_WIDTH = Attributes.forBoolean(
+      "showWidths", label("Show widths", "显示位宽"));
+  static final Attribute<Boolean> HIGHLIGHT = Attributes.forBoolean(
+      "highlightRow", label("Highlight active row", "高亮当前行"));
+
+  record Column(String name, int bits) {}
+
+  /** An immutable attribute value, so copies and undo do not share mutable data. */
+  record Columns(List<Column> items) {
+    Columns {
+      items = List.copyOf(items);
+      if (items.isEmpty() || items.size() > MAX_COLUMNS) {
+        throw new IllegalArgumentException("Expected 1 to 64 columns");
+      }
+      final var names = new HashSet<String>();
+      for (final var col : items) {
+        if (col.name().isBlank() || col.name().length() > 32
+            || col.name().contains(",") || col.name().contains(":")
+            || col.bits() < 1 || col.bits() > 32 || !names.add(col.name())) {
+          throw new IllegalArgumentException("Use unique name:width fields, width 1 to 32");
+        }
+      }
+    }
+
+    static Columns parse(String value) {
+      final var items = new ArrayList<Column>();
+      for (final var field : value.trim().split(",", -1)) {
+        final int colon = field.lastIndexOf(':');
+        if (colon < 1) throw new IllegalArgumentException("Example: RA:3,RB:3,WE:1");
+        items.add(new Column(field.substring(0, colon).trim(),
+            Integer.parseInt(field.substring(colon + 1).trim())));
+      }
+      return new Columns(items);
+    }
+
+    @Override
+    public String toString() {
+      final var fields = new ArrayList<String>();
+      for (final var col : items) fields.add(col.name() + ":" + col.bits());
+      return String.join(",", fields);
+    }
+  }
+
+  /** Sparse table: entries are stored as row,column=hex; omitted cells are zero. */
+  record Contents(Map<Integer, Long> entries) {
+    Contents {
+      entries = Map.copyOf(entries);
+    }
+
+    long get(int row, int col) {
+      return entries.getOrDefault(row * MAX_COLUMNS + col, 0L);
+    }
+
+    Contents with(int row, int col, long value) {
+      final var copy = new HashMap<>(entries);
+      final int key = row * MAX_COLUMNS + col;
+      if (value == 0) copy.remove(key);
+      else copy.put(key, value);
+      return new Contents(copy);
+    }
+
+    static Contents parse(String value) {
+      final var map = new HashMap<Integer, Long>();
+      if (!value.isBlank()) {
+        for (final var entry : value.split(";")) {
+          final var fields = entry.trim().split("[,=]", -1);
+          if (fields.length != 3) {
+            throw new IllegalArgumentException("Use row,column=hex; e.g. 0,4=1");
+          }
+          final int row = Integer.parseInt(fields[0].trim());
+          final int col = Integer.parseInt(fields[1].trim());
+          final long v = Long.parseUnsignedLong(fields[2].trim(), 16);
+          if (row < 0 || row >= MAX_ROWS || col < 0 || col >= MAX_COLUMNS
+              || Long.compareUnsigned(v, 0xffffffffL) > 0) {
+            throw new IllegalArgumentException("Table entry out of range");
+          }
+          final int key = row * MAX_COLUMNS + col;
+          if (v != 0) map.put(key, v);
+          else map.remove(key);
+        }
+      }
+      return new Contents(map);
+    }
+
+    @Override
+    public String toString() {
+      final var fields = new ArrayList<String>();
+      for (final var entry : new TreeMap<>(entries).entrySet()) {
+        final int key = entry.getKey();
+        fields.add((key / MAX_COLUMNS) + "," + (key % MAX_COLUMNS) + "="
+            + Long.toHexString(entry.getValue()));
+      }
+      return String.join(";", fields);
+    }
+  }
+
+  static final Attribute<Columns> COLUMNS = new Attribute<>(
+      "columns", label("Columns (name:bits)", "列配置（名称:位宽）")) {
+    @Override
+    public Columns parse(String value) {
+      return Columns.parse(value);
+    }
+  };
+  static final Attribute<Contents> CONTENTS = new Attribute<>(
+      "contents", label("Table data (hex)", "表格数据（十六进制）")) {
+    @Override
+    public Contents parse(String value) {
+      return Contents.parse(value);
+    }
+  };
+
+  public ControlTable() {
+    super(_ID, DISPLAY);
+    setAttributes(new Attribute<?>[] {CTRL_WIDTH, COLUMNS, ROW_NAMES,
+        SHOW_WIDTH, HIGHLIGHT, CONTENTS},
+        new Object[] {BitWidth.create(4), Columns.parse("RA:3,RB:3,WA:3,ALU:3,WE:1"),
+            "", true, true, new Contents(Map.of())});
+    setInstancePoker(Poker.class);
+  }
+
+  private static int rows(AttributeSet attrs) {
+    return 1 << attrs.getValue(CTRL_WIDTH).getWidth();
+  }
+
+  private static List<Column> columns(AttributeSet attrs) {
+    return attrs.getValue(COLUMNS).items();
+  }
+
+  private static int width(AttributeSet attrs) {
+    return LEFT + CELL * columns(attrs).size();
+  }
+
+  private static int bottom(AttributeSet attrs) {
+    return TOP + ROW * rows(attrs) + FOOTER;
+  }
+
+  private static long mask(int bits) {
+    return (1L << bits) - 1;
+  }
+
+  static long cell(AttributeSet attrs, int row, int col) {
+    return attrs.getValue(CONTENTS).get(row, col) & mask(columns(attrs).get(col).bits());
+  }
+
+  @Override
+  public Bounds getOffsetBounds(AttributeSet attrs) {
+    return Bounds.create(0, BODY_TOP, width(attrs), bottom(attrs) - BODY_TOP);
+  }
+
+  @Override
+  protected void configureNewInstance(Instance instance) {
+    instance.addAttributeListener();
+    updatePorts(instance);
+  }
+
+  private void updatePorts(Instance instance) {
+    final var attrs = instance.getAttributeSet();
+    final var cols = columns(attrs);
+    final var ports = new Port[cols.size() + 1];
+    ports[0] = new Port(0, 0, Port.INPUT, CTRL_WIDTH);
+    ports[0].setToolTip(label("CTRL row address", "CTRL 行地址"));
+    for (int col = 0; col < cols.size(); col++) {
+      final var field = cols.get(col);
+      ports[col + 1] = new Port(LEFT + col * CELL + CELL / 2, bottom(attrs),
+          Port.OUTPUT, field.bits());
+      ports[col + 1].setToolTip(com.cburch.logisim.util.StringUtil.constantGetter(
+          field.name() + ":" + field.bits()));
+    }
+    instance.setPorts(ports);
+  }
+
+  @Override
+  protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
+    if (attr == CTRL_WIDTH || attr == COLUMNS) {
+      updatePorts(instance);
+      instance.recomputeBounds();
+    }
+    instance.fireInvalidated();
+  }
+
+  private static int selected(InstanceState state) {
+    final var ctrl = state.getPortValue(0);
+    if (ctrl.getWidth() != state.getAttributeValue(CTRL_WIDTH).getWidth()
+        || !ctrl.isFullyDefined()) return -1;
+    return (int) ctrl.toLongValue();
+  }
+
+  @Override
+  public void propagate(InstanceState state) {
+    final var attrs = state.getAttributeSet();
+    final var cols = columns(attrs);
+    final var ctrl = state.getPortValue(0);
+    final int row = selected(state);
+    for (int col = 0; col < cols.size(); col++) {
+      final var bits = BitWidth.create(cols.get(col).bits());
+      final Value output;
+      if (row >= 0 && row < rows(attrs)) {
+        output = Value.createKnown(bits, cell(attrs, row, col));
+      } else if (ctrl.isErrorValue()) {
+        output = Value.createError(bits);
+      } else {
+        output = Value.createUnknown(bits);
+      }
+      state.setPort(col + 1, output, 1);
+    }
+  }
+
+  private static String hex(long value, int bits) {
+    return String.format(Locale.ROOT, "%0" + ((bits + 3) / 4) + "X", value);
+  }
+
+  private static void centered(Graphics g, String text, int x, int y, int maxWidth) {
+    final var old = g.getFont();
+    if (g.getFontMetrics().stringWidth(text) > maxWidth) {
+      final float size = old.getSize2D() * maxWidth / g.getFontMetrics().stringWidth(text);
+      g.setFont(old.deriveFont(Math.max(4.0f, size)));
+    }
+    GraphicsUtil.drawText(g, text, x, y, GraphicsUtil.H_CENTER, GraphicsUtil.V_CENTER);
+    g.setFont(old);
+  }
+
+  private static void paintBody(Graphics g, AttributeSet attrs, int active, boolean live,
+      boolean dark, Color outline) {
+    final var cols = columns(attrs);
+    final int rowCount = rows(attrs);
+    final int w = width(attrs);
+    final int end = bottom(attrs);
+    final var fg = dark ? new Color(0xe2e7e3) : Color.BLACK;
+    final var muted = dark ? new Color(0x9ab1a4) : new Color(0x52645a);
+    final var grid = dark ? new Color(0x31533e) : new Color(0xb3c3b8);
+    final var names = attrs.getValue(ROW_NAMES).split(";", -1);
+    final var clip = g.getClipBounds();
+    g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+    GraphicsUtil.switchToWidth(g, 1);
+
+    if (active >= 0 && active < rowCount && attrs.getValue(HIGHLIGHT)) {
+      g.setColor(dark ? new Color(0x19482b) : new Color(0xd7f0dc));
+      g.fillRect(1, TOP + active * ROW + 1, w - 1, ROW - 1);
+    }
+
+    g.setColor(outline);
+    g.drawRect(0, BODY_TOP, w, end - BODY_TOP);
+    g.setColor(fg);
+    centered(g, "CTRL", 22, 0, 40);
+    centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
+    g.setColor(grid);
+    g.drawLine(0, 10, w, 10);
+    g.drawLine(0, TOP, w, TOP);
+    g.drawLine(LEFT, 10, LEFT, end);
+    g.setColor(muted);
+    centered(g, "OP", LEFT / 2, 20, LEFT - 4);
+
+    for (int col = 0; col < cols.size(); col++) {
+      final int x = LEFT + col * CELL;
+      final int cx = x + CELL / 2;
+      final var field = cols.get(col);
+      g.setColor(grid);
+      if (col > 0) g.drawLine(x, 10, x, end);
+      g.setColor(fg);
+      centered(g, field.name(), cx, attrs.getValue(SHOW_WIDTH) ? 15 : 20, CELL - 4);
+      if (attrs.getValue(SHOW_WIDTH)) {
+        g.setColor(muted);
+        centered(g, field.bits() + "b", cx, 25, CELL - 4);
+      }
+    }
+
+    final int first = clip == null ? 0 : Math.max(0, (clip.y - TOP) / ROW);
+    final int last = clip == null ? rowCount :
+        Math.min(rowCount, Math.max(0, (clip.y + clip.height - TOP) / ROW + 1));
+    for (int row = first; row < last; row++) {
+      final int y = TOP + row * ROW;
+      g.setColor(grid);
+      g.drawLine(0, y + ROW, w, y + ROW);
+      g.setColor(row == active && dark ? new Color(0xa4ffaf) : fg);
+      g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+      final String name = row < names.length ? names[row].trim() : "";
+      final String prefix = (row == active ? "> " : "") + hex(row,
+          attrs.getValue(CTRL_WIDTH).getWidth());
+      centered(g, name.isEmpty() ? prefix : prefix + " " + name, LEFT / 2,
+          y + ROW / 2, LEFT - 4);
+      g.setFont(new Font("Monospaced", Font.PLAIN, 10));
+      for (int col = 0; col < cols.size(); col++) {
+        centered(g, hex(cell(attrs, row, col), cols.get(col).bits()),
+            LEFT + col * CELL + CELL / 2, y + ROW / 2, CELL - 4);
+      }
+    }
+
+    g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+    g.setColor(muted);
+    centered(g, "OUT", LEFT / 2, end - FOOTER / 2, LEFT - 4);
+    g.setFont(new Font("Monospaced", Font.PLAIN, 10));
+    for (int col = 0; col < cols.size(); col++) {
+      final int bits = cols.get(col).bits();
+      g.setColor(active >= 0 && dark ? new Color(0xa4ffaf) : fg);
+      final String value = live && active >= 0 ? hex(cell(attrs, active, col), bits)
+          : "?".repeat((bits + 3) / 4);
+      centered(g, value, LEFT + col * CELL + CELL / 2, end - FOOTER / 2, CELL - 4);
+    }
+  }
+
+  @Override
+  public void paintInstance(InstancePainter painter) {
+    final var g = painter.getGraphics().create();
+    try {
+      final var loc = painter.getLocation();
+      g.translate(loc.getX(), loc.getY());
+      final boolean live = painter.getShowState();
+      paintBody(g, painter.getAttributeSet(), live ? selected(painter) : -1, live,
+          !painter.isPrintView() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get()),
+          new Color(AppPreferences.COMPONENT_COLOR.get()));
+    } finally {
+      g.dispose();
+    }
+    painter.drawPorts();
+  }
+
+  @Override
+  public void paintGhost(InstancePainter painter) {
+    final var g = painter.getGraphics().create();
+    try {
+      final var attrs = painter.getAttributeSet();
+      GraphicsUtil.switchToWidth(g, 1);
+      g.drawRect(0, BODY_TOP, width(attrs), bottom(attrs) - BODY_TOP);
+      GraphicsUtil.drawCenteredText(g, "Control Table", width(attrs) / 2, 0);
+    } finally {
+      g.dispose();
+    }
+  }
+
+  @Override
+  public void paintIcon(InstancePainter painter) {
+    final var g = painter.getGraphics();
+    g.drawRect(2, 3, 15, 12);
+    g.drawLine(2, 7, 17, 7);
+    g.drawLine(2, 11, 17, 11);
+    g.drawLine(7, 3, 7, 15);
+    g.drawLine(12, 3, 12, 15);
+  }
+
+  /** Poke a bit to toggle it; select wider cells and type hexadecimal or use up/down. */
+  public static final class Poker extends InstancePoker {
+    private int row = -1;
+    private int col = -1;
+    private boolean fresh = true;
+
+    private boolean valid(AttributeSet attrs) {
+      return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size();
+    }
+
+    private boolean select(InstanceState state, MouseEvent e) {
+      final var loc = state.getInstance().getLocation();
+      final int x = e.getX() - loc.getX() - LEFT;
+      final int y = e.getY() - loc.getY() - TOP;
+      row = y < 0 ? -1 : y / ROW;
+      col = x < 0 ? -1 : x / CELL;
+      fresh = true;
+      return valid(state.getAttributeSet());
+    }
+
+    @Override
+    public boolean init(InstanceState state, MouseEvent e) {
+      return select(state, e);
+    }
+
+    @Override
+    public void mousePressed(InstanceState state, MouseEvent e) {
+      select(state, e);
+    }
+
+    @Override
+    public void mouseReleased(InstanceState state, MouseEvent e) {
+      final var attrs = state.getAttributeSet();
+      if (!valid(attrs)) return;
+      final var loc = state.getInstance().getLocation();
+      final int x = e.getX() - loc.getX() - LEFT;
+      final int y = e.getY() - loc.getY() - TOP;
+      if (x >= 0 && y >= 0 && x / CELL == col && y / ROW == row
+          && columns(attrs).get(col).bits() == 1) {
+        set(state, cell(attrs, row, col) ^ 1L);
+      }
+    }
+
+    private void set(InstanceState state, long value) {
+      final var attrs = state.getAttributeSet();
+      if (!valid(attrs)) return;
+      final var proj = state.getProject();
+      if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var circ = impl.getCircuitState().getCircuit();
+      final var comp = state.getInstance().getComponent();
+      final long v = value & mask(columns(attrs).get(col).bits());
+      final var old = attrs.getValue(CONTENTS);
+      final var next = old.with(row, col, v);
+      if (old.equals(next)) return;
+      final var mutation = new CircuitMutation(circ);
+      mutation.set(comp, CONTENTS, next);
+      proj.doAction(mutation.toAction(label("Edit control table", "编辑控制字表")));
+      state.fireInvalidated();
+      proj.repaintCanvas();
+    }
+
+    @Override
+    public void keyTyped(InstanceState state, KeyEvent e) {
+      final var attrs = state.getAttributeSet();
+      if (!valid(attrs)) return;
+      final int digit = Character.digit(e.getKeyChar(), 16);
+      if (digit < 0) return;
+      final long old = fresh ? 0 : cell(attrs, row, col);
+      set(state, (old << 4) | digit);
+      fresh = false;
+    }
+
+    @Override
+    public void keyPressed(InstanceState state, KeyEvent e) {
+      final var attrs = state.getAttributeSet();
+      if (!valid(attrs)) return;
+      final long old = cell(attrs, row, col);
+      switch (e.getKeyCode()) {
+        case KeyEvent.VK_UP -> set(state, old + 1);
+        case KeyEvent.VK_DOWN -> set(state, old - 1);
+        case KeyEvent.VK_BACK_SPACE -> set(state, old >>> 4);
+        case KeyEvent.VK_DELETE -> set(state, 0);
+        case KeyEvent.VK_ENTER -> {
+          if (row + 1 < rows(attrs)) row++;
+        }
+        case KeyEvent.VK_LEFT -> {
+          if (col > 0) col--;
+        }
+        case KeyEvent.VK_RIGHT -> {
+          if (col + 1 < columns(attrs).size()) col++;
+        }
+        default -> { return; }
+      }
+      fresh = true;
+      state.fireInvalidated();
+      e.consume();
+    }
+
+    @Override
+    public void paint(InstancePainter painter) {
+      if (!valid(painter.getAttributeSet())) return;
+      final var loc = painter.getLocation();
+      final var g = painter.getGraphics().create();
+      try {
+        g.setColor(new Color(0x5296b8));
+        GraphicsUtil.switchToWidth(g, 1);
+        g.drawRect(loc.getX() + LEFT + col * CELL + 2,
+            loc.getY() + TOP + row * ROW + 2, CELL - 4, ROW - 4);
+      } finally {
+        g.dispose();
+      }
+    }
+  }
+}
