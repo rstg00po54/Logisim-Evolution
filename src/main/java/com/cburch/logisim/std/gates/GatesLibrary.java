@@ -47,6 +47,19 @@ public class GatesLibrary extends Library {
               new AddTool(ControlledBuffer.FACTORY_INVERTER),
               new AddTool(Pla.FACTORY)
             });
+    // Compact defaults apply to placement tools only. Keep the factories'
+    // original defaults for deserializing existing circuits with omitted sizes.
+    for (final var tool : tools) {
+      if (tool instanceof AddTool add) {
+        final var factory = add.getFactory();
+        final var attrs = add.getAttributeSet();
+        if (factory instanceof AbstractGate) {
+          attrs.setValue(GateAttributes.ATTR_SIZE, GateAttributes.SIZE_NARROW);
+        } else if (factory == NotGate.FACTORY) {
+          attrs.setValue(NotGate.ATTR_SIZE, NotGate.SIZE_NARROW);
+        }
+      }
+    }
   }
 
   @Override
