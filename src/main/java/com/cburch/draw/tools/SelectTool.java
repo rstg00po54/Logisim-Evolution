@@ -17,6 +17,7 @@ import com.cburch.draw.model.CanvasModel;
 import com.cburch.draw.model.CanvasObject;
 import com.cburch.draw.model.Handle;
 import com.cburch.draw.model.HandleGesture;
+import com.cburch.draw.shapes.Text;
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Location;
@@ -463,7 +464,18 @@ public class SelectTool extends AbstractTool {
         if (ctrlPressed) {
           var minX = Integer.MAX_VALUE;
           var minY = Integer.MAX_VALUE;
-          for (final var o : canvas.getSelection().getSelected()) {
+          final var selected = canvas.getSelection().getSelected();
+          final boolean textOnly = !selected.isEmpty()
+              && selected.stream().allMatch(Text.class::isInstance);
+          for (final var o : selected) {
+            // With text-only selections, use alignment anchors rather than
+            // font-dependent bounding box corners.
+            if (textOnly && o instanceof Text text) {
+              final var anchor = text.getLocation();
+              minX = Math.min(minX, anchor.getX());
+              minY = Math.min(minY, anchor.getY());
+              continue;
+            }
             for (final var handle : o.getHandles(null)) {
               final var x = handle.getX();
               final var y = handle.getY();
@@ -473,8 +485,10 @@ public class SelectTool extends AbstractTool {
                 minY = y;
             }
           }
-          dx = canvas.snapX(minX + dx) - minX;
-          dy = canvas.snapY(minY + dy) - minY;
+          if (minX != Integer.MAX_VALUE) {
+            dx = canvas.snapX(minX + dx) - minX;
+            dy = canvas.snapY(minY + dy) - minY;
+          }
         }
         if (shiftPressed) {
           if (Math.abs(dx) > Math.abs(dy)) {

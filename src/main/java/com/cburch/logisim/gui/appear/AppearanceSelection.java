@@ -11,6 +11,9 @@ package com.cburch.logisim.gui.appear;
 
 import com.cburch.draw.canvas.Selection;
 import com.cburch.draw.model.CanvasObject;
+import com.cburch.draw.canvas.Canvas;
+import com.cburch.draw.shapes.Text;
+import com.cburch.logisim.data.Location;
 import com.cburch.logisim.circuit.appear.AppearanceElement;
 import com.cburch.logisim.circuit.appear.AppearancePort;
 import com.cburch.logisim.instance.Instance;
@@ -34,6 +37,11 @@ public class AppearanceSelection extends Selection {
       dx = Math.round(dx / 10.0f) * 10;
       dy = Math.round(dy / 10.0f) * 10;
     } else if (dx != 0 || dy != 0) {
+      final var textDelta = snapTextDelta(canvas, getSelected(), dx, dy);
+      if (textDelta != null) {
+        super.setMovingDelta(textDelta.getX(), textDelta.getY());
+        return;
+      }
       // Snap the actual top-left of the selected register display, not just
       // its displacement: legacy displays may start between grid points.
       int x = Integer.MAX_VALUE;
@@ -77,6 +85,24 @@ public class AppearanceSelection extends Selection {
       }
     }
     super.setMovingShapes(moving, dx, dy);
+  }
+
+  // Text positions are alignment anchors, independent of font metrics,
+  // string length and left/center/right alignment. A shared delta preserves
+  // group spacing; mixed selections keep their original movement rules.
+  static Location snapTextDelta(Canvas canvas, Collection<? extends CanvasObject> shapes,
+      int dx, int dy) {
+    if (shapes.isEmpty()) return null;
+    int x = Integer.MAX_VALUE;
+    int y = Integer.MAX_VALUE;
+    for (final var shape : shapes) {
+      if (!(shape instanceof Text text)) return null;
+      final var anchor = text.getLocation();
+      x = Math.min(x, anchor.getX());
+      y = Math.min(y, anchor.getY());
+    }
+    if (dx == 0 && dy == 0) return Location.create(0, 0, false);
+    return Location.create(canvas.snapX(x + dx) - x, canvas.snapY(y + dy) - y, false);
   }
 
   private boolean shouldSnap(Collection<? extends CanvasObject> shapes) {

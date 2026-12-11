@@ -130,7 +130,9 @@ public class TextTool extends AbstractTool {
       }
     }
     if (!found) {
-      clicked = attrs.applyTo(new Text(mx, my, ""));
+      // Snap only newly created text; editing an existing label must not
+      // change its stored anchor. The canvas supplies its own grid spacing.
+      clicked = attrs.applyTo(new Text(canvas.snapX(mx), canvas.snapY(my), ""));
     }
 
     curText = clicked;

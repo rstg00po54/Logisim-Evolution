@@ -1,0 +1,62 @@
+/*
+ * Logisim-evolution - digital logic design tool and simulator
+ * This is free software released under GNU GPLv3 license
+ */
+
+package com.cburch.logisim.gui.appear;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.cburch.draw.canvas.Canvas;
+import com.cburch.draw.shapes.DrawAttr;
+import com.cburch.draw.shapes.Text;
+import com.cburch.logisim.data.Location;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class AppearanceTextSnapTest {
+  private final Canvas canvas = new Canvas() {
+    @Override
+    public int snapX(int x) {
+      return x < 0 ? -((-x + 5) / 10 * 10) : (x + 5) / 10 * 10;
+    }
+
+    @Override
+    public int snapY(int y) {
+      return snapX(y);
+    }
+  };
+
+  @Test
+  void snapsLegacyOffGridAnchorsRatherThanBoundingBox() {
+    final var text = new Text(13, -17, "Addr");
+    text.setValue(DrawAttr.HALIGNMENT, DrawAttr.HALIGN_CENTER);
+    final var delta = AppearanceSelection.snapTextDelta(canvas, List.of(text), 13, -8);
+    assertEquals(Location.create(17, -13, false), delta);
+    text.translate(delta.getX(), delta.getY());
+    assertEquals(Location.create(30, -30, false), text.getLocation());
+    text.setText("Longer label");
+    assertEquals(Location.create(30, -30, false), text.getLocation());
+  }
+
+  @Test
+  void movesTextGroupByOneSharedDelta() {
+    final var a = new Text(10, 20, "A");
+    final var b = new Text(50, 40, "B");
+    final var delta = AppearanceSelection.snapTextDelta(canvas, List.of(a, b), 16, -7);
+    assertEquals(Location.create(20, -10, false), delta);
+    a.translate(delta.getX(), delta.getY());
+    b.translate(delta.getX(), delta.getY());
+    assertEquals(40, b.getLocation().getX() - a.getLocation().getX());
+    assertEquals(20, b.getLocation().getY() - a.getLocation().getY());
+  }
+
+  @Test
+  void clickingDoesNotMoveText() {
+    final var text = new Text(13, 17, "Addr");
+    assertEquals(Location.create(0, 0, false),
+        AppearanceSelection.snapTextDelta(canvas, List.of(text), 0, 0));
+    assertNull(AppearanceSelection.snapTextDelta(canvas, List.of(), 10, 10));
+  }
+}
