@@ -63,7 +63,11 @@ public final class ControlTable extends InstanceFactory {
   static final StringGetter DISPLAY = label("Control Table", "控制字表");
 
   static final Attribute<BitWidth> CTRL_WIDTH = Attributes.forBitWidth(
-      "ctrlWidth", label("CTRL bits", "CTRL 位宽"), 1, 8);
+      "ctrlWidth", label("CTRL bits", "CTRL 位宽"), 1, 32);
+  static final Attribute<BitWidth> OPCODE_WIDTH = Attributes.forBitWidth(
+      "opcodeWidth", label("Opcode bits", "操作码位宽"), 1, 8);
+  static final Attribute<Integer> OPCODE_LSB = Attributes.forIntegerRange(
+      "opcodeLsb", label("Opcode start bit", "操作码起始位"), 0, 31);
   static final Attribute<String> ROW_NAMES = Attributes.forString(
       "rowNames", label("Row names (; separated)", "行名称（分号分隔）"));
   static final Attribute<Boolean> SHOW_WIDTH = Attributes.forBoolean(
@@ -71,7 +75,16 @@ public final class ControlTable extends InstanceFactory {
   static final Attribute<Boolean> HIGHLIGHT = Attributes.forBoolean(
       "highlightRow", label("Highlight active row", "高亮当前行"));
 
-  record Column(String name, int bits) {}
+  // A nonnegative source bit means this column is wired directly to CTRL.
+  record Column(String name, int bits, int sourceLsb) {
+    boolean direct() {
+      return sourceLsb >= 0;
+    }
+
+    String sourceLabel() {
+      return "[" + (sourceLsb + bits - 1) + ":" + sourceLsb + "]";
+    }
+  }
 
   /** An immutable attribute value, so copies and undo do not share mutable data. */
   record Columns(List<Column> items) {
@@ -84,7 +97,9 @@ public final class ControlTable extends InstanceFactory {
       for (final var col : items) {
         if (col.name().isBlank() || col.name().length() > 32
             || col.name().contains(",") || col.name().contains(":")
-            || col.bits() < 1 || col.bits() > 32 || !names.add(col.name())) {
+            || col.bits() < 1 || col.bits() > 32 || col.sourceLsb() < -1
+            || (col.direct() && col.sourceLsb() + (long) col.bits() > 32)
+            || !names.add(col.name())) {
           throw new IllegalArgumentException("Use unique name:width fields, width 1 to 32");
         }
       }
@@ -95,8 +110,12 @@ public final class ControlTable extends InstanceFactory {
       for (final var field : value.trim().split(",", -1)) {
         final int colon = field.lastIndexOf(':');
         if (colon < 1) throw new IllegalArgumentException("Example: RA:3,RB:3,WE:1");
-        items.add(new Column(field.substring(0, colon).trim(),
-            Integer.parseInt(field.substring(colon + 1).trim())));
+        final var spec = field.substring(colon + 1).trim().split("@", -1);
+        if (spec.length > 2) throw new IllegalArgumentException("Use name:bits@start");
+        final int bits = Integer.parseInt(spec[0].trim());
+        final int lsb = spec.length == 2 ? Integer.parseInt(spec[1].trim()) : -1;
+        if (spec.length == 2 && lsb < 0) throw new IllegalArgumentException("Negative start bit");
+        items.add(new Column(field.substring(0, colon).trim(), bits, lsb));
       }
       return new Columns(items);
     }
@@ -104,7 +123,9 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public String toString() {
       final var fields = new ArrayList<String>();
-      for (final var col : items) fields.add(col.name() + ":" + col.bits());
+      for (final var col : items) {
+        fields.add(col.name() + ":" + col.bits() + (col.direct() ? "@" + col.sourceLsb() : ""));
+      }
       return String.join(",", fields);
     }
   }
@@ -163,7 +184,7 @@ public final class ControlTable extends InstanceFactory {
   }
 
   static final Attribute<Columns> COLUMNS = new Attribute<>(
-      "columns", label("Columns (name:bits)", "列配置（名称:位宽）")) {
+      "columns", label("Columns (name:bits[@start])", "列配置（名称:位宽[@起始位]）")) {
     @Override
     public Columns parse(String value) {
       return Columns.parse(value);
@@ -179,15 +200,16 @@ public final class ControlTable extends InstanceFactory {
 
   public ControlTable() {
     super(_ID, DISPLAY);
-    setAttributes(new Attribute<?>[] {CTRL_WIDTH, COLUMNS, ROW_NAMES,
-        SHOW_WIDTH, HIGHLIGHT, CONTENTS},
-        new Object[] {BitWidth.create(4), Columns.parse("RA:3,RB:3,WA:3,ALU:3,WE:1"),
+    setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
+        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS},
+        new Object[] {BitWidth.create(16), BitWidth.create(4), 0,
+            Columns.parse("RA:3@4,RB:3@7,WA:3@10,ALU:3,WE:1"),
             "", true, true, new Contents(Map.of())});
     setInstancePoker(Poker.class);
   }
 
   private static int rows(AttributeSet attrs) {
-    return 1 << attrs.getValue(CTRL_WIDTH).getWidth();
+    return 1 << attrs.getValue(OPCODE_WIDTH).getWidth();
   }
 
   private static List<Column> columns(AttributeSet attrs) {
@@ -226,50 +248,67 @@ public final class ControlTable extends InstanceFactory {
     final var cols = columns(attrs);
     final var ports = new Port[cols.size() + 1];
     ports[0] = new Port(0, 0, Port.INPUT, CTRL_WIDTH);
-    ports[0].setToolTip(label("CTRL row address", "CTRL 行地址"));
+    ports[0].setToolTip(label("CTRL instruction word", "CTRL 完整指令"));
     for (int col = 0; col < cols.size(); col++) {
       final var field = cols.get(col);
       ports[col + 1] = new Port(LEFT + col * CELL + CELL / 2, bottom(attrs),
           Port.OUTPUT, field.bits());
       ports[col + 1].setToolTip(com.cburch.logisim.util.StringUtil.constantGetter(
-          field.name() + ":" + field.bits()));
+          field.name() + ":" + field.bits()
+              + (field.direct() ? " = CTRL" + field.sourceLabel() : "")));
     }
     instance.setPorts(ports);
   }
 
   @Override
   protected void instanceAttributeChanged(Instance instance, Attribute<?> attr) {
-    if (attr == CTRL_WIDTH || attr == COLUMNS) {
+    if (attr == CTRL_WIDTH || attr == COLUMNS || attr == OPCODE_WIDTH) {
       updatePorts(instance);
       instance.recomputeBounds();
     }
     instance.fireInvalidated();
   }
 
-  private static int selected(InstanceState state) {
-    final var ctrl = state.getPortValue(0);
-    if (ctrl.getWidth() != state.getAttributeValue(CTRL_WIDTH).getWidth()
-        || !ctrl.isFullyDefined()) return -1;
-    return (int) ctrl.toLongValue();
+  // Preserve unknown/error bits independently: an unknown register field
+  // must not prevent a fully known opcode from selecting its control word.
+  static Value slice(Value ctrl, int start, int bits, int inputWidth) {
+    final var width = BitWidth.create(bits);
+    if (start < 0 || start + bits > inputWidth) return Value.createError(width);
+    if (ctrl.getWidth() != inputWidth) {
+      return ctrl.isErrorValue() ? Value.createError(width) : Value.createUnknown(width);
+    }
+    final var result = new Value[bits];
+    for (int i = 0; i < bits; i++) result[i] = ctrl.get(start + i);
+    return Value.create(result);
+  }
+
+  private static Value opcode(AttributeSet attrs, Value ctrl) {
+    return slice(ctrl, attrs.getValue(OPCODE_LSB), attrs.getValue(OPCODE_WIDTH).getWidth(),
+        attrs.getValue(CTRL_WIDTH).getWidth());
+  }
+
+  private static int selected(AttributeSet attrs, Value ctrl) {
+    final var op = opcode(attrs, ctrl);
+    return op.isFullyDefined() ? (int) op.toLongValue() : -1;
+  }
+
+  static Value output(AttributeSet attrs, Value ctrl, int col) {
+    final var field = columns(attrs).get(col);
+    if (field.direct()) {
+      return slice(ctrl, field.sourceLsb(), field.bits(), attrs.getValue(CTRL_WIDTH).getWidth());
+    }
+    final var bits = BitWidth.create(field.bits());
+    final var op = opcode(attrs, ctrl);
+    if (op.isFullyDefined()) return Value.createKnown(bits, cell(attrs, (int) op.toLongValue(), col));
+    return op.isErrorValue() ? Value.createError(bits) : Value.createUnknown(bits);
   }
 
   @Override
   public void propagate(InstanceState state) {
     final var attrs = state.getAttributeSet();
-    final var cols = columns(attrs);
     final var ctrl = state.getPortValue(0);
-    final int row = selected(state);
-    for (int col = 0; col < cols.size(); col++) {
-      final var bits = BitWidth.create(cols.get(col).bits());
-      final Value output;
-      if (row >= 0 && row < rows(attrs)) {
-        output = Value.createKnown(bits, cell(attrs, row, col));
-      } else if (ctrl.isErrorValue()) {
-        output = Value.createError(bits);
-      } else {
-        output = Value.createUnknown(bits);
-      }
-      state.setPort(col + 1, output, 1);
+    for (int col = 0; col < columns(attrs).size(); col++) {
+      state.setPort(col + 1, output(attrs, ctrl, col), 1);
     }
   }
 
@@ -287,8 +326,9 @@ public final class ControlTable extends InstanceFactory {
     g.setFont(old);
   }
 
-  private static void paintBody(Graphics g, AttributeSet attrs, int active, boolean live,
+  private static void paintBody(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
       boolean dark, Color outline) {
+    final int active = live ? selected(attrs, ctrl) : -1;
     final var cols = columns(attrs);
     final int rowCount = rows(attrs);
     final int w = width(attrs);
@@ -309,14 +349,19 @@ public final class ControlTable extends InstanceFactory {
     g.setColor(outline);
     g.drawRect(0, BODY_TOP, w, end - BODY_TOP);
     g.setColor(fg);
-    centered(g, "CTRL", LEFT / 2, 0, LEFT - 4);
+    centered(g, "CTRL:" + attrs.getValue(CTRL_WIDTH).getWidth(), LEFT / 2, 0, LEFT - 4);
     centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
     g.setColor(grid);
     g.drawLine(0, 10, w, 10);
     g.drawLine(0, TOP, w, TOP);
     g.drawLine(LEFT, 10, LEFT, end);
     g.setColor(muted);
-    centered(g, "OP", LEFT / 2, 20, LEFT - 4);
+    centered(g, "OP", LEFT / 2, 15, LEFT - 4);
+    g.setFont(g.getFont().deriveFont(7.0f));
+    final int opStart = attrs.getValue(OPCODE_LSB);
+    centered(g, "[" + (opStart + attrs.getValue(OPCODE_WIDTH).getWidth() - 1)
+        + ":" + opStart + "]", LEFT / 2, 25, LEFT - 4);
+    g.setFont(g.getFont().deriveFont(9.0f));
 
     for (int col = 0; col < cols.size(); col++) {
       final int x = LEFT + col * CELL;
@@ -325,11 +370,12 @@ public final class ControlTable extends InstanceFactory {
       g.setColor(grid);
       if (col > 0) g.drawLine(x, 10, x, end);
       g.setColor(fg);
-      centered(g, field.name(), cx, attrs.getValue(SHOW_WIDTH) ? 15 : 20, CELL - 4);
-      if (attrs.getValue(SHOW_WIDTH)) {
+      centered(g, field.name(), cx, (field.direct() || attrs.getValue(SHOW_WIDTH)) ? 15 : 20,
+          CELL - 4);
+      if (field.direct() || attrs.getValue(SHOW_WIDTH)) {
         g.setColor(muted);
         g.setFont(g.getFont().deriveFont(7.0f));
-        centered(g, field.bits() + "b", cx, 25, CELL - 4);
+        centered(g, field.direct() ? field.sourceLabel() : field.bits() + "b", cx, 25, CELL - 4);
         g.setFont(g.getFont().deriveFont(9.0f));
       }
     }
@@ -345,12 +391,14 @@ public final class ControlTable extends InstanceFactory {
       g.setFont(new Font("Monospaced", Font.PLAIN, 7));
       final String name = row < names.length ? names[row].trim() : "";
       final String prefix = (row == active ? "> " : "") + hex(row,
-          attrs.getValue(CTRL_WIDTH).getWidth());
+          attrs.getValue(OPCODE_WIDTH).getWidth());
       centered(g, name.isEmpty() ? prefix : prefix + " " + name, LEFT / 2,
           y + ROW / 2, LEFT - 4);
       for (int col = 0; col < cols.size(); col++) {
-        centered(g, hex(cell(attrs, row, col), cols.get(col).bits()),
-            LEFT + col * CELL + CELL / 2, y + ROW / 2, CELL - 4);
+        final var field = cols.get(col);
+        g.setColor(field.direct() ? muted : (row == active && dark ? new Color(0xa4ffaf) : fg));
+        final String text = field.direct() ? "-" : hex(cell(attrs, row, col), field.bits());
+        centered(g, text, LEFT + col * CELL + CELL / 2, y + ROW / 2, CELL - 4);
       }
     }
 
@@ -361,8 +409,9 @@ public final class ControlTable extends InstanceFactory {
     for (int col = 0; col < cols.size(); col++) {
       final int bits = cols.get(col).bits();
       g.setColor(active >= 0 && dark ? new Color(0xa4ffaf) : fg);
-      final String value = live && active >= 0 ? hex(cell(attrs, active, col), bits)
-          : "?".repeat((bits + 3) / 4);
+      final Value out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(bits));
+      final String value = out.isFullyDefined() ? hex(out.toLongValue(), bits)
+          : out.isErrorValue() ? "!".repeat((bits + 3) / 4) : out.toHexString();
       centered(g, value, LEFT + col * CELL + CELL / 2, end - FOOTER / 2, CELL - 4);
     }
   }
@@ -374,7 +423,7 @@ public final class ControlTable extends InstanceFactory {
       final var loc = painter.getLocation();
       g.translate(loc.getX(), loc.getY());
       final boolean live = painter.getShowState();
-      paintBody(g, painter.getAttributeSet(), live ? selected(painter) : -1, live,
+      paintBody(g, painter.getAttributeSet(), live ? painter.getPortValue(0) : Value.UNKNOWN, live,
           !painter.isPrintView() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get()),
           new Color(AppPreferences.COMPONENT_COLOR.get()));
     } finally {
@@ -413,7 +462,8 @@ public final class ControlTable extends InstanceFactory {
     private boolean fresh = true;
 
     private boolean valid(AttributeSet attrs) {
-      return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size();
+      return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
+          && !columns(attrs).get(col).direct();
     }
 
     private boolean select(InstanceState state, MouseEvent e) {
@@ -496,10 +546,14 @@ public final class ControlTable extends InstanceFactory {
           if (row + 1 < rows(attrs)) row++;
         }
         case KeyEvent.VK_LEFT -> {
-          if (col > 0) col--;
+          for (int i = col - 1; i >= 0; i--) {
+            if (!columns(attrs).get(i).direct()) { col = i; break; }
+          }
         }
         case KeyEvent.VK_RIGHT -> {
-          if (col + 1 < columns(attrs).size()) col++;
+          for (int i = col + 1; i < columns(attrs).size(); i++) {
+            if (!columns(attrs).get(i).direct()) { col = i; break; }
+          }
         }
         default -> { return; }
       }
