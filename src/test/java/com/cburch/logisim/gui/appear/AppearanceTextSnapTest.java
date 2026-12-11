@@ -12,6 +12,8 @@ import com.cburch.draw.canvas.Canvas;
 import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.draw.shapes.Text;
 import com.cburch.logisim.data.Location;
+import com.cburch.logisim.data.Bounds;
+import com.cburch.logisim.std.wiring.PinTextShape;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -58,5 +60,13 @@ class AppearanceTextSnapTest {
     assertEquals(Location.create(0, 0, false),
         AppearanceSelection.snapTextDelta(canvas, List.of(text), 0, 0));
     assertNull(AppearanceSelection.snapTextDelta(canvas, List.of(), 10, 10));
+  }
+
+  @Test
+  void dynamicPinTextUsesCenterRatherThanBoxOrigin() {
+    assertEquals(Location.create(30, 40, false),
+        PinTextShape.textAnchor(Bounds.create(13, 30, 34, 20)));
+    assertEquals(Location.create(30, 40, false),
+        PinTextShape.textAnchor(Bounds.create(9, 30, 43, 20)));
   }
 }

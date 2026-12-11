@@ -218,8 +218,18 @@ public class PinTextShape extends DynamicElement {
   private void updateWidth() {
     final int width = manualWidth == 0 ? automaticWidth() : Math.max(10, manualWidth);
     // Keep the center of the label at the same position when its width changes.
-    final int x = bounds.getX() + Math.floorDiv(bounds.getWidth() - width, 2);
+    final int x = getTextAnchor().getX() - width / 2;
     bounds = Bounds.create(x, bounds.getY(), width, HEIGHT);
+  }
+
+  /** Alignment anchor of the centered text, rather than its variable-width box. */
+  public Location getTextAnchor() {
+    return textAnchor(bounds);
+  }
+
+  public static Location textAnchor(Bounds bounds) {
+    return Location.create(bounds.getX() + bounds.getWidth() / 2,
+        bounds.getY() + bounds.getHeight() / 2, false);
   }
 
   private static boolean darkCanvas() {

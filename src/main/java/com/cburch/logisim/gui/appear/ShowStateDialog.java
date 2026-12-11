@@ -23,6 +23,7 @@ import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.instance.InstanceComponent;
 import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.std.wiring.PinTextShape;
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -199,6 +200,11 @@ public class ShowStateDialog extends JDialog implements ActionListener {
         final var y = loc.getY();
         final var p = toComponentPath(path);
         final var shape = ((DynamicElementProvider) factory).createDynamicElement(x, y, p);
+        if (shape instanceof PinTextShape text) {
+          final var anchor = text.getTextAnchor();
+          text.translate(canvas.snapX(anchor.getX()) - anchor.getX(),
+              canvas.snapY(anchor.getY()) - anchor.getY());
+        }
         pickPlacement(avoid, shape, boundingBox);
         loc = shape.getLocation();
         avoid.add(shape);

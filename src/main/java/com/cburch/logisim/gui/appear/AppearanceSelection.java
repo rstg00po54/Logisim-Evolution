@@ -96,8 +96,10 @@ public class AppearanceSelection extends Selection {
     int x = Integer.MAX_VALUE;
     int y = Integer.MAX_VALUE;
     for (final var shape : shapes) {
-      if (!(shape instanceof Text text)) return null;
-      final var anchor = text.getLocation();
+      final Location anchor;
+      if (shape instanceof Text text) anchor = text.getLocation();
+      else if (shape instanceof PinTextShape text) anchor = text.getTextAnchor();
+      else return null;
       x = Math.min(x, anchor.getX());
       y = Math.min(y, anchor.getY());
     }

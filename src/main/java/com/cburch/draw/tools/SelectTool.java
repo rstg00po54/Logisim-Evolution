@@ -18,6 +18,7 @@ import com.cburch.draw.model.CanvasObject;
 import com.cburch.draw.model.Handle;
 import com.cburch.draw.model.HandleGesture;
 import com.cburch.draw.shapes.Text;
+import com.cburch.logisim.std.wiring.PinTextShape;
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Location;
@@ -466,12 +467,13 @@ public class SelectTool extends AbstractTool {
           var minY = Integer.MAX_VALUE;
           final var selected = canvas.getSelection().getSelected();
           final boolean textOnly = !selected.isEmpty()
-              && selected.stream().allMatch(Text.class::isInstance);
+              && selected.stream().allMatch(o -> o instanceof Text || o instanceof PinTextShape);
           for (final var o : selected) {
             // With text-only selections, use alignment anchors rather than
             // font-dependent bounding box corners.
-            if (textOnly && o instanceof Text text) {
-              final var anchor = text.getLocation();
+            if (textOnly) {
+              final var anchor = o instanceof Text text ? text.getLocation()
+                  : ((PinTextShape) o).getTextAnchor();
               minX = Math.min(minX, anchor.getX());
               minY = Math.min(minY, anchor.getY());
               continue;
