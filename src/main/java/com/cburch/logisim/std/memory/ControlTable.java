@@ -43,8 +43,8 @@ public final class ControlTable extends InstanceFactory {
 
   static final int MAX_COLUMNS = 64;
   static final int MAX_ROWS = 256;
-  private static final int LEFT = 70;
-  private static final int CELL = 60;
+  private static final int LEFT = 40;
+  private static final int CELL = 40;
   private static final int ROW = 10;
   private static final int TOP = 30;
   private static final int BODY_TOP = -10;
@@ -309,7 +309,7 @@ public final class ControlTable extends InstanceFactory {
     g.setColor(outline);
     g.drawRect(0, BODY_TOP, w, end - BODY_TOP);
     g.setColor(fg);
-    centered(g, "CTRL", 22, 0, 40);
+    centered(g, "CTRL", LEFT / 2, 0, LEFT - 4);
     centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
     g.setColor(grid);
     g.drawLine(0, 10, w, 10);
