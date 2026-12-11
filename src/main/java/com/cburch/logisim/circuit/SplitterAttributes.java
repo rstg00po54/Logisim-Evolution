@@ -221,7 +221,7 @@ public class SplitterAttributes extends AbstractAttributeSet {
   public static final Attribute<Integer> ATTR_FANOUT = Attributes.forIntegerRange("fanout", S.getter("splitterFanOutAttr"), 1, 64);
 
   public static final Attribute<Boolean> ATTR_REVERSE_BRANCHES = Attributes.forBoolean(
-      "reverseBranches", () -> "Reverse branches");
+      "reverseBranches", com.cburch.logisim.util.StringUtil.constantGetter("Reverse branches"));
 
   private static final List<Attribute<?>> INIT_ATTRIBUTES = Arrays.asList(
       StdAttr.FACING, ATTR_FANOUT, ATTR_WIDTH, ATTR_APPEARANCE, ATTR_SPACING,

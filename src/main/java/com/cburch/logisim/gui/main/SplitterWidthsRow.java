@@ -78,7 +78,7 @@ final class SplitterWidthsRow implements AttrTableModelRow {
       final var next = new Splitter(splitter.getLocation(), nextAttrs);
       final var mutation = new CircuitMutation(circuit);
       mutation.replace(splitter, next);
-      project.doAction(mutation.toAction(() -> "Set splitter branch widths"));
+      project.doAction(mutation.toAction(com.cburch.logisim.util.StringUtil.constantGetter("Set splitter branch widths")));
       project.repaintCanvas();
     } catch (IllegalArgumentException e) {
       throw new AttrTableSetException("Invalid branch widths: " + e.getMessage());
