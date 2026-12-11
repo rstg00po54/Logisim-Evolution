@@ -65,4 +65,41 @@ class ControlTablePagingTest {
     assertEquals(8, ControlTable.visibleRows(attrs));
     assertEquals(0, ControlTable.firstVisibleRow(attrs, 7));
   }
+
+  @Test
+  void isaFormatsMatchInstructionFieldsAndCoverAllBits() {
+    final var attrs = attrs(8);
+    assertEquals(true, ControlTable.isaView(attrs));
+    assertEquals("ADD", ControlTable.isaName(0x10));
+    assertEquals("ADDI", ControlTable.isaName(0x11));
+    assertEquals("IMM16", ControlTable.isaFields(0x11).get(0).name());
+    assertEquals("OFFSET24", ControlTable.isaFields(0x80).get(0).name());
+    assertEquals("SYS", ControlTable.isaFields(0xd0).get(1).name());
+    assertEquals("UNDEF", ControlTable.isaFields(0x20).get(0).name());
+    int defined = 0;
+    for (int op = 0; op < 256; op++) {
+      if (!ControlTable.isaName(op).isEmpty()) defined++;
+      int high = 31;
+      for (final var field : ControlTable.isaFields(op)) {
+        assertEquals(high, field.high());
+        high = field.low() - 1;
+      }
+      assertEquals(-1, high);
+    }
+    assertEquals(73, defined);
+    attrs.setValue(ControlTable.ISA_VIEW, false);
+    assertEquals(false, ControlTable.isaView(attrs));
+  }
+
+  @Test
+  void manualPreviewIsIndependentOfLiveOpcode() {
+    final var attrs = attrs(8);
+    attrs.setValue(ControlTable.DISPLAY_PAGE, 8);
+    assertEquals(0x80, ControlTable.previewOpcode(attrs, 0x10));
+    attrs.setValue(ControlTable.PREVIEW_OPCODE, 0x81);
+    assertEquals(0x81, ControlTable.previewOpcode(attrs, 0x10));
+    assertEquals("RA", ControlTable.isaFields(0x81).get(1).name());
+    attrs.setValue(ControlTable.DISPLAY_PAGE, -1);
+    assertEquals(0x11, ControlTable.previewOpcode(attrs, 0x11));
+  }
 }

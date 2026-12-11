@@ -84,6 +84,11 @@ public final class ControlTable extends InstanceFactory {
   static final Attribute<Integer> DISPLAY_PAGE = Attributes.forIntegerRange(
       "displayPage", label("Display page (-1 = auto)", "显示页（-1 自动）"), -1, 15);
 
+  static final Attribute<Boolean> ISA_VIEW = Attributes.forBoolean(
+      "isaView", label("CPU ISA V0.1 display", "CPU ISA V0.1 显示"));
+  static final Attribute<Integer> PREVIEW_OPCODE = Attributes.forIntegerRange(
+      "previewOpcode", label("Preview opcode (-1 = default)", "预览操作码（-1 默认）"), -1, 255);
+
   // A nonnegative source bit means this column is wired directly to CTRL.
   record Column(String name, int bits, int sourceLsb) {
     boolean direct() {
@@ -210,10 +215,10 @@ public final class ControlTable extends InstanceFactory {
   public ControlTable() {
     super(_ID, DISPLAY);
     setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
-        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE},
+        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE, ISA_VIEW, PREVIEW_OPCODE},
         new Object[] {BitWidth.create(16), BitWidth.create(4), 0,
             Columns.parse("RA:3@4,RB:3@7,WA:3@10,ALU:3,WE:1"),
-            "", true, true, new Contents(Map.of()), -1});
+            "", true, true, new Contents(Map.of()), -1, true, -1});
     setInstancePoker(Poker.class);
   }
 
@@ -309,12 +314,161 @@ public final class ControlTable extends InstanceFactory {
     return fields;
   }
 
+  // ISA metadata is presentation-only. The decoder remains fully configurable.
+  // Synced with docs/CPU-ISA-v0.1.md, section 4.2.
+  record IsaInstruction(String name, String format, boolean reserved) {}
+
+  private static final Map<Integer, IsaInstruction> ISA = Map.ofEntries(
+      Map.entry(0x00, new IsaInstruction("NOP", "O", false)),
+      Map.entry(0x01, new IsaInstruction("MOV", "U", false)),
+      Map.entry(0x02, new IsaInstruction("MOVL", "L", false)),
+      Map.entry(0x03, new IsaInstruction("MOVH", "L", false)),
+      Map.entry(0x10, new IsaInstruction("ADD", "R", false)),
+      Map.entry(0x11, new IsaInstruction("ADDI", "I", false)),
+      Map.entry(0x12, new IsaInstruction("SUB", "R", false)),
+      Map.entry(0x13, new IsaInstruction("SUBI", "I", false)),
+      Map.entry(0x14, new IsaInstruction("ADDC", "R", false)),
+      Map.entry(0x15, new IsaInstruction("ADDCI", "I", false)),
+      Map.entry(0x16, new IsaInstruction("SUBC", "R", false)),
+      Map.entry(0x17, new IsaInstruction("SUBCI", "I", false)),
+      Map.entry(0x18, new IsaInstruction("NEG", "U", false)),
+      Map.entry(0x30, new IsaInstruction("AND", "R", false)),
+      Map.entry(0x31, new IsaInstruction("ANDI", "I", false)),
+      Map.entry(0x32, new IsaInstruction("OR", "R", false)),
+      Map.entry(0x33, new IsaInstruction("ORI", "I", false)),
+      Map.entry(0x34, new IsaInstruction("XOR", "R", false)),
+      Map.entry(0x35, new IsaInstruction("XORI", "I", false)),
+      Map.entry(0x36, new IsaInstruction("NOT", "U", false)),
+      Map.entry(0x40, new IsaInstruction("SHL", "R", false)),
+      Map.entry(0x41, new IsaInstruction("SHLI", "Q", false)),
+      Map.entry(0x42, new IsaInstruction("SHR", "R", false)),
+      Map.entry(0x43, new IsaInstruction("SHRI", "Q", false)),
+      Map.entry(0x44, new IsaInstruction("SAR", "R", false)),
+      Map.entry(0x45, new IsaInstruction("SARI", "Q", false)),
+      Map.entry(0x46, new IsaInstruction("ROL", "R", true)),
+      Map.entry(0x47, new IsaInstruction("ROLI", "Q", true)),
+      Map.entry(0x48, new IsaInstruction("ROR", "R", true)),
+      Map.entry(0x49, new IsaInstruction("RORI", "Q", true)),
+      Map.entry(0x50, new IsaInstruction("CMP", "C", false)),
+      Map.entry(0x51, new IsaInstruction("CMPI", "K", false)),
+      Map.entry(0x52, new IsaInstruction("TEST", "C", false)),
+      Map.entry(0x53, new IsaInstruction("TESTI", "K", false)),
+      Map.entry(0x60, new IsaInstruction("LDW", "M", false)),
+      Map.entry(0x61, new IsaInstruction("LDH", "M", false)),
+      Map.entry(0x62, new IsaInstruction("LDB", "M", false)),
+      Map.entry(0x63, new IsaInstruction("LDHU", "M", false)),
+      Map.entry(0x64, new IsaInstruction("LDBU", "M", false)),
+      Map.entry(0x70, new IsaInstruction("STW", "M", false)),
+      Map.entry(0x71, new IsaInstruction("STH", "M", false)),
+      Map.entry(0x72, new IsaInstruction("STB", "M", false)),
+      Map.entry(0x80, new IsaInstruction("JMP", "J", false)),
+      Map.entry(0x81, new IsaInstruction("JMPR", "P", false)),
+      Map.entry(0x82, new IsaInstruction("JE", "J", false)),
+      Map.entry(0x83, new IsaInstruction("JNE", "J", false)),
+      Map.entry(0x84, new IsaInstruction("JLT", "J", false)),
+      Map.entry(0x85, new IsaInstruction("JGE", "J", false)),
+      Map.entry(0x86, new IsaInstruction("JGT", "J", false)),
+      Map.entry(0x87, new IsaInstruction("JLE", "J", false)),
+      Map.entry(0x88, new IsaInstruction("JLTU", "J", false)),
+      Map.entry(0x89, new IsaInstruction("JGEU", "J", false)),
+      Map.entry(0x8A, new IsaInstruction("JGTU", "J", false)),
+      Map.entry(0x8B, new IsaInstruction("JLEU", "J", false)),
+      Map.entry(0x8C, new IsaInstruction("JC", "J", false)),
+      Map.entry(0x8D, new IsaInstruction("JNC", "J", false)),
+      Map.entry(0x90, new IsaInstruction("CALL", "J", false)),
+      Map.entry(0x91, new IsaInstruction("CALLR", "P", false)),
+      Map.entry(0x92, new IsaInstruction("RET", "O", false)),
+      Map.entry(0xA0, new IsaInstruction("MUL", "R", true)),
+      Map.entry(0xA1, new IsaInstruction("MULH", "R", true)),
+      Map.entry(0xA2, new IsaInstruction("MULHU", "R", true)),
+      Map.entry(0xA3, new IsaInstruction("MULHSU", "R", true)),
+      Map.entry(0xA4, new IsaInstruction("DIV", "R", true)),
+      Map.entry(0xA5, new IsaInstruction("DIVU", "R", true)),
+      Map.entry(0xA6, new IsaInstruction("REM", "R", true)),
+      Map.entry(0xA7, new IsaInstruction("REMU", "R", true)),
+      Map.entry(0xD0, new IsaInstruction("MRS", "S", false)),
+      Map.entry(0xD1, new IsaInstruction("MSR", "S", false)),
+      Map.entry(0xE0, new IsaInstruction("HALT", "O", false)),
+      Map.entry(0xE1, new IsaInstruction("IRET", "O", false)),
+      Map.entry(0xE2, new IsaInstruction("SYSCALL", "O", false)),
+      Map.entry(0xE3, new IsaInstruction("WFI", "O", true)));
+
+  static boolean isaView(AttributeSet attrs) {
+    return attrs.getValue(ISA_VIEW)
+        && attrs.getValue(CTRL_WIDTH).getWidth() == 32
+        && attrs.getValue(OPCODE_WIDTH).getWidth() == 8
+        && attrs.getValue(OPCODE_LSB) == 0;
+  }
+
+  static String isaName(int opcode) {
+    final var instruction = ISA.get(opcode);
+    return instruction == null ? "" : instruction.name();
+  }
+
+  static String category(int page) {
+    return switch (page) {
+      case 0 -> label("Data transfer", "数据传送").toString();
+      case 1, 2 -> label("Arithmetic", "算术运算").toString();
+      case 3 -> label("Logic", "逻辑运算").toString();
+      case 4 -> label("Shift", "移位运算").toString();
+      case 5 -> label("Compare", "比较指令").toString();
+      case 6 -> label("Load", "内存读取").toString();
+      case 7 -> label("Store", "内存写入").toString();
+      case 8 -> label("Branch / jump", "条件跳转").toString();
+      case 9 -> label("Call / return", "函数调用").toString();
+      case 10 -> label("Mul / div (reserved)", "乘除法（预留）").toString();
+      case 13 -> label("System registers", "系统寄存器").toString();
+      case 14 -> label("System control", "系统控制").toString();
+      default -> label("Reserved", "保留扩展").toString();
+    };
+  }
+
+  static int previewOpcode(AttributeSet attrs, int active) {
+    final int first = firstVisibleRow(attrs, active);
+    final int end = first + visibleRows(attrs);
+    final int pinned = attrs.getValue(PREVIEW_OPCODE);
+    if (attrs.getValue(DISPLAY_PAGE) >= 0 && pinned >= first && pinned < end) return pinned;
+    if (active >= first && active < end) return active;
+    for (int i = first; i < end; i++) if (ISA.containsKey(i)) return i;
+    return first;
+  }
+
+  static List<FormatField> isaFields(int opcode) {
+    final var ins = ISA.get(opcode);
+    final String format = ins == null ? "?" : ins.format();
+    final var op = new FormatField(7, 0, "OP");
+    final var rd = new FormatField(11, 8, "RD");
+    final var ra = new FormatField(15, 12, "RA");
+    final var rb = new FormatField(19, 16, "RB");
+    final var rsv12 = new FormatField(31, 20, "RSV");
+    final var rsv4 = new FormatField(11, 8, "RSV");
+    final var imm = new FormatField(31, 16, "IMM16");
+    return switch (format) {
+      case "R" -> List.of(rsv12, rb, ra, rd, op);
+      case "I" -> List.of(imm, ra, rd, op);
+      case "M" -> List.of(new FormatField(31, 16, "OFFSET16"),
+          new FormatField(15, 12, "BASE"), new FormatField(11, 8, "REG"), op);
+      case "J" -> List.of(new FormatField(31, 8, "OFFSET24"), op);
+      case "S" -> List.of(rsv12, new FormatField(19, 12, "SYS"),
+          new FormatField(11, 8, "REG"), op);
+      case "O" -> List.of(new FormatField(31, 8, "RSV"), op);
+      case "U" -> List.of(new FormatField(31, 16, "RSV"), ra, rd, op);
+      case "L" -> List.of(imm, new FormatField(15, 12, "RSV"), rd, op);
+      case "Q" -> List.of(new FormatField(31, 21, "RSV"),
+          new FormatField(20, 16, "SHAMT"), ra, rd, op);
+      case "C" -> List.of(rsv12, rb, ra, rsv4, op);
+      case "K" -> List.of(imm, ra, rsv4, op);
+      case "P" -> List.of(new FormatField(31, 16, "RSV"), ra, rsv4, op);
+      default -> List.of(new FormatField(31, 8, "UNDEF"), op);
+    };
+  }
+
   private static int formatColumns(AttributeSet attrs) {
     return Math.max(1, width(attrs) / FORMAT_MIN_CELL);
   }
 
   private static int formatTop(AttributeSet attrs) {
-    final int count = formatFields(attrs).size();
+    final int count = isaView(attrs) ? 5 : formatFields(attrs).size();
     final int cols = formatColumns(attrs);
     return BODY_TOP - FORMAT_ROW * ((count + cols - 1) / cols);
   }
@@ -367,7 +521,7 @@ public final class ControlTable extends InstanceFactory {
     if (attr == CTRL_WIDTH || attr == COLUMNS || attr == OPCODE_WIDTH) {
       updatePorts(instance);
       instance.recomputeBounds();
-    } else if (attr == OPCODE_LSB) {
+    } else if (attr == OPCODE_LSB || attr == ISA_VIEW) {
       instance.recomputeBounds();
     }
     instance.fireInvalidated();
@@ -436,10 +590,11 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static void paintFormat(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
-      Color fg, Color muted, Color grid, boolean dark) {
-    final var fields = formatFields(attrs);
+      int preview, Color fg, Color muted, Color grid, boolean dark) {
+    final boolean isa = isaView(attrs);
+    final var fields = isa ? isaFields(preview) : formatFields(attrs);
     final int maxCols = formatColumns(attrs);
-    final int top = formatTop(attrs);
+    final int top = BODY_TOP - FORMAT_ROW * ((fields.size() + maxCols - 1) / maxCols);
     final int w = width(attrs);
     final var font = g.getFont();
     for (int first = 0; first < fields.size(); first += maxCols) {
@@ -471,7 +626,10 @@ public final class ControlTable extends InstanceFactory {
           cell.setFont(new Font("Monospaced", Font.PLAIN, 8));
           cell.setColor(live && value.isFullyDefined()
               ? (dark ? new Color(0xa4ffaf) : new Color(0x245b34)) : muted);
-          centered(cell, displayValue(value, bits), cx, y + 25, cellWidth - 4);
+          final String shown = isa && !live
+              ? (f.name().equals("OP") ? hex(preview, bits) : "-")
+              : displayValue(value, bits);
+          centered(cell, shown, cx, y + 25, cellWidth - 4);
         } finally {
           cell.dispose();
         }
@@ -506,7 +664,10 @@ public final class ControlTable extends InstanceFactory {
       g.fillRect(1, TOP + (active - firstRow) * ROW + 1, w - 1, ROW - 1);
     }
 
-    paintFormat(g, attrs, ctrl, live, fg, muted, grid, dark);
+    final boolean isa = isaView(attrs);
+    final int preview = isa ? previewOpcode(attrs, active) : -1;
+    paintFormat(g, attrs, ctrl, live && (!isa || active == preview), preview,
+        fg, muted, grid, dark);
     g.setColor(outline);
     final int top = formatTop(attrs);
     g.drawRect(0, top, w, end - top);
@@ -520,8 +681,23 @@ public final class ControlTable extends InstanceFactory {
       centered(g, "<", LEFT + PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
       centered(g, ">", w - PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
       g.setColor(fg);
-      centered(g, "Control Table  " + range + (auto ? " AUTO" : " MAN"),
-          (LEFT + w) / 2, 0, Math.max(4, w - LEFT - 2 * PAGE_ARROW - 2));
+      final int titleWidth = Math.max(4, w - LEFT - 2 * PAGE_ARROW - 2);
+      if (isa) {
+        centered(g, category(firstRow / PAGE_ROWS) + "  " + range,
+            (LEFT + w) / 2, -4, titleWidth);
+        final var ins = ISA.get(preview);
+        final String detail = ins == null ? "UNDEF" : ins.name() + " / " + ins.format()
+            + (ins.reserved() ? " *" : "");
+        g.setFont(g.getFont().deriveFont(7.0f));
+        g.setColor(muted);
+        centered(g, (auto ? "AUTO" : "MAN") + "  "
+            + (preview == active ? "" : "PREVIEW ") + hex(preview, bits) + " " + detail,
+            (LEFT + w) / 2, 5, titleWidth);
+        g.setFont(g.getFont().deriveFont(9.0f));
+      } else {
+        centered(g, "Control Table  " + range + (auto ? " AUTO" : " MAN"),
+            (LEFT + w) / 2, 0, titleWidth);
+      }
     } else {
       centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
     }
@@ -566,7 +742,10 @@ public final class ControlTable extends InstanceFactory {
       g.drawLine(0, y + ROW, w, y + ROW);
       g.setColor(row == active && dark ? new Color(0xa4ffaf) : fg);
       g.setFont(new Font("Monospaced", Font.PLAIN, 7));
-      final String name = row < names.length ? names[row].trim() : "";
+      final String customName = row < names.length ? names[row].trim() : "";
+      final var ins = isa ? ISA.get(row) : null;
+      final String name = customName.isEmpty() && ins != null
+          ? ins.name() + (ins.reserved() ? "*" : "") : customName;
       final String prefix = (row == active ? "> " : "") + hex(row,
           attrs.getValue(OPCODE_WIDTH).getWidth());
       centered(g, name.isEmpty() ? prefix : prefix + " " + name, opCenter,
@@ -640,6 +819,7 @@ public final class ControlTable extends InstanceFactory {
     private int col = -1;
     private boolean fresh = true;
     private int pageAction = 0;
+    private boolean previewAction = false;
 
     private boolean valid(AttributeSet attrs) {
       return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
@@ -670,12 +850,26 @@ public final class ControlTable extends InstanceFactory {
       final int count = pageCount(attrs);
       final int current = displayPage(attrs, activeRow(state));
       final int next = action == 2 ? -1 : Math.floorMod(current + action, count);
-      if (attrs.getValue(DISPLAY_PAGE) == next) return;
+      if (attrs.getValue(DISPLAY_PAGE) == next
+          && attrs.getValue(PREVIEW_OPCODE) == -1) return;
       final var proj = state.getProject();
       if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
       final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
       mutation.set(state.getInstance().getComponent(), DISPLAY_PAGE, next);
+      mutation.set(state.getInstance().getComponent(), PREVIEW_OPCODE, -1);
       proj.doAction(mutation.toAction(label("Change control table page", "切换控制字表页")));
+      state.fireInvalidated();
+      proj.repaintCanvas();
+    }
+
+    private static void selectPreview(InstanceState state, int row) {
+      final var proj = state.getProject();
+      if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
+      final var comp = state.getInstance().getComponent();
+      mutation.set(comp, DISPLAY_PAGE, row / PAGE_ROWS);
+      mutation.set(comp, PREVIEW_OPCODE, row);
+      proj.doAction(mutation.toAction(label("Preview instruction", "预览指令格式")));
       state.fireInvalidated();
       proj.repaintCanvas();
     }
@@ -688,9 +882,11 @@ public final class ControlTable extends InstanceFactory {
       final var order = displayOrder(attrs);
       pageAction = headerAction(attrs, x, y);
       row = rowAt(attrs, activeRow(state), y);
+      previewAction = isaView(attrs) && row >= 0 && x >= width(attrs) - LEFT
+          && x < width(attrs);
       col = x < 0 || x / CELL >= order.size() ? -1 : order.get(x / CELL);
       fresh = true;
-      return pageAction != 0 || valid(attrs);
+      return pageAction != 0 || previewAction || valid(attrs);
     }
 
     @Override
@@ -713,6 +909,12 @@ public final class ControlTable extends InstanceFactory {
         final int action = pageAction;
         pageAction = 0;
         if (headerAction(attrs, x, y) == action) changePage(state, action);
+        return;
+      }
+      if (previewAction) {
+        previewAction = false;
+        if (x >= width(attrs) - LEFT && x < width(attrs)
+            && rowAt(attrs, activeRow(state), y) == row) selectPreview(state, row);
         return;
       }
       if (!visible(state)) return;
