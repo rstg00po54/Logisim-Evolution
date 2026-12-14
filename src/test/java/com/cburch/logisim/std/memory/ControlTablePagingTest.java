@@ -130,6 +130,69 @@ class ControlTablePagingTest {
     assertEquals("D=A-B-(1-C)", ControlTable.semantics(0x16));
   }
   @Test
+  void cpuV1InterfaceFreezesWidthsAndKeepsTheLegacySixOutputSlots() {
+    final var attrs = new ControlTable().createAttributeSet();
+    assertEquals(true, ControlTable.isCpuV1Interface(attrs));
+    assertEquals(32, attrs.getValue(ControlTable.CTRL_WIDTH).getWidth());
+    assertEquals(8, attrs.getValue(ControlTable.OPCODE_WIDTH).getWidth());
+    assertEquals(22, attrs.getValue(ControlTable.COLUMNS).items().size());
+    assertEquals(18, ControlTable.controlOrder(attrs).size());
+    assertEquals(44, ControlTable.controlWordWidth(attrs));
+
+    final var names = ControlTable.displayOrder(attrs).stream()
+        .map(i -> attrs.getValue(ControlTable.COLUMNS).items().get(i).name()).toList();
+    assertEquals(java.util.List.of("ALU_OP", "REG_WE", "IR_31_16", "IR_19_16",
+        "IR_15_12", "IR_11_8"), names.subList(0, 6));
+  }
+
+  @Test
+  void legacyCpuColumnsUpgradeWithoutChangingExistingPortOrder() {
+    final var legacy = ControlTable.Columns.parse(
+        "ALU:3,WE:1,IMM:16@16,RB:4@16,RA:4@12,WA:4@8");
+    final var upgraded = ControlTable.upgradeLegacyCpuColumns(legacy);
+    assertEquals(22, upgraded.items().size());
+    assertEquals("ALU_OP", upgraded.items().get(0).name());
+    assertEquals("REG_WE", upgraded.items().get(1).name());
+    assertEquals("IR_31_16", upgraded.items().get(2).name());
+    assertEquals("IR_19_16", upgraded.items().get(3).name());
+    assertEquals("IR_15_12", upgraded.items().get(4).name());
+    assertEquals("IR_11_8", upgraded.items().get(5).name());
+
+    final var attrs = new ControlTable().createAttributeSet();
+    attrs.setValue(ControlTable.COLUMNS, upgraded);
+    final var order = ControlTable.displayOrder(attrs);
+    assertEquals(java.util.List.of(0, 1, 2, 3, 4, 5), order.subList(0, 6));
+    assertEquals(44, ControlTable.controlWordWidth(attrs));
+  }
+
+  @Test
+  void rawInstructionSlicesAreAvailableForEveryInstructionFormat() {
+    final var attrs = new ControlTable().createAttributeSet();
+    final var columns = attrs.getValue(ControlTable.COLUMNS).items();
+    final var instruction = Value.createKnown(BitWidth.create(32), 0x00032111L);
+    final var expected = java.util.Map.of(
+        "IR_31_16", 0x0003L, "IR_19_16", 0x3L,
+        "IR_15_12", 0x2L, "IR_11_8", 0x1L);
+    for (final var entry : expected.entrySet()) {
+      final int index = java.util.stream.IntStream.range(0, columns.size())
+          .filter(i -> columns.get(i).name().equals(entry.getKey())).findFirst().orElseThrow();
+      assertEquals(entry.getValue(), ControlTable.output(attrs, instruction, index).toLongValue());
+    }
+  }
+
+  @Test
+  void validOutputMarksKnownImplementedOpcodesAndRejectsReservedOnes() {
+    final var attrs = new ControlTable().createAttributeSet();
+    final int valid = java.util.stream.IntStream.range(0, attrs.getValue(ControlTable.COLUMNS).items().size())
+        .filter(i -> attrs.getValue(ControlTable.COLUMNS).items().get(i).name().equals("VALID"))
+        .findFirst().orElseThrow();
+    final var add = Value.createKnown(BitWidth.create(32), 0x00032110L);
+    final var reservedRotate = Value.createKnown(BitWidth.create(32), 0x00032146L);
+    assertEquals(1L, ControlTable.output(attrs, add, valid).toLongValue());
+    assertEquals(0L, ControlTable.output(attrs, reservedRotate, valid).toLongValue());
+  }
+
+  @Test
   void outputLabelsAndValuesUseTheExactPhysicalPortCenters() {
     for (int slot = 0; slot < 64; slot++) {
       assertEquals(slot * 40 + 20, ControlTable.outputCenterX(slot));
