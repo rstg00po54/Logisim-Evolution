@@ -29,6 +29,8 @@ import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.tools.key.BitWidthConfigurator;
 import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.util.Arrays;
 
@@ -108,6 +110,22 @@ public class Shifter extends InstanceFactory {
     g.fillPolygon(px, py, 3);
   }
 
+  private void drawCenteredText(
+      Graphics g, String text, int centerX, int baselineY, int maxWidth, float size, int style) {
+    Font original = g.getFont();
+    float actualSize = size;
+    Font font = original.deriveFont(style, actualSize);
+    FontMetrics metrics = g.getFontMetrics(font);
+    while (metrics.stringWidth(text) > maxWidth && actualSize > 4.0f) {
+      actualSize -= 0.5f;
+      font = original.deriveFont(style, actualSize);
+      metrics = g.getFontMetrics(font);
+    }
+    g.setFont(font);
+    g.drawString(text, centerX - metrics.stringWidth(text) / 2, baselineY);
+    g.setFont(original);
+  }
+
   @Override
   public String getHDLName(AttributeSet attrs) {
     return "Shifter_" + attrs.getValue(StdAttr.WIDTH).getWidth() + "_bit";
@@ -128,10 +146,35 @@ public class Shifter extends InstanceFactory {
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     painter.drawBounds();
     painter.drawPorts();
+
     Location loc = painter.getLocation();
-    int x = loc.getX() - 15;
+    int x = loc.getX() - 25;
     int y = loc.getY();
+    int centerX = loc.getX() - 20;
     Object shift = painter.getAttributeValue(ATTR_SHIFT);
+
+    String mnemonic;
+    String description;
+    if (shift == SHIFT_LOGICAL_RIGHT) {
+      mnemonic = "SHR";
+      description = S.get("shiftLogicalRight");
+    } else if (shift == SHIFT_ARITHMETIC_RIGHT) {
+      mnemonic = "SAR";
+      description = S.get("shiftArithmeticRight");
+    } else if (shift == SHIFT_ROLL_RIGHT) {
+      mnemonic = "ROR";
+      description = S.get("shiftRollRight");
+    } else if (shift == SHIFT_ROLL_LEFT) {
+      mnemonic = "ROL";
+      description = S.get("shiftRollLeft");
+    } else {
+      mnemonic = "SHL";
+      description = S.get("shiftLogicalLeft");
+    }
+
+    // Keep the original component bounds and pins; add the selected shift mode inside the body.
+    drawCenteredText(g, mnemonic, centerX, y - 10, 34, 8.0f, Font.BOLD);
+
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     if (shift == SHIFT_LOGICAL_RIGHT) {
       g.fillRect(x, y - 1, 8, 3);
@@ -156,6 +199,8 @@ public class Shifter extends InstanceFactory {
       g.fillRect(x + 2, y - 1, 8, 3);
       drawArrow(g, x, y, 4);
     }
+
+    drawCenteredText(g, description, centerX, y + 18, 34, 6.0f, Font.PLAIN);
   }
 
   @Override
