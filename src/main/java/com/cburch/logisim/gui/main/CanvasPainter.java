@@ -30,6 +30,7 @@ import java.awt.Font;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
 import java.util.Locale;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
@@ -134,31 +135,46 @@ class CanvasPainter implements PropertyChangeListener {
     final int width = componentImage.getWidth();
     final int height = componentImage.getHeight();
     final int[] source = componentImage.getRGB(0, 0, width, height, null, 0, width);
+    final byte[] distance = new byte[width * height];
+    Arrays.fill(distance, (byte) (radius + 1));
     final var halo = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
     final int blue = 0x38A8FF;
 
+    for (int i = 0; i < source.length; i++) {
+      if ((source[i] >>> 24) > 16) distance[i] = 0;
+    }
+
+    // Two-pass 8-neighbour distance transform (Chebyshev distance).
     for (int y = 0; y < height; y++) {
       for (int x = 0; x < width; x++) {
-        final int ownAlpha = source[y * width + x] >>> 24;
-        if (ownAlpha > 16) continue;
+        final int index = y * width + x;
+        int best = distance[index] & 0xff;
+        if (x > 0) best = Math.min(best, (distance[index - 1] & 0xff) + 1);
+        if (y > 0) best = Math.min(best, (distance[index - width] & 0xff) + 1);
+        if (x > 0 && y > 0) best = Math.min(best, (distance[index - width - 1] & 0xff) + 1);
+        if (x + 1 < width && y > 0) best = Math.min(best, (distance[index - width + 1] & 0xff) + 1);
+        distance[index] = (byte) Math.min(best, radius + 1);
+      }
+    }
 
-        int nearest = radius + 1;
-        for (int dy = -radius; dy <= radius; dy++) {
-          final int py = y + dy;
-          if (py < 0 || py >= height) continue;
-          for (int dx = -radius; dx <= radius; dx++) {
-            final int distance = Math.max(Math.abs(dx), Math.abs(dy));
-            if (distance >= nearest || distance == 0) continue;
-            final int px = x + dx;
-            if (px < 0 || px >= width) continue;
-            if ((source[py * width + px] >>> 24) > 16) nearest = distance;
-          }
-        }
+    for (int y = height - 1; y >= 0; y--) {
+      for (int x = width - 1; x >= 0; x--) {
+        final int index = y * width + x;
+        int best = distance[index] & 0xff;
+        if (x + 1 < width) best = Math.min(best, (distance[index + 1] & 0xff) + 1);
+        if (y + 1 < height) best = Math.min(best, (distance[index + width] & 0xff) + 1);
+        if (x + 1 < width && y + 1 < height) best = Math.min(best, (distance[index + width + 1] & 0xff) + 1);
+        if (x > 0 && y + 1 < height) best = Math.min(best, (distance[index + width - 1] & 0xff) + 1);
+        distance[index] = (byte) Math.min(best, radius + 1);
+      }
+    }
 
-        if (nearest <= radius) {
-          final int alpha = Math.round(96.0f * (radius + 1 - nearest) / (radius + 1));
-          halo.setRGB(x, y, (alpha << 24) | blue);
-        }
+    for (int i = 0; i < source.length; i++) {
+      if ((source[i] >>> 24) > 16) continue;
+      final int nearest = distance[i] & 0xff;
+      if (nearest > 0 && nearest <= radius) {
+        final int alpha = Math.round(96.0f * (radius + 1 - nearest) / (radius + 1));
+        halo.setRGB(i % width, i / width, (alpha << 24) | blue);
       }
     }
     return halo;
