@@ -106,7 +106,8 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
   private JToggleButton playPauseButton;
   private JButton stepButton;
   private JButton tickHalfButton;
-  private JButton tickFullButton;
+  private JButton resetButton;
+  private JButton driveClockButton;
   private JButton freqButton;
   private JButton zoomButton;
 
@@ -214,11 +215,10 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
         "arc: 6; margin: 3,12,3,8; borderWidth: 1; borderColor: $Component.borderColor; background: $Group.background;");
     circuitPickerButton.addActionListener(e -> showCircuitMenu(circuitPickerButton));
 
-    centerPanel.add(circuitPickerButton);
-    add(centerPanel);
+    // The simulation controls are placed in the absolute center of the header.
 
     // -------------------------------------------------------------------------
-    // RIGHT: Simulation Controls, Frequency, and Zoom Controls
+    // RIGHT: Circuit navigation and zoom
     // -------------------------------------------------------------------------
     rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
     rightPanel.setOpaque(false);
@@ -268,10 +268,23 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
         sim.tick(1);
     });
 
-    tickFullButton = new JButton(new TickFullIcon(SIM_ICON_SIZE));
-    stylePillItem(tickFullButton);
-    tickFullButton.setToolTipText(S.get("simulateTickFullTip") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_TICK_FULL).getDisplayString() + ")");
-    tickFullButton.addActionListener(e -> {
+    resetButton = new JButton("RST", new ResetIcon());
+    stylePillItem(resetButton);
+    resetButton.setIconTextGap(AppPreferences.getScaled(4));
+    resetButton.setToolTipText(S.get("simulateResetItem") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_RESET).getDisplayString() + ")");
+    resetButton.addActionListener(e -> {
+      Simulator sim = project.getSimulator();
+      if (sim != null) {
+        sim.reset();
+        updateSimControls();
+      }
+    });
+
+    driveClockButton = new JButton("CLK", new TickFullIcon(SIM_ICON_SIZE));
+    stylePillItem(driveClockButton);
+    driveClockButton.setIconTextGap(AppPreferences.getScaled(4));
+    driveClockButton.setToolTipText(S.get("simulateTickFullTip") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_TICK_FULL).getDisplayString() + ")");
+    driveClockButton.addActionListener(e -> {
       Simulator sim = project.getSimulator();
       if (sim != null)
         sim.tick(2);
@@ -286,9 +299,13 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     simPill.add(simStatusLabel);
     simPill.add(playPauseButton);
     simPill.add(stepButton);
+    simPill.add(resetButton);
+    simPill.add(driveClockButton);
     simPill.add(tickHalfButton);
-    simPill.add(tickFullButton);
     simPill.add(freqButton);
+
+    centerPanel.add(simPill);
+    add(centerPanel);
 
     // Zoom popover trigger button
     zoomButton = new JButton("100%", new ChevronDownIcon());
@@ -297,7 +314,7 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     zoomButton.setToolTipText(S.get("windowToolbarZoomfactor"));
     zoomButton.addActionListener(e -> showZoomMenu(zoomButton));
 
-    rightPanel.add(simPill);
+    rightPanel.add(circuitPickerButton);
     rightPanel.add(zoomButton);
     add(rightPanel);
   }
@@ -429,7 +446,8 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     playPauseButton.setEnabled(canSimulate);
     stepButton.setEnabled(canSimulate);
     tickHalfButton.setEnabled(canSimulate);
-    tickFullButton.setEnabled(canSimulate);
+    resetButton.setEnabled(canSimulate);
+    driveClockButton.setEnabled(canSimulate);
     freqButton.setEnabled(canSimulate);
     if (sim != null) {
       boolean ticking = sim.isAutoTicking();
@@ -737,8 +755,11 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     if (tickHalfButton != null) {
       tickHalfButton.setToolTipText(S.get("simulateTickHalfTip") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_TICK_HALF).getDisplayString() + ")");
     }
-    if (tickFullButton != null) {
-      tickFullButton.setToolTipText(S.get("simulateTickFullTip") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_TICK_FULL).getDisplayString() + ")");
+    if (resetButton != null) {
+      resetButton.setToolTipText(S.get("simulateResetItem") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_RESET).getDisplayString() + ")");
+    }
+    if (driveClockButton != null) {
+      driveClockButton.setToolTipText(S.get("simulateTickFullTip") + " (" + ((PrefMonitorKeyStroke) AppPreferences.HOTKEY_SIM_TICK_FULL).getDisplayString() + ")");
     }
     if (freqButton != null) {
       freqButton.setToolTipText(S.get("simulateTickFreqMenu"));

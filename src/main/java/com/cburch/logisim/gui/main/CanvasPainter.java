@@ -11,9 +11,11 @@ package com.cburch.logisim.gui.main;
 
 import com.cburch.draw.shapes.DrawAttr;
 import com.cburch.logisim.circuit.Circuit;
+import com.cburch.logisim.circuit.Wire;
 import com.cburch.logisim.circuit.WireSet;
 import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.comp.ComponentDrawContext;
+import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.gui.generic.GridPainter;
 import com.cburch.logisim.prefs.AppPreferences;
@@ -125,6 +127,36 @@ class CanvasPainter implements PropertyChangeListener {
     GraphicsUtil.switchToWidth(g, 1);
   }
 
+  private void drawSelectedComponentHighlights(Graphics g, Selection selection, Set<Component> hidden) {
+    final double zoom = Math.max(0.01, canvas.getZoomFactor());
+    final int padding = Math.max(1, (int) Math.ceil(2.0 / zoom));
+
+    for (final var component : selection.getAnchoredComponents()) {
+      if (component instanceof Wire || hidden.contains(component)) continue;
+
+      final var bounds = component.getBounds(g);
+      if (bounds == Bounds.EMPTY_BOUNDS || bounds.getWidth() <= 0 || bounds.getHeight() <= 0) {
+        continue;
+      }
+
+      final var outline = bounds.expand(padding);
+      final var highlight = g.create();
+      try {
+        highlight.setColor(new Color(0x2D, 0xA8, 0xFF, 72));
+        GraphicsUtil.switchToWidth(highlight, 4);
+        highlight.drawRoundRect(
+            outline.getX(), outline.getY(), outline.getWidth(), outline.getHeight(), 10, 10);
+
+        highlight.setColor(new Color(0x2D, 0xA8, 0xFF, 235));
+        GraphicsUtil.switchToWidth(highlight, 2);
+        highlight.drawRoundRect(
+            outline.getX(), outline.getY(), outline.getWidth(), outline.getHeight(), 10, 10);
+      } finally {
+        highlight.dispose();
+      }
+    }
+  }
+
   private void drawWithUserState(Graphics base, Graphics g, Project proj, boolean measure) {
     final var circ = proj.getCurrentCircuit();
     final var sel = proj.getSelection();
@@ -190,6 +222,7 @@ class CanvasPainter implements PropertyChangeListener {
       }
     }
     if (!(proj.getTool() instanceof PokeTool)) {
+      drawSelectedComponentHighlights(g, sel, hidden);
       sel.draw(context, hidden);
     }
 
