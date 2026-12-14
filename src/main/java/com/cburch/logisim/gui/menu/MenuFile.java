@@ -17,6 +17,7 @@ import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.prefs.PrefMonitorKeyStroke;
 import com.cburch.logisim.proj.ProjectActions;
 import com.cburch.logisim.proj.Projects;
+import com.cburch.logisim.std.memory.MemorySnapshot;
 import com.cburch.logisim.util.MacCompatibility;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -35,6 +36,8 @@ class MenuFile extends Menu implements ActionListener {
   private final JMenuItem close = new JMenuItem();
   private final JMenuItem save = new JMenuItem();
   private final JMenuItem saveAs = new JMenuItem();
+  private final JMenuItem saveData = new JMenuItem();
+  private final JMenuItem loadData = new JMenuItem();
   private final JMenuItem exportProj = new JMenuItem();
   private final JMenuItem extractRunProj = new JMenuItem();
   private final MenuItemImpl print = new MenuItemImpl(this, LogisimMenuBar.PRINT);
@@ -75,6 +78,9 @@ class MenuFile extends Menu implements ActionListener {
     add(save);
     add(saveAs);
     addSeparator();
+    add(saveData);
+    add(loadData);
+    addSeparator();
     add(extractRunProj);
     add(exportProj);
     addSeparator();
@@ -97,6 +103,8 @@ class MenuFile extends Menu implements ActionListener {
       close.setEnabled(false);
       save.setEnabled(false);
       saveAs.setEnabled(false);
+      saveData.setEnabled(false);
+      loadData.setEnabled(false);
       exportProj.setEnabled(false);
       extractRunProj.setEnabled(false);
     } else {
@@ -104,6 +112,8 @@ class MenuFile extends Menu implements ActionListener {
       close.addActionListener(this);
       save.addActionListener(this);
       saveAs.addActionListener(this);
+      saveData.addActionListener(this);
+      loadData.addActionListener(this);
       exportProj.addActionListener(this);
       extractRunProj.addActionListener(this);
     }
@@ -182,6 +192,10 @@ class MenuFile extends Menu implements ActionListener {
         ProjectActions.doSave(proj);
       } else if (src == saveAs) {
         ProjectActions.doSaveAs(proj);
+      } else if (src == saveData) {
+        MemorySnapshot.choose(proj, true);
+      } else if (src == loadData) {
+        MemorySnapshot.choose(proj, false);
       } else if (src == exportProj) {
         ProjectActions.doExportProject(proj);
       } else if (src == extractRunProj) {
@@ -205,6 +219,9 @@ class MenuFile extends Menu implements ActionListener {
     close.setText(S.get("fileCloseItem"));
     save.setText(S.get("fileSaveItem"));
     saveAs.setText(S.get("fileSaveAsItem"));
+    final var chinese = com.cburch.logisim.util.LocaleManager.getLocale().getLanguage().equals("zh");
+    saveData.setText(chinese ? "保存数据状态..." : "Save Data State...");
+    loadData.setText(chinese ? "加载数据状态..." : "Load Data State...");
     exportProj.setText(S.get("fileExportProject"));
     extractRunProj.setText(S.get("fileExtractRunProject"));
     exportImage.setText(S.get("fileExportImageItem"));

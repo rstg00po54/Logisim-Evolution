@@ -145,6 +145,7 @@ public class Simulator {
     private boolean nudgeRequested = false;
     private boolean resetRequested = false;
     private boolean complete = false;
+    private final java.util.ArrayDeque<Runnable> stateTasks = new java.util.ArrayDeque<>();
     private double avgTickNanos = -1.0;
 
     // These are copies of some of the above variables that can be read without
@@ -387,6 +388,17 @@ public class Simulator {
       }
     }
 
+    void requestStateTask(Runnable task) {
+      simStateLock.lock();
+      try {
+        if (complete) throw new IllegalStateException("Simulator is shut down");
+        stateTasks.addLast(task);
+        simStateUpdated.signalAll();
+      } finally {
+        simStateLock.unlock();
+      }
+    }
+
     void requestShutDown() {
       simStateLock.lock();
       try {
@@ -403,6 +415,7 @@ public class Simulator {
 
       Propagator prop = null;
       ArrayList<TestVectorEvaluator> testVectors = null;
+      Runnable stateTask = null;
       var doReset = false;
       var doNudge = false;
       var doTick = false;
@@ -446,6 +459,9 @@ public class Simulator {
             doTick = true;
             doProp = autoPropagating;
             doStep = !autoPropagating;
+            ready = true;
+          } else if (!stateTasks.isEmpty()) {
+            stateTask = stateTasks.removeFirst();
             ready = true;
           } else {
             if (autoTicking && autoPropagating && autoTickNanos > 0) {
@@ -496,6 +512,11 @@ public class Simulator {
         } while (!ready);
       } finally {
         simStateLock.unlock();
+      }
+
+      if (stateTask != null) {
+        stateTask.run();
+        return true;
       }
 
       // DEBUGGING
@@ -871,6 +892,11 @@ public class Simulator {
   // Circuit changed, nudge the signals if needed to fix any pending changes
   public boolean nudge() {
     return simThread.requestNudge();
+  }
+
+  /** Run a data-state operation between simulator iterations, never during propagation. */
+  public void runStateTask(Runnable task) {
+    simThread.requestStateTask(task);
   }
 
   public void shutDown() {
