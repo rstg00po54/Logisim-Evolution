@@ -88,10 +88,11 @@ public class Selection extends SelectionBase {
             }
           }
         }
+        // Standard corner handles are intentionally hidden: selected components
+        // are indicated by the shape-following halo painted by CanvasPainter.
+        // Keep component-specific handles where a tool explicitly provides them.
         CustomHandles handler = (CustomHandles) comp.getFeature(CustomHandles.class);
-        if (handler == null) {
-          context.drawHandles(comp);
-        } else {
+        if (handler != null) {
           handler.drawHandles(context);
         }
         gfxNew.dispose();
