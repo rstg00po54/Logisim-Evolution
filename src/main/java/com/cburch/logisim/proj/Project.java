@@ -328,6 +328,11 @@ public class Project {
     return redoLog.size() > 0;
   }
 
+  /** Most recently used independent simulation for each circuit. */
+  public java.util.Map<Circuit, CircuitState> getRecentRootStates() {
+    return new HashMap<>(recentRootState);
+  }
+
   public List<CircuitState> getRootCircuitStates() {
     return allRootStates;
   }
@@ -627,6 +632,7 @@ public class Project {
     }
     file.setDirty(true); // toggle it so that everybody hears the file is fresh
     file.setDirty(false);
+    com.cburch.logisim.std.memory.MemorySnapshot.restoreProject(this);
   }
 
   //

@@ -122,6 +122,15 @@ public class LogisimFile extends Library implements LibraryEventSource, CircuitL
   private final List<Library> libraries = new LinkedList<>();
   private Loader loader;
   private Circuit main = null;
+  private volatile String savedDataState = "";
+
+  public String getSavedDataState() {
+    return savedDataState;
+  }
+
+  public void setSavedDataState(String value) {
+    savedDataState = value == null ? "" : value;
+  }
   private String name;
   private boolean isDirty = false;
   private boolean isAutosaveDirty = false;

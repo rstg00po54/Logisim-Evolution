@@ -1156,6 +1156,7 @@ class XmlReader {
     final var context = new ReadContext(file);
 
     context.toLogisimFile(elt, proj);
+    file.setSavedDataState(elt.getAttribute("data-state"));
 
     if (file.getCircuitCount() == 0) {
       file.addCircuit(new Circuit("main", file, proj));

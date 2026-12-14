@@ -459,6 +459,9 @@ final class XmlWriter {
                 + ").\n"));
     ret.setAttribute("version", "1.0");
     ret.setAttribute("source", BuildInfo.version.toString());
+    if (!file.getSavedDataState().isEmpty()) {
+      ret.setAttribute("data-state", file.getSavedDataState());
+    }
 
     for (final var lib : file.getLibraries()) {
       final var elt = fromLibrary(lib);

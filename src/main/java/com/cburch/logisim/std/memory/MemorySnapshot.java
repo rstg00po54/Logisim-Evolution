@@ -118,8 +118,17 @@ public final class MemorySnapshot {
     return Value.create(bits);
   }
 
-  static int save(CircuitState root, Path path) throws IOException {
+  private static Map<String, Target> targets(CircuitState root, boolean includeRom)
+      throws IOException {
     final var targets = targets(root);
+    if (!includeRom) {
+      targets.values().removeIf(t -> t.instance().getFactory() instanceof Rom);
+    }
+    return targets;
+  }
+
+  private static Properties capture(CircuitState root, boolean includeRom) throws IOException {
+    final var targets = targets(root, includeRom);
     final var properties = new Properties();
     properties.setProperty("format", VERSION);
     properties.setProperty("root", root.getCircuit().getName());
@@ -133,6 +142,11 @@ public final class MemorySnapshot {
       }
       properties.setProperty(entry.getKey(), data);
     }
+    return properties;
+  }
+
+  static int save(CircuitState root, Path path) throws IOException {
+    final var properties = capture(root, true);
     // Write next to the destination, then replace it only after successful serialization.
     final var destination = path.toAbsolutePath();
     final var temp = Files.createTempFile(destination.getParent(), ".logisim-state-", ".tmp");
@@ -149,7 +163,7 @@ public final class MemorySnapshot {
     } finally {
       Files.deleteIfExists(temp);
     }
-    return targets.size();
+    return properties.size() - 2;
   }
 
   static int load(CircuitState root, Path path) throws IOException {
@@ -157,11 +171,16 @@ public final class MemorySnapshot {
     try (var in = Files.newInputStream(path)) {
       properties.loadFromXML(in);
     }
+    return restore(root, properties, true);
+  }
+
+  private static int restore(CircuitState root, Properties properties, boolean includeRom)
+      throws IOException {
     if (!VERSION.equals(properties.remove("format"))
         || !root.getCircuit().getName().equals(properties.remove("root"))) {
       throw new IOException("State format or root circuit does not match");
     }
-    final var targets = targets(root);
+    final var targets = targets(root, includeRom);
     if (!targets.keySet().equals(properties.stringPropertyNames())) {
       throw new IOException("Component locations, hierarchy or bit widths do not match");
     }
@@ -193,9 +212,100 @@ public final class MemorySnapshot {
         final var dst = target.memory();
         dst.copyFrom(0, restore.memory(), 0, Math.toIntExact(dst.getLastOffset() + 1));
       }
+      target.state().markComponentAsDirty(target.instance().getComponent());
       target.instance().fireInvalidated();
     }
     return restores.size();
+  }
+
+  /** Capture all currently initialized independent roots, including their nested instances.
+   * ROM is already serialized by the ordinary circuit writer.
+   */
+  public static String captureProject(Project project) throws IOException {
+    final var roots = project.getRecentRootStates();
+    final var circuits = new java.util.HashSet<>(project.getLogisimFile().getCircuits());
+    final var task = new java.util.concurrent.FutureTask<String>(() -> {
+      final var bundle = new Properties();
+      for (final var entry : roots.entrySet()) {
+        if (!circuits.contains(entry.getKey())) continue;
+        final var state = capture(entry.getValue(), false);
+        if (state.size() <= 2) continue;
+        final var writer = new java.io.StringWriter();
+        state.store(writer, null);
+        bundle.setProperty(entry.getKey().getName(), writer.toString());
+      }
+      if (bundle.isEmpty()) return "";
+      final var bytes = new java.io.ByteArrayOutputStream();
+      try (var zipped = new java.util.zip.GZIPOutputStream(bytes)) {
+        bundle.storeToXML(zipped, "Logisim project memory state");
+      }
+      return java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+    });
+    try {
+      project.getSimulator().runStateTask(task);
+      return task.get(60, java.util.concurrent.TimeUnit.SECONDS);
+    } catch (InterruptedException ex) {
+      task.cancel(false);
+      Thread.currentThread().interrupt();
+      throw new IOException("Data-state capture interrupted", ex);
+    } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException
+        | IllegalStateException ex) {
+      task.cancel(false);
+      throw new IOException("Could not save project data state: " + ex, ex);
+    }
+  }
+
+  /** Restore saved roots after their circuit definitions are loaded. */
+  public static void restoreProject(Project project) {
+    final var file = project.getLogisimFile();
+    final var encoded = file.getSavedDataState();
+    if (encoded.isEmpty()) return;
+    final var bundle = new Properties();
+    try (var zipped = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(
+        java.util.Base64.getDecoder().decode(encoded)))) {
+      bundle.loadFromXML(zipped);
+    } catch (IOException | IllegalArgumentException ex) {
+      System.err.println("Invalid project data state: " + ex);
+      return;
+    }
+    final Map<CircuitState, Properties> states = new LinkedHashMap<>();
+    try {
+      for (final var name : bundle.stringPropertyNames()) {
+        final var circuit = file.getCircuit(name);
+        if (circuit == null) continue;
+        final var state = new Properties();
+        state.load(new java.io.StringReader(bundle.getProperty(name)));
+        states.put(project.getCircuitState(circuit), state);
+      }
+    } catch (IOException | IllegalArgumentException ex) {
+      System.err.println("Invalid project data state: " + ex);
+      return;
+    }
+    final var simulator = project.getSimulator();
+    simulator.setAutoTicking(false);
+    simulator.runStateTask(() -> {
+      if (project.getLogisimFile() != file) return;
+      final var failures = new ArrayList<String>();
+      for (final var entry : states.entrySet()) {
+        try {
+          restore(entry.getKey(), entry.getValue(), false);
+        } catch (IOException | RuntimeException ex) {
+          failures.add(entry.getKey().getCircuit().getName() + ": " + ex.getMessage());
+        }
+      }
+      simulator.nudge();
+      if (!failures.isEmpty()) {
+        final var message = "Some saved register/RAM data could not be restored:\n"
+            + String.join("\n", failures);
+        System.err.println(message);
+        SwingUtilities.invokeLater(() -> {
+          if (project.getLogisimFile() == file && project.getFrame() != null) {
+            JOptionPane.showMessageDialog(project.getFrame(), message,
+                "Load Data State", JOptionPane.WARNING_MESSAGE);
+          }
+        });
+      }
+    });
   }
 
   public static void choose(Project project, boolean saving) {
@@ -247,7 +357,7 @@ public final class MemorySnapshot {
         SwingUtilities.invokeLater(() -> {
           progress.dispose();
           if (error == null) {
-            if (!saving) project.getLogisimFile().setDirty(true);
+            if (!saving) project.setFileAsDirty();
             project.getFrame().repaint();
             JOptionPane.showMessageDialog(project.getFrame(),
                 (chinese ? "处理的存储元件数：" : "Memory components processed: ") + result, title,

@@ -531,13 +531,26 @@ public final class ProjectActions {
     final var loader = proj.getLogisimFile().getLoader();
     final var oldTool = proj.getTool();
     proj.setTool(null);
-    final var ret = loader.save(proj.getLogisimFile(), f);
-    if (ret) {
-      AppPreferences.updateRecentFile(f);
-      proj.setFileAsClean();
+    final var file = proj.getLogisimFile();
+    final var previous = file.getSavedDataState();
+    try {
+      file.setSavedDataState(com.cburch.logisim.std.memory.MemorySnapshot.captureProject(proj));
+      final var ret = loader.save(file, f);
+      if (ret) {
+        AppPreferences.updateRecentFile(f);
+        proj.setFileAsClean();
+      } else {
+        file.setSavedDataState(previous);
+      }
+      return ret;
+    } catch (IOException ex) {
+      file.setSavedDataState(previous);
+      OptionPane.showMessageDialog(proj.getFrame(), ex.getMessage(),
+          "Save Data State", OptionPane.ERROR_MESSAGE);
+      return false;
+    } finally {
+      proj.setTool(oldTool);
     }
-    proj.setTool(oldTool);
-    return ret;
   }
 
   /**
