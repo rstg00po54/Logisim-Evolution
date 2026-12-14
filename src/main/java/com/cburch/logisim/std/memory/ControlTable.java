@@ -1241,7 +1241,7 @@ public final class ControlTable extends InstanceFactory {
     final String range = hex(first, bits) + "-" + hex(first + count - 1, bits);
     text(g, (isa ? category(first / PAGE_ROWS) : "Control Table") + "  " + range
         + (attrs.getValue(DISPLAY_PAGE) < 0 ? "  AUTO" : "  PREVIEW"),
-        tx + 18, py, tw - 36, 9, fg, true);
+        tx + 18, py, tw - 36 - 52, 9, fg, true);
     // OP / NAME / TYPE / OPERATION occupy the prefix; output columns follow in pin order.
     final int opX = tx, typeX = tx + OP_COL, semX = typeX + TYPE_COL, cx0 = controlX();
     g.setColor(header);
