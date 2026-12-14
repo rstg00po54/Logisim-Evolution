@@ -1002,10 +1002,10 @@ public final class ControlTable extends InstanceFactory {
 
   private static String columnDisplayName(Column column) {
     return switch (column.name()) {
-      case "IR_31_16" -> "IR31:16";
-      case "IR_19_16" -> "IR19:16";
-      case "IR_15_12" -> "IR15:12";
-      case "IR_11_8" -> "IR11:8";
+      case "IR_31_16" -> "IR[31:16]";
+      case "IR_19_16" -> "IR[19:16]";
+      case "IR_15_12" -> "IR[15:12]";
+      case "IR_11_8" -> "IR[11:8]";
       case "RF_A_ADDR_SEL" -> "RF_A";
       case "RF_B_ADDR_SEL" -> "RF_B";
       case "ALU_A_SEL" -> "A_SEL";
@@ -1321,7 +1321,9 @@ public final class ControlTable extends InstanceFactory {
       final int cellX = slot * CELL;
       final int cx = outputCenterX(slot);
       final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
-      text(g, columnDisplayName(f) + ":" + f.bits(), cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
+      final String outputLabel = f.name().startsWith("IR_")
+          ? columnDisplayName(f) : columnDisplayName(f) + ":" + f.bits();
+      text(g, outputLabel, cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
       final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
       g.setFont(new Font("Monospaced", Font.PLAIN, 9));
       g.setColor(used ? accent : muted);
