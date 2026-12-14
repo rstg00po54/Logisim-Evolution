@@ -124,10 +124,11 @@ public class ComponentDrawContext {
   public void drawHandle(int x, int y) {
     final var oldColor = g.getColor();
     GraphicsUtil.switchToWidth(g, 1);
-    g.setColor(Color.WHITE);
-    g.fillRect(x - 2, y - 2, 5, 5);
-    g.setColor(new Color(0x2563eb));
-    g.drawRect(x - 2, y - 2, 4, 4);
+    // Compact, dark handles keep selection affordances visible without overpowering the circuit.
+    g.setColor(new Color(0x182333));
+    g.fillRect(x - 1, y - 1, 3, 3);
+    g.setColor(new Color(0x4B91D8));
+    g.drawRect(x - 1, y - 1, 2, 2);
     g.setColor(oldColor);
   }
 
