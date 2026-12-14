@@ -229,14 +229,123 @@ public final class ControlTable extends InstanceFactory {
     }
   };
 
+  private static final List<Column> EXTENDED_CONTROL_FIELDS = List.of(
+      new Column("RF_A_ADDR_SEL", 2, -1),
+      new Column("RF_B_ADDR_SEL", 2, -1),
+      new Column("ALU_A_SEL", 2, -1),
+      new Column("ALU_B_SEL", 2, -1),
+      new Column("IMM_MODE", 2, -1),
+      new Column("REG_DST", 1, -1),
+      new Column("WB_SEL", 3, -1),
+      new Column("FLAGS_MASK", 4, -1),
+      new Column("MEM_CMD", 2, -1),
+      new Column("MEM_SIZE", 2, -1),
+      new Column("LOAD_UNSIGNED", 1, -1),
+      new Column("BRANCH_COND", 4, -1),
+      new Column("PC_SEL", 2, -1),
+      new Column("SYS_CMD", 3, -1),
+      new Column("SPECIAL", 3, -1),
+      new Column("VALID", 1, -1));
+
+  /** Frozen CPU Decoder V1.0 columns. The first six slots retain the legacy pin positions. */
+  static Columns cpuV1Columns() {
+    final var fields = new ArrayList<Column>();
+    fields.add(new Column("ALU_OP", 5, -1));
+    fields.add(new Column("REG_WE", 1, -1));
+    fields.add(new Column("IR_31_16", 16, 16));
+    fields.add(new Column("IR_19_16", 4, 16));
+    fields.add(new Column("IR_15_12", 4, 12));
+    fields.add(new Column("IR_11_8", 4, 8));
+    fields.addAll(EXTENDED_CONTROL_FIELDS);
+    return new Columns(fields);
+  }
+
+  static int controlWordWidth(AttributeSet attrs) {
+    return controlOrder(attrs).stream().mapToInt(i -> columns(attrs).get(i).bits()).sum();
+  }
+
+  private static int validColumn(Columns columns) {
+    for (int i = 0; i < columns.items().size(); i++) {
+      if (columns.items().get(i).name().equals("VALID")) return i;
+    }
+    return -1;
+  }
+
+  private static Contents withValidRows(Contents previous, int validCol) {
+    if (validCol < 0) return previous;
+    final var entries = new HashMap<>(previous.entries());
+    for (final var entry : ISA.entrySet()) {
+      if (!entry.getValue().reserved()) {
+        entries.put(entry.getKey() * MAX_COLUMNS + validCol, 1L);
+      }
+    }
+    return new Contents(entries);
+  }
+
+  private static Contents initialCpuContents() {
+    final var cols = cpuV1Columns();
+    return withValidRows(new Contents(Map.of()), validColumn(cols));
+  }
+
+  private static boolean isLegacyCpuColumns(Columns old) {
+    if (old.items().size() != 6) return false;
+    boolean alu = false, we = false, hi16 = false, rb = false, ra = false, wa = false;
+    for (final var col : old.items()) {
+      if (!col.direct() && col.name().equalsIgnoreCase("ALU") && col.bits() == 3) alu = true;
+      if (!col.direct() && col.name().equalsIgnoreCase("WE") && col.bits() == 1) we = true;
+      if (col.direct() && col.sourceLsb() == 16 && col.bits() == 16) hi16 = true;
+      if (col.direct() && col.sourceLsb() == 16 && col.bits() == 4) rb = true;
+      if (col.direct() && col.sourceLsb() == 12 && col.bits() == 4) ra = true;
+      if (col.direct() && col.sourceLsb() == 8 && col.bits() == 4) wa = true;
+    }
+    return alu && we && hi16 && rb && ra && wa;
+  }
+
+  static Columns upgradeLegacyCpuColumns(Columns old) {
+    if (!isLegacyCpuColumns(old)) return old;
+    final var upgraded = new ArrayList<Column>();
+    for (final var col : old.items()) {
+      if (!col.direct() && col.name().equalsIgnoreCase("ALU") && col.bits() == 3) {
+        upgraded.add(new Column("ALU_OP", 5, -1));
+      } else if (!col.direct() && col.name().equalsIgnoreCase("WE") && col.bits() == 1) {
+        upgraded.add(new Column("REG_WE", 1, -1));
+      } else if (col.direct() && col.sourceLsb() == 16 && col.bits() == 16) {
+        upgraded.add(new Column("IR_31_16", 16, 16));
+      } else if (col.direct() && col.sourceLsb() == 16 && col.bits() == 4) {
+        upgraded.add(new Column("IR_19_16", 4, 16));
+      } else if (col.direct() && col.sourceLsb() == 12 && col.bits() == 4) {
+        upgraded.add(new Column("IR_15_12", 4, 12));
+      } else if (col.direct() && col.sourceLsb() == 8 && col.bits() == 4) {
+        upgraded.add(new Column("IR_11_8", 4, 8));
+      } else {
+        upgraded.add(col);
+      }
+    }
+    upgraded.addAll(EXTENDED_CONTROL_FIELDS);
+    return new Columns(upgraded);
+  }
+
+  private static void migrateLegacyCpuInstance(Instance instance) {
+    final var attrs = instance.getAttributeSet();
+    if (!attrs.getValue(ISA_VIEW)
+        || attrs.getValue(CTRL_WIDTH).getWidth() != 32
+        || attrs.getValue(OPCODE_WIDTH).getWidth() != 8
+        || attrs.getValue(OPCODE_LSB) != 0) return;
+    final var old = attrs.getValue(COLUMNS);
+    final var upgraded = upgradeLegacyCpuColumns(old);
+    if (upgraded == old || upgraded.equals(old)) return;
+    attrs.setValue(COLUMNS, upgraded);
+    attrs.setValue(CONTENTS, withValidRows(attrs.getValue(CONTENTS), validColumn(upgraded)));
+  }
+
   public ControlTable() {
     super(_ID, DISPLAY);
+    final var cpuColumns = cpuV1Columns();
     setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
         COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE, ISA_VIEW, PREVIEW_OPCODE,
         DEBUG_ENABLED, DEBUG_WORD},
-        new Object[] {BitWidth.create(16), BitWidth.create(4), 0,
-            Columns.parse("RA:3@4,RB:3@7,WA:3@10,ALU:3,WE:1"),
-            "", true, true, new Contents(Map.of()), -1, true, -1, false, 0x00642111L});
+        new Object[] {BitWidth.create(32), BitWidth.create(8), 0,
+            cpuColumns, "", true, true, initialCpuContents(), -1, true, -1, false, 0x00642111L});
     setInstancePoker(Poker.class);
   }
 
@@ -272,11 +381,59 @@ public final class ControlTable extends InstanceFactory {
     return attrs.getValue(COLUMNS).items();
   }
 
-  // Keep configuration/storage indices stable; only the visual order changes.
-  // Table-controlled outputs first, then direct fields MSB to LSB, then OP.
+  private static int columnIndex(List<Column> cols, String name) {
+    for (int i = 0; i < cols.size(); i++) {
+      if (cols.get(i).name().equals(name)) return i;
+    }
+    return -1;
+  }
+
+  static boolean isCpuV1Interface(AttributeSet attrs) {
+    if (attrs.getValue(CTRL_WIDTH).getWidth() != 32
+        || attrs.getValue(OPCODE_WIDTH).getWidth() != 8
+        || attrs.getValue(OPCODE_LSB) != 0) return false;
+    final var cols = columns(attrs);
+    final var expected = cpuV1Columns().items();
+    if (cols.size() != expected.size()) return false;
+    for (final var field : expected) {
+      final int index = columnIndex(cols, field.name());
+      if (index < 0) return false;
+      final var actual = cols.get(index);
+      if (actual.bits() != field.bits() || actual.sourceLsb() != field.sourceLsb()) return false;
+    }
+    return true;
+  }
+
+  // CPU V1 keeps the six legacy output slots in place, then appends new controls.
+  // Generic tables retain the original controls-first ordering.
   static List<Integer> displayOrder(AttributeSet attrs) {
     final var cols = columns(attrs);
     final var order = new ArrayList<Integer>();
+    if (isCpuV1Interface(attrs)) {
+      for (int i = 0; i < cols.size(); i++) {
+        final var name = cols.get(i).name();
+        if (name.equals("ALU_OP") || name.equals("REG_WE")) order.add(i);
+      }
+      final var raw = new ArrayList<Integer>();
+      for (int i = 0; i < cols.size(); i++) {
+        if (cols.get(i).name().startsWith("IR_")) raw.add(i);
+      }
+      raw.sort((a, b) -> {
+        final int byBit = Integer.compare(cols.get(b).sourceLsb(), cols.get(a).sourceLsb());
+        return byBit == 0 ? Integer.compare(a, b) : byBit;
+      });
+      order.addAll(raw);
+      for (int i = 0; i < cols.size(); i++) {
+        final var col = cols.get(i);
+        if (!col.direct() && !col.name().equals("ALU_OP") && !col.name().equals("REG_WE")) {
+          order.add(i);
+        }
+      }
+      for (int i = 0; i < cols.size(); i++) {
+        if (cols.get(i).direct() && !cols.get(i).name().startsWith("IR_")) order.add(i);
+      }
+      return order;
+    }
     for (int i = 0; i < cols.size(); i++) order.add(i);
     order.sort((a, b) -> {
       final var first = cols.get(a);
@@ -716,6 +873,9 @@ public final class ControlTable extends InstanceFactory {
 
   @Override
   protected void configureNewInstance(Instance instance) {
+    // Upgrade the known 32-bit CPU decoder once, before listeners/ports are installed.
+    // The old six port indices and x-coordinates are retained; new pins are appended.
+    migrateLegacyCpuInstance(instance);
     instance.addAttributeListener();
     updatePorts(instance);
   }
@@ -778,6 +938,8 @@ public final class ControlTable extends InstanceFactory {
   // continue to work when contained wholly in an active field.
   static boolean fieldActive(int op, Column column) {
     final var name = column.name().toUpperCase(Locale.ROOT);
+    // These are literal instruction slices, not format-dependent semantic operands.
+    if (name.startsWith("IR_")) return true;
     for (final var f : isaFields(op)) {
       if (f.name().equals("RSV") || f.name().equals("UNDEF")
           || column.sourceLsb() < f.low()
@@ -836,6 +998,32 @@ public final class ControlTable extends InstanceFactory {
   private static String displayValue(Value value, int bits) {
     return value.isFullyDefined() ? hex(value.toLongValue(), bits)
         : value.isErrorValue() ? "!".repeat((bits + 3) / 4) : value.toHexString();
+  }
+
+  private static String columnDisplayName(Column column) {
+    return switch (column.name()) {
+      case "IR_31_16" -> "IR31:16";
+      case "IR_19_16" -> "IR19:16";
+      case "IR_15_12" -> "IR15:12";
+      case "IR_11_8" -> "IR11:8";
+      case "RF_A_ADDR_SEL" -> "RF_A";
+      case "RF_B_ADDR_SEL" -> "RF_B";
+      case "ALU_A_SEL" -> "A_SEL";
+      case "ALU_B_SEL" -> "B_SEL";
+      case "IMM_MODE" -> "IMM";
+      case "REG_DST" -> "DST";
+      case "WB_SEL" -> "WB";
+      case "FLAGS_MASK" -> "FLAGS";
+      case "MEM_CMD" -> "MEM";
+      case "MEM_SIZE" -> "SIZE";
+      case "LOAD_UNSIGNED" -> "UNSGN";
+      case "BRANCH_COND" -> "BR";
+      case "PC_SEL" -> "PC";
+      case "SYS_CMD" -> "SYS";
+      case "SPECIAL" -> "SPEC";
+      case "VALID" -> "VALID";
+      default -> column.name();
+    };
   }
 
   private static void centered(Graphics g, String text, int x, int y, int maxWidth) {
@@ -1015,7 +1203,7 @@ public final class ControlTable extends InstanceFactory {
     text(g, "OPERATION", semX, rowsY - 9, SEM_COL, 9, fg, true);
     for (int slot = 0; slot < controls.size(); slot++) {
       final var c = cols.get(controls.get(slot));
-      text(g, c.name() + (attrs.getValue(SHOW_WIDTH) ? ":" + c.bits() : ""),
+      text(g, columnDisplayName(c) + (attrs.getValue(SHOW_WIDTH) ? ":" + c.bits() : ""),
           cx0 + slot * CELL, rowsY - 9, CELL, 9, fg, true);
     }
     for (int i = 0; i < count; i++) {
@@ -1099,20 +1287,33 @@ public final class ControlTable extends InstanceFactory {
           : label("Live CPU input", "使用 CPU 实时输入").toString(),
           dx + 5, debugButtonY(attrs, 3) + 27, dw - 10, 8, muted, false);
     }
-    // Output groups occupy only the physical pin area. Each value is centered directly
-    // above its matching port; the group split follows the same control/direct ordering.
+    // Output cards align to their physical pins. CPU V1 deliberately keeps the original
+    // two control pins and four raw-field pins in slots 0..5; new controls follow them.
     final int n = order.size(), nCtrl = controls.size();
-    final int controlW = nCtrl * CELL;
-    final int fieldsW = (n - nCtrl) * CELL;
-    if (nCtrl > 0) {
-      panel(g, 0, footerY + 4, controlW, 35, surface, grid);
-      text(g, label("Control outputs", "控制信号输出").toString(),
-          0, footerY + 11, controlW, 9, fg, true);
-    }
-    if (n > nCtrl) {
-      panel(g, controlW, footerY + 4, fieldsW, 35, surface, grid);
-      text(g, label("Instruction fields", "指令字段输出").toString(),
-          controlW, footerY + 11, fieldsW, 9, accent, true);
+    if (isCpuV1Interface(attrs)) {
+      final int coreW = 2 * CELL, rawW = 4 * CELL, extraW = (n - 6) * CELL;
+      panel(g, 0, footerY + 4, coreW, 35, surface, grid);
+      text(g, label("Core control", "核心控制输出").toString(),
+          0, footerY + 11, coreW, 9, fg, true);
+      panel(g, coreW, footerY + 4, rawW, 35, surface, grid);
+      text(g, label("Raw instruction fields", "指令原始字段").toString(),
+          coreW, footerY + 11, rawW, 9, accent, true);
+      panel(g, coreW + rawW, footerY + 4, extraW, 35, surface, grid);
+      text(g, label("Extended control", "扩展控制信号").toString(),
+          coreW + rawW, footerY + 11, extraW, 9, fg, true);
+    } else {
+      final int controlW = nCtrl * CELL;
+      final int fieldsW = (n - nCtrl) * CELL;
+      if (nCtrl > 0) {
+        panel(g, 0, footerY + 4, controlW, 35, surface, grid);
+        text(g, label("Control outputs", "控制信号输出").toString(),
+            0, footerY + 11, controlW, 9, fg, true);
+      }
+      if (n > nCtrl) {
+        panel(g, controlW, footerY + 4, fieldsW, 35, surface, grid);
+        text(g, label("Instruction fields", "指令字段输出").toString(),
+            controlW, footerY + 11, fieldsW, 9, accent, true);
+      }
     }
     for (int slot = 0; slot < n; slot++) {
       final int col = order.get(slot);
@@ -1120,7 +1321,7 @@ public final class ControlTable extends InstanceFactory {
       final int cellX = slot * CELL;
       final int cx = outputCenterX(slot);
       final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
-      text(g, f.name() + ":" + f.bits(), cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
+      text(g, columnDisplayName(f) + ":" + f.bits(), cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
       final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
       g.setFont(new Font("Monospaced", Font.PLAIN, 9));
       g.setColor(used ? accent : muted);
