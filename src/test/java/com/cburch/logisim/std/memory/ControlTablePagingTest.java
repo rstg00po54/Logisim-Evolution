@@ -146,6 +146,22 @@ class ControlTablePagingTest {
   }
 
   @Test
+  void cpuLayoutKeepsRawInstructionFieldsBeforeExtraControlSignals() {
+    final var attrs = new ControlTable().createAttributeSet();
+    final var columns = new java.util.ArrayList<>(attrs.getValue(ControlTable.COLUMNS).items());
+    columns.add(10, new ControlTable.Column("C_IN_EN", 1, -1));
+    attrs.setValue(ControlTable.COLUMNS, new ControlTable.Columns(columns));
+
+    assertEquals(true, ControlTable.isCpuV1Interface(attrs));
+    final var names = ControlTable.displayOrder(attrs).stream()
+        .map(i -> attrs.getValue(ControlTable.COLUMNS).items().get(i).name()).toList();
+    assertEquals(java.util.List.of("ALU_OP", "REG_WE", "IR_31_16", "IR_19_16",
+        "IR_15_12", "IR_11_8"), names.subList(0, 6));
+    assertEquals("C_IN_EN", names.get(10));
+    assertEquals(43, ControlTable.controlWordWidth(attrs));
+  }
+
+  @Test
   void legacyCpuColumnsUpgradeWithoutChangingExistingPortOrder() {
     final var legacy = ControlTable.Columns.parse(
         "ALU:3,WE:1,IMM:16@16,RB:4@16,RA:4@12,WA:4@8");
