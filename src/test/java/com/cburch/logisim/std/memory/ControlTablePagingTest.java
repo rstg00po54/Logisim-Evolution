@@ -130,6 +130,22 @@ class ControlTablePagingTest {
     assertEquals("D=A-B-(1-C)", ControlTable.semantics(0x16));
   }
   @Test
+  void selectingOpcodeAndEditingFieldsBuildsTheExpectedInstruction() {
+    long word = ControlTable.instructionForOpcode(0x11, 8, 0);
+    word = ControlTable.replaceField(word, 31, 16, 0x0003);
+    word = ControlTable.replaceField(word, 15, 12, 0x2);
+    word = ControlTable.replaceField(word, 11, 8, 0x1);
+    assertEquals(0x00032111L, word);
+
+    // Editing RA must not disturb IMM16, RD, or OP.
+    word = ControlTable.replaceField(word, 15, 12, 0x4);
+    assertEquals(0x00034111L, word);
+
+    // A different selected instruction starts with its opcode and zeroed operands.
+    assertEquals(0x10L, ControlTable.instructionForOpcode(0x10, 8, 0));
+  }
+
+  @Test
   void debugOverrideReplacesLiveInstructionOnlyWhileEnabled() {
     final var attrs = attrs(8);
     final var live = Value.createKnown(BitWidth.create(32), 0x00032110L);

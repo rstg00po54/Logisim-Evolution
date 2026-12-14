@@ -613,7 +613,7 @@ public final class ControlTable extends InstanceFactory {
     return width(attrs) - debugX(attrs) - 68;
   }
 
-  // 1 = toggle override, 2 = edit field, 3 = copy the live CPU word into the field.
+  // 1 = toggle override, 2 = edit the complete instruction, 3 = reload the live CPU word.
   private static int debugHeaderAction(AttributeSet attrs, int x, int y) {
     final int tx = debugToggleX(attrs), ty = debugToggleY(attrs);
     if (x >= tx && x < tx + 43 && y >= ty && y < ty + 20) return 1;
@@ -623,6 +623,24 @@ public final class ControlTable extends InstanceFactory {
       if (x >= width(attrs) - PAD - 49 && x < width(attrs) - PAD - 7) return 3;
     }
     return 0;
+  }
+
+  /** Hit-test the operand cards above the table. OP and reserved bits are not editable here. */
+  private static FormatField formatFieldAt(AttributeSet attrs, int active, int x, int y) {
+    if (!attrs.getValue(DEBUG_ENABLED) || !isaView(attrs) || active < 0) return null;
+    final int tx = tableX();
+    final int tw = tableEnd(attrs) - tx;
+    final int fw = attrs.getValue(CTRL_WIDTH).getWidth();
+    final int fy = formatTop(attrs) + 47;
+    if (y < fy || y >= fy + 41) return null;
+    for (final var field : isaFields(active)) {
+      if (field.name().equals("OP") || field.name().equals("RSV")
+          || field.name().equals("UNDEF")) continue;
+      final int left = tx + (fw - 1 - field.high()) * tw / fw;
+      final int right = tx + (fw - field.low()) * tw / fw;
+      if (x >= left && x < right) return field;
+    }
+    return null;
   }
 
   private static int typeAt(AttributeSet attrs, int x, int y) {
@@ -639,6 +657,18 @@ public final class ControlTable extends InstanceFactory {
 
   private static long mask(int bits) {
     return (1L << bits) - 1;
+  }
+
+  /** Replace one instruction field while leaving every other bit unchanged. */
+  static long replaceField(long word, int high, int low, long value) {
+    final int bits = high - low + 1;
+    final long fieldMask = mask(bits) << low;
+    return (word & ~fieldMask) | ((value & mask(bits)) << low);
+  }
+
+  /** Build a clean debug instruction with only its opcode bits initially set. */
+  static long instructionForOpcode(int opcode, int opcodeWidth, int opcodeLsb) {
+    return (opcode & mask(opcodeWidth)) << opcodeLsb;
   }
 
   /** Selects either the real CPU input or the editable debug instruction. */
@@ -1152,6 +1182,10 @@ public final class ControlTable extends InstanceFactory {
     private int debugHeader = 0;
     private boolean instructionEditing = false;
     private boolean instructionFresh = true;
+    private FormatField fieldAction;
+    private FormatField editingField;
+    private boolean fieldEditing = false;
+    private boolean fieldFresh = true;
 
     private boolean valid(AttributeSet attrs) {
       return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
@@ -1219,11 +1253,16 @@ public final class ControlTable extends InstanceFactory {
       pageAction = headerAction(attrs, x, y);
       row = uiRowAt(attrs, activeRow(state), y);
       previewAction = isaView(attrs) && row >= 0 && x >= tableX() && x < controlX();
+      fieldAction = formatFieldAt(attrs, activeRow(state), x, y);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       col = slot < 0 || slot >= order.size() ? -1 : order.get(slot);
       fresh = true;
       if (debugHeader != 2) instructionEditing = false;
-      return debugHeader != 0 || typeAction >= 0 || debugAction >= 0
+      if (fieldAction == null) {
+        fieldEditing = false;
+        editingField = null;
+      }
+      return debugHeader != 0 || fieldAction != null || typeAction >= 0 || debugAction >= 0
           || pageAction != 0 || previewAction || valid(attrs);
     }
 
@@ -1270,6 +1309,20 @@ public final class ControlTable extends InstanceFactory {
             instructionFresh = true;
           }
         }
+        fieldEditing = false;
+        editingField = null;
+        e.getComponent().requestFocusInWindow();
+        return;
+      }
+      if (fieldAction != null) {
+        final var action = fieldAction;
+        fieldAction = null;
+        if (action.equals(formatFieldAt(attrs, activeRow(state), x, y))) {
+          editingField = action;
+          fieldEditing = true;
+          fieldFresh = true;
+          instructionEditing = false;
+        }
         e.getComponent().requestFocusInWindow();
         return;
       }
@@ -1278,7 +1331,10 @@ public final class ControlTable extends InstanceFactory {
         typeAction = -1;
         if (typeAt(attrs, x, y) == action) {
           final int op = firstOpcodeOfType(TYPES[action]);
-          if (op >= 0) selectPreview(state, op);
+          if (op >= 0) {
+            if (attrs.getValue(DEBUG_ENABLED)) selectDebugOpcode(state, op);
+            else selectPreview(state, op);
+          }
         }
         return;
       }
@@ -1297,7 +1353,10 @@ public final class ControlTable extends InstanceFactory {
       if (previewAction) {
         previewAction = false;
         if (x >= tableX() && x < controlX()
-            && uiRowAt(attrs, activeRow(state), y) == row) selectPreview(state, row);
+            && uiRowAt(attrs, activeRow(state), y) == row) {
+          if (attrs.getValue(DEBUG_ENABLED)) selectDebugOpcode(state, row);
+          else selectPreview(state, row);
+        }
         return;
       }
       if (!visible(state)) return;
@@ -1358,6 +1417,23 @@ public final class ControlTable extends InstanceFactory {
       project.getSimulator().nudge();
       state.fireInvalidated();
       project.repaintCanvas();
+    }
+
+    /** Selecting a different instruction starts with clean operand/reserved bits. */
+    private static void selectDebugOpcode(InstanceState state, int opcode) {
+      final var attrs = state.getAttributeSet();
+      final int opcodeWidth = attrs.getValue(OPCODE_WIDTH).getWidth();
+      final int opcodeLsb = attrs.getValue(OPCODE_LSB);
+      final long opcodeMask = mask(opcodeWidth) << opcodeLsb;
+      final long selected = ((long) opcode & mask(opcodeWidth)) << opcodeLsb;
+      final long current = attrs.getValue(DEBUG_WORD);
+      if ((current & opcodeMask) == selected) return;
+      setDebugWord(state, instructionForOpcode(opcode, opcodeWidth, opcodeLsb));
+    }
+
+    private static void setDebugField(InstanceState state, FormatField field, long value) {
+      final long current = state.getAttributeSet().getValue(DEBUG_WORD);
+      setDebugWord(state, replaceField(current, field.high(), field.low(), value));
     }
 
     private static void doDebug(InstanceState state, int action) {
@@ -1426,6 +1502,20 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void keyTyped(InstanceState state, KeyEvent e) {
       final var attrs = state.getAttributeSet();
+      if (fieldEditing && editingField != null) {
+        if (attrs.getValue(DEBUG_ENABLED)) {
+          final int digit = Character.digit(e.getKeyChar(), 16);
+          if (digit >= 0) {
+            final int bits = editingField.high() - editingField.low() + 1;
+            final long old = fieldFresh ? 0
+                : (attrs.getValue(DEBUG_WORD) >>> editingField.low()) & mask(bits);
+            setDebugField(state, editingField, (old << 4) | digit);
+            fieldFresh = false;
+            e.consume();
+          }
+        }
+        return;
+      }
       if (instructionEditing && attrs.getValue(DEBUG_ENABLED)) {
         final int digit = Character.digit(e.getKeyChar(), 16);
         if (digit >= 0) {
@@ -1447,6 +1537,30 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void keyPressed(InstanceState state, KeyEvent e) {
       final var attrs = state.getAttributeSet();
+      if (fieldEditing && editingField != null) {
+        if (!attrs.getValue(DEBUG_ENABLED)) return;
+        final int bits = editingField.high() - editingField.low() + 1;
+        final long old = fieldFresh ? 0
+            : (attrs.getValue(DEBUG_WORD) >>> editingField.low()) & mask(bits);
+        switch (e.getKeyCode()) {
+          case KeyEvent.VK_BACK_SPACE -> {
+            setDebugField(state, editingField, old >>> 4);
+            fieldFresh = false;
+          }
+          case KeyEvent.VK_DELETE -> {
+            setDebugField(state, editingField, 0);
+            fieldFresh = true;
+          }
+          case KeyEvent.VK_ENTER, KeyEvent.VK_ESCAPE -> {
+            fieldEditing = false;
+            editingField = null;
+          }
+          default -> { return; }
+        }
+        state.fireInvalidated();
+        e.consume();
+        return;
+      }
       if (instructionEditing && attrs.getValue(DEBUG_ENABLED)) {
         switch (e.getKeyCode()) {
           case KeyEvent.VK_BACK_SPACE -> {
@@ -1500,15 +1614,31 @@ public final class ControlTable extends InstanceFactory {
       final int active = (painter.getShowState() || debug)
           ? selected(attrs, effectiveInput(attrs, painter.getPortValue(0))) : -1;
       final int first = firstVisibleRow(attrs, active);
-      if (!valid(attrs) || row < first || row >= first + visibleRows(attrs)) return;
+      final boolean cellVisible = valid(attrs) && row >= first && row < first + visibleRows(attrs);
+      if (!cellVisible && !fieldEditing) return;
       final var loc = painter.getLocation();
       final var g = painter.getGraphics().create();
       try {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
-        final int slot = controlOrder(painter.getAttributeSet()).indexOf(col);
-        g.drawRect(loc.getX() + controlX() + slot * CELL + 1,
-            loc.getY() + uiRowsTop(attrs) + (row - first) * UI_ROW + 1, CELL - 2, UI_ROW - 2);
+        if (cellVisible) {
+          final int slot = controlOrder(attrs).indexOf(col);
+          g.drawRect(loc.getX() + controlX() + slot * CELL + 1,
+              loc.getY() + uiRowsTop(attrs) + (row - first) * UI_ROW + 1, CELL - 2, UI_ROW - 2);
+        }
+        if (fieldEditing && editingField != null && debug && isaView(attrs)) {
+          final int tx = tableX();
+          final int tw = tableEnd(attrs) - tx;
+          final int fw = attrs.getValue(CTRL_WIDTH).getWidth();
+          for (final var field : isaFields(active)) {
+            if (field.high() != editingField.high() || field.low() != editingField.low()) continue;
+            final int left = tx + (fw - 1 - field.high()) * tw / fw;
+            final int right = tx + (fw - field.low()) * tw / fw;
+            g.drawRoundRect(loc.getX() + left + 1, loc.getY() + formatTop(attrs) + 48,
+                Math.max(1, right - left - 2), 39, 4, 4);
+            break;
+          }
+        }
       } finally {
         g.dispose();
       }
