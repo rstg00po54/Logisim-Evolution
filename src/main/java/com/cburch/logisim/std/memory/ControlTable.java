@@ -862,7 +862,10 @@ public final class ControlTable extends InstanceFactory {
     GraphicsUtil.switchToWidth(g, 1);
     final int active = live ? selected(attrs, ctrl) : -1;
     final boolean isa = isaView(attrs);
-    final int preview = isa ? previewOpcode(attrs, active) : active;
+    final boolean debugOn = attrs.getValue(DEBUG_ENABLED);
+    final int preview = isa
+        ? debugOn && active >= 0 ? active : previewOpcode(attrs, active)
+        : active;
     final var ins = ISA.get(preview);
     final var liveIns = ISA.get(active);
     final int top = formatTop(attrs), end = bottom(attrs), w = width(attrs);
@@ -1011,7 +1014,6 @@ public final class ControlTable extends InstanceFactory {
     }
     g.drawRect(tx, rowsY - 17, tw, footerY - rowsY + 17);
     // Debug panel: a switch enables a real decoder-input override.
-    final boolean debugOn = attrs.getValue(DEBUG_ENABLED);
     panel(g, dx, top + 35, dw, footerY - top - 38, surface, border);
     panel(g, dx + 4, top + 39, dw - 8, 25, header, grid);
     paintBugIcon(g, dx + 9, top + 48, accent);
