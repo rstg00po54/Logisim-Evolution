@@ -583,8 +583,42 @@ public final class ControlTable extends InstanceFactory {
     return TOP + ROW * visibleRows(attrs) + FOOTER;
   }
 
+  /** Reserve one orthogonal routing lane per output without changing pin locations. */
+  static int outputHeight(int outputCount) {
+    return Math.max(OUTPUT_H, 46 + 2 * outputCount);
+  }
+
+  private static int outputHeight(AttributeSet attrs) {
+    return outputHeight(displayOrder(attrs).size());
+  }
+
+  /**
+   * Assign non-crossing orthogonal lanes. Source and pin positions are both ordered by slot;
+   * when their spacing differs, the direction can change at most once.
+   */
+  static int outputRouteLane(int slot, int count, int unit) {
+    if (unit >= CELL) {
+      int rightCount = 0;
+      for (int i = 0; i < count; i++) {
+        final int source = PAD + i * unit + unit / 2;
+        final int target = i * CELL + CELL / 2;
+        if (source <= target) rightCount++;
+        else break;
+      }
+      return slot < rightCount ? rightCount - 1 - slot : slot;
+    }
+    int leftCount = 0;
+    for (int i = 0; i < count; i++) {
+      final int source = PAD + i * unit + unit / 2;
+      final int target = i * CELL + CELL / 2;
+      if (source >= target) leftCount++;
+      else break;
+    }
+    return slot < leftCount ? slot : count + leftCount - 1 - slot;
+  }
+
   private static int uiRowsTop(AttributeSet attrs) {
-    return bottom(attrs) - OUTPUT_H - UI_ROW * visibleRows(attrs);
+    return bottom(attrs) - outputHeight(attrs) - UI_ROW * visibleRows(attrs);
   }
 
   static int uiRowAt(AttributeSet attrs, int active, int y) {
@@ -899,7 +933,7 @@ public final class ControlTable extends InstanceFactory {
     final var ins = ISA.get(preview);
     final var liveIns = ISA.get(active);
     final int top = formatTop(attrs), end = bottom(attrs), w = width(attrs);
-    final int rowsY = uiRowsTop(attrs), footerY = end - OUTPUT_H;
+    final int rowsY = uiRowsTop(attrs), footerY = end - outputHeight(attrs);
     final int tx = tableX(), tw = tableEnd(attrs) - tx;
     final int dx = debugX(attrs), dw = w - dx - PAD;
     final int first = firstVisibleRow(attrs, active), count = visibleRows(attrs);
@@ -1114,6 +1148,8 @@ public final class ControlTable extends InstanceFactory {
       final var f = cols.get(col);
       final int x = PAD + slot * unit, cx = x + unit / 2;
       final int port = slot * CELL + CELL / 2;
+      final int lane = outputRouteLane(slot, n, unit);
+      final int routeY = footerY + 43 + lane * 2;
       final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
       text(g, f.name() + ":" + f.bits(), x, footerY + 23, unit, 8, used ? fg : muted, false);
       final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
@@ -1121,9 +1157,11 @@ public final class ControlTable extends InstanceFactory {
       g.setColor(used ? accent : muted);
       centered(g, displayValue(out, f.bits()), cx, footerY + 33, Math.max(4, unit - 4));
       g.setColor(grid);
-      g.drawLine(cx, footerY + 39, cx, footerY + 43);
-      g.drawLine(cx, footerY + 43, port, end - 5);
-      g.drawLine(port, end - 5, port, end);
+      // Step down from the output card, route horizontally on a dedicated lane,
+      // then drop vertically to the unchanged physical output pin.
+      g.drawLine(cx, footerY + 39, cx, routeY);
+      g.drawLine(cx, routeY, port, routeY);
+      g.drawLine(port, routeY, port, end);
     }
   }
 
@@ -1381,7 +1419,7 @@ public final class ControlTable extends InstanceFactory {
       if (x < debugX(attrs) + 7 || x >= width(attrs) - PAD - 7) return -1;
       for (int i = 0; i < 4; i++) {
         final int by = debugButtonY(attrs, i);
-        if (by + 15 < bottom(attrs) - OUTPUT_H && y >= by && y < by + 15) return i;
+        if (by + 15 < bottom(attrs) - outputHeight(attrs) && y >= by && y < by + 15) return i;
       }
       return -1;
     }
