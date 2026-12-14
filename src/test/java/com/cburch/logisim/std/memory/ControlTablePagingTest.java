@@ -102,4 +102,31 @@ class ControlTablePagingTest {
     attrs.setValue(ControlTable.DISPLAY_PAGE, -1);
     assertEquals(0x11, ControlTable.previewOpcode(attrs, 0x11));
   }
+  @Test
+  void separatesFieldsByLiveFormatWithoutChangingControlCodes() {
+    final var attrs = attrs(8);
+    attrs.setValue(ControlTable.COLUMNS,
+        ControlTable.Columns.parse("RA:4@12,RB:4@16,WA:4@8,IMM:16@16,ALU:3,WE:1"));
+    attrs.setValue(ControlTable.CONTENTS, new ControlTable.Contents(java.util.Map.of())
+        .with(0x10, 4, 5).with(0x11, 4, 5));
+    final var add = Value.createKnown(BitWidth.create(32), 0x00032110);
+    final var addi = Value.createKnown(BitWidth.create(32), 0xffff2111);
+    assertEquals(3L, ControlTable.output(attrs, add, 1).toLongValue());
+    assertEquals(0L, ControlTable.output(attrs, add, 3).toLongValue());
+    assertEquals(0L, ControlTable.output(attrs, addi, 1).toLongValue());
+    assertEquals(65535L, ControlTable.output(attrs, addi, 3).toLongValue());
+    assertEquals(5L, ControlTable.output(attrs, addi, 4).toLongValue());
+    attrs.setValue(ControlTable.ISA_VIEW, false);
+    assertEquals(15L, ControlTable.output(attrs, addi, 1).toLongValue());
+  }
+
+  @Test
+  void distinguishesStoreAndLoadFieldsAndKeepsSystemRegisterWidth() {
+    assertEquals(true, ControlTable.fieldActive(0x60, new ControlTable.Column("WA", 4, 8)));
+    assertEquals(false, ControlTable.fieldActive(0x70, new ControlTable.Column("WA", 4, 8)));
+    assertEquals(true, ControlTable.fieldActive(0x70, new ControlTable.Column("REG", 4, 8)));
+    assertEquals(true, ControlTable.fieldActive(0xd0, new ControlTable.Column("SYS", 8, 12)));
+    assertEquals(false, ControlTable.fieldActive(0xd0, new ControlTable.Column("RA", 4, 12)));
+    assertEquals("D=A-B-(1-C)", ControlTable.semantics(0x16));
+  }
 }

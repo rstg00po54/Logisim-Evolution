@@ -53,6 +53,10 @@ public final class ControlTable extends InstanceFactory {
   private static final int FOOTER = 20;
   private static final int PAGE_ROWS = 16;
   private static final int PAGE_ARROW = 12;
+  private static final int OP_COL = 57;
+  private static final int TYPE_COL = 22;
+  private static final int SEM_COL = 110;
+  private static final int DEBUG_W = 100;
 
   static StringGetter label(String english, String chinese) {
     return new StringGetter() {
@@ -271,8 +275,17 @@ public final class ControlTable extends InstanceFactory {
     return order;
   }
 
+  private static List<Integer> controlOrder(AttributeSet attrs) {
+    return displayOrder(attrs).stream().filter(i -> !columns(attrs).get(i).direct()).toList();
+  }
+
+  private static int tableEnd(AttributeSet attrs) {
+    return controlOrder(attrs).size() * CELL + OP_COL + TYPE_COL + SEM_COL;
+  }
+
   private static int width(AttributeSet attrs) {
-    return LEFT + CELL * columns(attrs).size();
+    // Keep every existing port at its old coordinate. Extra UI grows to the right only.
+    return Math.max(LEFT + CELL * columns(attrs).size(), tableEnd(attrs) + DEBUG_W);
   }
 
   // Build contiguous groups of instruction bits from the actual decoder
@@ -392,6 +405,86 @@ public final class ControlTable extends InstanceFactory {
       Map.entry(0xE1, new IsaInstruction("IRET", "O", false)),
       Map.entry(0xE2, new IsaInstruction("SYSCALL", "O", false)),
       Map.entry(0xE3, new IsaInstruction("WFI", "O", true)));
+
+  // Display-only instruction semantics from the ISA specification; never assign ALU codes.
+  private static final Map<Integer, String> SEMANTICS = Map.ofEntries(
+      Map.entry(0x00, "NOP"),
+      Map.entry(0x01, "D=A"),
+      Map.entry(0x02, "D=z(i)"),
+      Map.entry(0x03, "D=(D & FFFF) OR (i<<16)"),
+      Map.entry(0x10, "D=A+B"),
+      Map.entry(0x11, "D=A+s(i)"),
+      Map.entry(0x12, "D=A-B"),
+      Map.entry(0x13, "D=A-s(i)"),
+      Map.entry(0x14, "D=A+B+C"),
+      Map.entry(0x15, "D=A+s(i)+C"),
+      Map.entry(0x16, "D=A-B-(1-C)"),
+      Map.entry(0x17, "D=A-s(i)-(1-C)"),
+      Map.entry(0x18, "D=0-A"),
+      Map.entry(0x30, "D=A AND B"),
+      Map.entry(0x31, "D=A AND z(i)"),
+      Map.entry(0x32, "D=A OR B"),
+      Map.entry(0x33, "D=A OR z(i)"),
+      Map.entry(0x34, "D=A XOR B"),
+      Map.entry(0x35, "D=A XOR z(i)"),
+      Map.entry(0x36, "D=NOT A"),
+      Map.entry(0x40, "D=A << B[4:0]"),
+      Map.entry(0x41, "D=A << shamt"),
+      Map.entry(0x42, "D=A >>> B[4:0]"),
+      Map.entry(0x43, "D=A >>> shamt"),
+      Map.entry(0x44, "D=A >> B[4:0]"),
+      Map.entry(0x45, "D=A >> shamt"),
+      Map.entry(0x46, "循环左移 A，数量=B[4:0]"),
+      Map.entry(0x47, "循环左移 A，数量=shamt"),
+      Map.entry(0x48, "循环右移 A，数量=B[4:0]"),
+      Map.entry(0x49, "循环右移 A，数量=shamt"),
+      Map.entry(0x50, "FLAGS=A-B"),
+      Map.entry(0x51, "FLAGS=A-s(i)"),
+      Map.entry(0x52, "FLAGS=A AND B"),
+      Map.entry(0x53, "FLAGS=A AND z(i)"),
+      Map.entry(0x60, "读32位"),
+      Map.entry(0x61, "读16位并符号扩展"),
+      Map.entry(0x62, "读8位并符号扩展"),
+      Map.entry(0x63, "读16位并零扩展"),
+      Map.entry(0x64, "读8位并零扩展"),
+      Map.entry(0x70, "写低32位"),
+      Map.entry(0x71, "写低16位"),
+      Map.entry(0x72, "写低8位"),
+      Map.entry(0x80, "条件：恒真；成立时 PC=相对目标"),
+      Map.entry(0x81, "PC=A"),
+      Map.entry(0x82, "条件：Z=1；成立时 PC=相对目标"),
+      Map.entry(0x83, "条件：Z=0；成立时 PC=相对目标"),
+      Map.entry(0x84, "条件：N≠V；成立时 PC=相对目标"),
+      Map.entry(0x85, "条件：N=V；成立时 PC=相对目标"),
+      Map.entry(0x86, "条件：Z=0 且 N=V；成立时 PC=相对目标"),
+      Map.entry(0x87, "条件：Z=1 或 N≠V；成立时 PC=相对目标"),
+      Map.entry(0x88, "条件：C=0；成立时 PC=相对目标"),
+      Map.entry(0x89, "条件：C=1；成立时 PC=相对目标"),
+      Map.entry(0x8A, "条件：C=1 且 Z=0；成立时 PC=相对目标"),
+      Map.entry(0x8B, "条件：C=0 或 Z=1；成立时 PC=相对目标"),
+      Map.entry(0x8C, "条件：C=1；成立时 PC=相对目标"),
+      Map.entry(0x8D, "条件：C=0；成立时 PC=相对目标"),
+      Map.entry(0x90, "LR=PC+4；PC=相对目标"),
+      Map.entry(0x91, "LR=PC+4；PC=A（旧值）"),
+      Map.entry(0x92, "PC=LR"),
+      Map.entry(0xA0, "乘积低32位"),
+      Map.entry(0xA1, "有符号乘积高32位"),
+      Map.entry(0xA2, "无符号乘积高32位"),
+      Map.entry(0xA3, "有符号A乘无符号B的高32位"),
+      Map.entry(0xA4, "有符号除法"),
+      Map.entry(0xA5, "无符号除法"),
+      Map.entry(0xA6, "有符号取余"),
+      Map.entry(0xA7, "无符号取余"),
+      Map.entry(0xD0, "RD=SYS"),
+      Map.entry(0xD1, "SYS=REG"),
+      Map.entry(0xE0, "停止，等待 RESET"),
+      Map.entry(0xE1, "PC=EPC；恢复 FLAGS、STATUS"),
+      Map.entry(0xE2, "主动触发同步异常"),
+      Map.entry(0xE3, "等待中断（未来）"));
+
+  static String semantics(int op) {
+    return SEMANTICS.getOrDefault(op, "");
+  }
 
   static boolean isaView(AttributeSet attrs) {
     return attrs.getValue(ISA_VIEW)
@@ -550,10 +643,46 @@ public final class ControlTable extends InstanceFactory {
     return op.isFullyDefined() ? (int) op.toLongValue() : -1;
   }
 
+  // A fixed physical output is valid only when the live instruction owns that field.
+  // Known aliases retain the existing pin naming convention. Arbitrary custom slices
+  // continue to work when contained wholly in an active field.
+  static boolean fieldActive(int op, Column column) {
+    final var name = column.name().toUpperCase(Locale.ROOT);
+    for (final var f : isaFields(op)) {
+      if (f.name().equals("RSV") || f.name().equals("UNDEF")
+          || column.sourceLsb() < f.low()
+          || column.sourceLsb() + column.bits() - 1 > f.high()) continue;
+      final boolean matches = switch (name) {
+        case "RA", "BASE" -> f.name().equals("RA") || f.name().equals("BASE");
+        case "RB" -> f.name().equals("RB");
+        case "WA", "RD" -> f.name().equals("RD")
+            || (f.name().equals("REG") && (op >= 0x60 && op <= 0x64 || op == 0xd0));
+        case "REG" -> f.name().equals("REG") || f.name().equals("RD");
+        case "IMM", "IMM16" -> f.name().equals("IMM16");
+        case "OFFSET", "OFF", "OFFSET16", "OFFSET24" ->
+            f.name().equals("OFFSET16") || f.name().equals("OFFSET24");
+        case "SHAMT", "SYS", "OP" -> f.name().equals(name);
+        default -> true;
+      };
+      if (matches) return true;
+    }
+    return false;
+  }
+
   static Value output(AttributeSet attrs, Value ctrl, int col) {
     final var field = columns(attrs).get(col);
     if (field.direct()) {
-      return slice(ctrl, field.sourceLsb(), field.bits(), attrs.getValue(CTRL_WIDTH).getWidth());
+      final var value = slice(ctrl, field.sourceLsb(), field.bits(),
+          attrs.getValue(CTRL_WIDTH).getWidth());
+      if (!isaView(attrs)) return value;
+      final var op = opcode(attrs, ctrl);
+      final var bits = BitWidth.create(field.bits());
+      // The opcode itself remains directly observable even if some bits are unknown.
+      if (field.name().equalsIgnoreCase("OP")) return value;
+      if (!op.isFullyDefined()) {
+        return op.isErrorValue() ? Value.createError(bits) : Value.createUnknown(bits);
+      }
+      return fieldActive((int) op.toLongValue(), field) ? value : Value.createKnown(bits, 0);
     }
     final var bits = BitWidth.create(field.bits());
     final var op = opcode(attrs, ctrl);
@@ -602,15 +731,17 @@ public final class ControlTable extends InstanceFactory {
       final int y = top + (first / maxCols) * FORMAT_ROW;
       for (int i = 0; i < count; i++) {
         final var f = fields.get(first + i);
-        final int x = i * w / count;
-        final int right = (i + 1) * w / count;
+        final int bitWidth = attrs.getValue(CTRL_WIDTH).getWidth();
+        final boolean proportional = first == 0 && count == fields.size();
+        final int x = proportional ? (bitWidth - 1 - f.high()) * w / bitWidth : i * w / count;
+        final int right = proportional ? (bitWidth - f.low()) * w / bitWidth : (i + 1) * w / count;
         final int cellWidth = right - x;
         final int cx = (x + right) / 2;
         final var cell = g.create();
         try {
           cell.clipRect(x + 1, y + 1, cellWidth - 1, FORMAT_ROW - 1);
           if (f.name().equals("OP")) {
-            cell.setColor(dark ? new Color(0x19482b) : new Color(0xd7f0dc));
+            cell.setColor(dark ? new Color(0x203c60) : new Color(0xdbe9fc));
             cell.fillRect(x + 1, y + 1, cellWidth - 1, FORMAT_ROW - 1);
           }
           cell.setFont(font.deriveFont(7.0f));
@@ -625,7 +756,7 @@ public final class ControlTable extends InstanceFactory {
               : Value.createUnknown(BitWidth.create(bits));
           cell.setFont(new Font("Monospaced", Font.PLAIN, 8));
           cell.setColor(live && value.isFullyDefined()
-              ? (dark ? new Color(0xa4ffaf) : new Color(0x245b34)) : muted);
+              ? (dark ? new Color(0x8cd9f4) : new Color(0x24578a)) : muted);
           final String shown = isa && !live
               ? (f.name().equals("OP") ? hex(preview, bits) : "-")
               : displayValue(value, bits);
@@ -647,91 +778,87 @@ public final class ControlTable extends InstanceFactory {
     final int active = live ? selected(attrs, ctrl) : -1;
     final var cols = columns(attrs);
     final var order = displayOrder(attrs);
+    final var controls = controlOrder(attrs);
     final int rowCount = visibleRows(attrs);
     final int firstRow = firstVisibleRow(attrs, active);
     final int w = width(attrs);
     final int end = bottom(attrs);
-    final var fg = dark ? new Color(0xe2e7e3) : Color.BLACK;
-    final var muted = dark ? new Color(0x9ab1a4) : new Color(0x52645a);
-    final var grid = dark ? new Color(0x31533e) : new Color(0xb3c3b8);
+    final int gridEnd = tableEnd(attrs);
+    final int opX = controls.size() * CELL;
+    final int typeX = opX + OP_COL;
+    final int semX = typeX + TYPE_COL;
+    final int footerY = end - FOOTER;
+    final var fg = dark ? new Color(0xdce4ef) : new Color(0x172338);
+    final var muted = dark ? new Color(0x9aaabe) : new Color(0x516379);
+    final var grid = dark ? new Color(0x384b63) : new Color(0xb3c2d4);
+    final var surface = dark ? new Color(0x111a28) : new Color(0xf8faff);
+    final var header = dark ? new Color(0x1b293d) : new Color(0xe8eff9);
+    final var accent = dark ? new Color(0x8cd9f4) : new Color(0x24578a);
     final var names = attrs.getValue(ROW_NAMES).split(";", -1);
     final var clip = g.getClipBounds();
-    g.setFont(new Font("SansSerif", Font.PLAIN, 9));
-    GraphicsUtil.switchToWidth(g, 1);
-
-    if (active >= firstRow && active < firstRow + rowCount && attrs.getValue(HIGHLIGHT)) {
-      g.setColor(dark ? new Color(0x19482b) : new Color(0xd7f0dc));
-      g.fillRect(1, TOP + (active - firstRow) * ROW + 1, w - 1, ROW - 1);
-    }
-
     final boolean isa = isaView(attrs);
     final int preview = isa ? previewOpcode(attrs, active) : -1;
+    g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+    GraphicsUtil.switchToWidth(g, 1);
+    final int top = formatTop(attrs);
+    g.setColor(surface);
+    g.fillRect(0, top, w, end - top);
+    g.setColor(header);
+    g.fillRect(0, BODY_TOP, w, TOP - BODY_TOP);
+    g.fillRect(0, footerY, w, FOOTER);
+    if (active >= firstRow && active < firstRow + rowCount && attrs.getValue(HIGHLIGHT)) {
+      g.setColor(dark ? new Color(0x203c60) : new Color(0xdbe9fc));
+      g.fillRect(1, TOP + (active - firstRow) * ROW + 1, gridEnd - 1, ROW - 1);
+    }
     paintFormat(g, attrs, ctrl, live && (!isa || active == preview), preview,
         fg, muted, grid, dark);
-    g.setColor(outline);
-    final int top = formatTop(attrs);
+    g.setColor(dark ? new Color(0x6689b8) : outline);
     g.drawRect(0, top, w, end - top);
     g.setColor(fg);
     centered(g, "CTRL:" + attrs.getValue(CTRL_WIDTH).getWidth(), LEFT / 2, 0, LEFT - 4);
+    final int bits = attrs.getValue(OPCODE_WIDTH).getWidth();
+    final boolean auto = attrs.getValue(DISPLAY_PAGE) < 0;
+    final String range = hex(firstRow, bits) + "-" + hex(firstRow + rowCount - 1, bits);
     if (pageCount(attrs) > 1) {
-      final int bits = attrs.getValue(OPCODE_WIDTH).getWidth();
-      final boolean auto = attrs.getValue(DISPLAY_PAGE) < 0;
-      final String range = hex(firstRow, bits) + "-" + hex(firstRow + rowCount - 1, bits);
       g.setColor(muted);
       centered(g, "<", LEFT + PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
-      centered(g, ">", w - PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
+      centered(g, ">", gridEnd - PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
+    }
+    g.setColor(fg);
+    final int titleWidth = Math.max(4, gridEnd - LEFT - 2 * PAGE_ARROW - 2);
+    centered(g, (isa ? category(firstRow / PAGE_ROWS) : "Control Table") + "  " + range,
+        (LEFT + gridEnd) / 2, -4, titleWidth);
+    final var ins = ISA.get(preview);
+    final String detail = ins == null ? "UNDEF" : ins.name() + " / " + ins.format();
+    g.setFont(g.getFont().deriveFont(7.0f));
+    g.setColor(muted);
+    centered(g, (auto ? "AUTO" : "MAN") + (isa ? "  "
+        + (preview == active ? "" : "PREVIEW ") + hex(preview, bits) + " " + detail : ""),
+        (LEFT + gridEnd) / 2, 5, titleWidth);
+    g.setFont(g.getFont().deriveFont(9.0f));
+    g.setColor(grid);
+    g.drawLine(0, 10, gridEnd, 10);
+    g.drawLine(0, TOP, gridEnd, TOP);
+    for (int slot = 0; slot < controls.size(); slot++) {
+      final int x = slot * CELL;
+      final var field = cols.get(controls.get(slot));
+      g.setColor(grid);
+      if (slot > 0) g.drawLine(x, 10, x, footerY);
       g.setColor(fg);
-      final int titleWidth = Math.max(4, w - LEFT - 2 * PAGE_ARROW - 2);
-      if (isa) {
-        centered(g, category(firstRow / PAGE_ROWS) + "  " + range,
-            (LEFT + w) / 2, -4, titleWidth);
-        final var ins = ISA.get(preview);
-        final String detail = ins == null ? "UNDEF" : ins.name() + " / " + ins.format()
-            + (ins.reserved() ? " *" : "");
+      centered(g, field.name(), x + CELL / 2, attrs.getValue(SHOW_WIDTH) ? 15 : 20, CELL - 4);
+      if (attrs.getValue(SHOW_WIDTH)) {
         g.setFont(g.getFont().deriveFont(7.0f));
         g.setColor(muted);
-        centered(g, (auto ? "AUTO" : "MAN") + "  "
-            + (preview == active ? "" : "PREVIEW ") + hex(preview, bits) + " " + detail,
-            (LEFT + w) / 2, 5, titleWidth);
+        centered(g, field.bits() + "b", x + CELL / 2, 25, CELL - 4);
         g.setFont(g.getFont().deriveFont(9.0f));
-      } else {
-        centered(g, "Control Table  " + range + (auto ? " AUTO" : " MAN"),
-            (LEFT + w) / 2, 0, titleWidth);
       }
-    } else {
-      centered(g, "Control Table", (LEFT + w) / 2, 0, w - LEFT - 4);
     }
     g.setColor(grid);
-    g.drawLine(0, 10, w, 10);
-    g.drawLine(0, TOP, w, TOP);
-    final int opX = w - LEFT;
-    final int opCenter = opX + LEFT / 2;
-    g.drawLine(opX, 10, opX, end);
-    g.setColor(muted);
-    centered(g, "OP", opCenter, 15, LEFT - 4);
-    g.setFont(g.getFont().deriveFont(7.0f));
-    final int opStart = attrs.getValue(OPCODE_LSB);
-    centered(g, "[" + (opStart + attrs.getValue(OPCODE_WIDTH).getWidth() - 1)
-        + ":" + opStart + "]", opCenter, 25, LEFT - 4);
-    g.setFont(g.getFont().deriveFont(9.0f));
-
-    for (int slot = 0; slot < order.size(); slot++) {
-      final int x = slot * CELL;
-      final int cx = x + CELL / 2;
-      final var field = cols.get(order.get(slot));
-      g.setColor(grid);
-      if (slot > 0) g.drawLine(x, 10, x, end);
-      g.setColor(fg);
-      centered(g, field.name(), cx, (field.direct() || attrs.getValue(SHOW_WIDTH)) ? 15 : 20,
-          CELL - 4);
-      if (field.direct() || attrs.getValue(SHOW_WIDTH)) {
-        g.setColor(muted);
-        g.setFont(g.getFont().deriveFont(7.0f));
-        centered(g, field.direct() ? field.sourceLabel() : field.bits() + "b", cx, 25, CELL - 4);
-        g.setFont(g.getFont().deriveFont(9.0f));
-      }
-    }
-
+    for (int x : new int[] {opX, typeX, semX, gridEnd}) g.drawLine(x, 10, x, footerY);
+    g.setColor(fg);
+    centered(g, "OP / NAME", opX + OP_COL / 2, 20, OP_COL - 4);
+    centered(g, "TYPE", typeX + TYPE_COL / 2, 20, TYPE_COL - 4);
+    centered(g, "OPERATION", semX + SEM_COL / 2, 20, SEM_COL - 4);
     final int first = clip == null ? 0 : Math.max(0, (clip.y - TOP) / ROW);
     final int last = clip == null ? rowCount :
         Math.min(rowCount, Math.max(0, (clip.y + clip.height - TOP) / ROW + 1));
@@ -739,37 +866,80 @@ public final class ControlTable extends InstanceFactory {
       final int row = firstRow + localRow;
       final int y = TOP + localRow * ROW;
       g.setColor(grid);
-      g.drawLine(0, y + ROW, w, y + ROW);
-      g.setColor(row == active && dark ? new Color(0xa4ffaf) : fg);
+      g.drawLine(0, y + ROW, gridEnd, y + ROW);
+      g.setColor(row == active ? accent : fg);
       g.setFont(new Font("Monospaced", Font.PLAIN, 7));
-      final String customName = row < names.length ? names[row].trim() : "";
-      final var ins = isa ? ISA.get(row) : null;
-      final String name = customName.isEmpty() && ins != null
-          ? ins.name() + (ins.reserved() ? "*" : "") : customName;
-      final String prefix = (row == active ? "> " : "") + hex(row,
-          attrs.getValue(OPCODE_WIDTH).getWidth());
-      centered(g, name.isEmpty() ? prefix : prefix + " " + name, opCenter,
-          y + ROW / 2, LEFT - 4);
-      for (int slot = 0; slot < order.size(); slot++) {
-        final int col = order.get(slot);
-        final var field = cols.get(col);
-        g.setColor(field.direct() ? muted : (row == active && dark ? new Color(0xa4ffaf) : fg));
-        final String text = field.direct() ? "-" : hex(cell(attrs, row, col), field.bits());
-        centered(g, text, slot * CELL + CELL / 2, y + ROW / 2, CELL - 4);
+      final String custom = row < names.length ? names[row].trim() : "";
+      final var instruction = isa ? ISA.get(row) : null;
+      final String name = custom.isEmpty() && instruction != null
+          ? instruction.name() + (instruction.reserved() ? "*" : "") : custom;
+      centered(g, (row == active ? ">" : "") + hex(row, bits)
+          + (name.isEmpty() ? "" : " " + name), opX + OP_COL / 2, y + ROW / 2, OP_COL - 4);
+      centered(g, instruction == null ? "-" : instruction.format(),
+          typeX + TYPE_COL / 2, y + ROW / 2, TYPE_COL - 4);
+      centered(g, isa ? semantics(row) : "", semX + SEM_COL / 2, y + ROW / 2, SEM_COL - 4);
+      for (int slot = 0; slot < controls.size(); slot++) {
+        final int col = controls.get(slot);
+        centered(g, hex(cell(attrs, row, col), cols.get(col).bits()),
+            slot * CELL + CELL / 2, y + ROW / 2, CELL - 4);
       }
     }
-
+    // Side panel: inspect/test the decoder without driving the live circuit.
+    final int debugX = gridEnd;
+    final int debugW = w - debugX;
+    final int dx = debugX + debugW / 2;
+    g.setColor(header);
+    g.fillRect(debugX + 1, 10, debugW - 1, footerY - 10);
     g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+    g.setColor(fg);
+    centered(g, "DEBUG / LIVE", dx, 20, debugW - 8);
+    g.setFont(new Font("Monospaced", Font.PLAIN, 8));
+    g.setColor(accent);
+    centered(g, live ? displayValue(ctrl, attrs.getValue(CTRL_WIDTH).getWidth()) : "-",
+        dx, 35, debugW - 8);
     g.setColor(muted);
-    centered(g, "OUT", opCenter, end - FOOTER / 2, LEFT - 4);
-    g.setFont(new Font("Monospaced", Font.PLAIN, 10));
+    centered(g, active < 0 ? "OP: ?" : "OP: " + hex(active, bits)
+        + (isa ? " " + isaName(active) : ""), dx, 47, debugW - 8);
+    final var liveIns = isa ? ISA.get(active) : null;
+    centered(g, liveIns == null ? "-" : "TYPE: " + liveIns.format(), dx, 58, debugW - 8);
+    for (int i = 0; i < 4; i++) {
+      final int by = 66 + i * 12;
+      if (by + 10 >= footerY) break;
+      g.setColor(grid);
+      g.drawRect(debugX + 5, by, debugW - 10, 10);
+      g.setColor(fg);
+      centered(g, new String[] {"Test instruction", "Run clock", "Pause clock", "Tick once"}[i],
+          dx, by + 5, debugW - 14);
+    }
+    g.setColor(grid);
+    g.drawLine(0, footerY, w, footerY);
+    // Two contiguous output groups. Keep old port order/locations for existing wires.
+    final int split = controls.size() * CELL;
+    if (split > 0 && split < order.size() * CELL) g.drawLine(split, footerY, split, end);
     for (int slot = 0; slot < order.size(); slot++) {
       final int col = order.get(slot);
-      final int bits = cols.get(col).bits();
-      g.setColor(active >= 0 && dark ? new Color(0xa4ffaf) : fg);
-      final Value out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(bits));
-      centered(g, displayValue(out, bits), slot * CELL + CELL / 2,
-          end - FOOTER / 2, CELL - 4);
+      final var field = cols.get(col);
+      final boolean used = !field.direct() || !isa || active < 0 || fieldActive(active, field);
+      final int cx = slot * CELL + CELL / 2;
+      if (slot > 0) {
+        g.setColor(grid);
+        g.drawLine(slot * CELL, footerY, slot * CELL, end);
+      }
+      g.setFont(new Font("SansSerif", Font.PLAIN, 7));
+      g.setColor(field.direct() ? accent : fg);
+      centered(g, field.name() + ":" + field.bits(), cx, footerY + 5, CELL - 3);
+      g.setFont(new Font("Monospaced", Font.PLAIN, 8));
+      g.setColor(used ? accent : muted);
+      final Value out = live ? output(attrs, ctrl, col)
+          : Value.createUnknown(BitWidth.create(field.bits()));
+      centered(g, used ? displayValue(out, field.bits()) : "0 / -", cx, footerY + 14, CELL - 3);
+    }
+    g.setFont(new Font("SansSerif", Font.PLAIN, 7));
+    g.setColor(muted);
+    final int remaining = order.size() * CELL;
+    if (w - remaining > 30) {
+      centered(g, "CTRL outputs | FIELD outputs", (remaining + w) / 2,
+          footerY + 10, w - remaining - 4);
     }
   }
 
@@ -820,6 +990,7 @@ public final class ControlTable extends InstanceFactory {
     private boolean fresh = true;
     private int pageAction = 0;
     private boolean previewAction = false;
+    private int debugAction = -1;
 
     private boolean valid(AttributeSet attrs) {
       return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
@@ -839,9 +1010,9 @@ public final class ControlTable extends InstanceFactory {
     // Header arrows pin the previous/next page. Clicking the range restores AUTO.
     private static int headerAction(AttributeSet attrs, int x, int y) {
       if (pageCount(attrs) <= 1 || y < BODY_TOP || y >= 10
-          || x < LEFT || x >= width(attrs)) return 0;
+          || x < LEFT || x >= tableEnd(attrs)) return 0;
       if (x < LEFT + PAGE_ARROW) return -1;
-      if (x >= width(attrs) - PAGE_ARROW) return 1;
+      if (x >= tableEnd(attrs) - PAGE_ARROW) return 1;
       return 2;
     }
 
@@ -879,14 +1050,15 @@ public final class ControlTable extends InstanceFactory {
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
       final var attrs = state.getAttributeSet();
-      final var order = displayOrder(attrs);
+      final var order = controlOrder(attrs);
+      debugAction = debugAction(attrs, x, y);
       pageAction = headerAction(attrs, x, y);
       row = rowAt(attrs, activeRow(state), y);
-      previewAction = isaView(attrs) && row >= 0 && x >= width(attrs) - LEFT
-          && x < width(attrs);
+      previewAction = isaView(attrs) && row >= 0 && x >= order.size() * CELL
+          && x < tableEnd(attrs);
       col = x < 0 || x / CELL >= order.size() ? -1 : order.get(x / CELL);
       fresh = true;
-      return pageAction != 0 || previewAction || valid(attrs);
+      return debugAction >= 0 || pageAction != 0 || previewAction || valid(attrs);
     }
 
     @Override
@@ -905,6 +1077,12 @@ public final class ControlTable extends InstanceFactory {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
+      if (debugAction >= 0) {
+        final int action = debugAction;
+        debugAction = -1;
+        if (debugAction(attrs, x, y) == action) doDebug(state, action);
+        return;
+      }
       if (pageAction != 0) {
         final int action = pageAction;
         pageAction = 0;
@@ -913,12 +1091,12 @@ public final class ControlTable extends InstanceFactory {
       }
       if (previewAction) {
         previewAction = false;
-        if (x >= width(attrs) - LEFT && x < width(attrs)
+        if (x >= controlOrder(attrs).size() * CELL && x < tableEnd(attrs)
             && rowAt(attrs, activeRow(state), y) == row) selectPreview(state, row);
         return;
       }
       if (!visible(state)) return;
-      final var order = displayOrder(attrs);
+      final var order = controlOrder(attrs);
       if (x >= 0 && x / CELL < order.size()
           && order.get(x / CELL) == col && rowAt(attrs, activeRow(state), y) == row) {
         // Every cell is directly editable with the mouse, including multi-bit
@@ -928,6 +1106,73 @@ public final class ControlTable extends InstanceFactory {
         // The attribute panel may have taken focus on the first poke.
         e.getComponent().requestFocusInWindow();
       }
+    }
+
+    private static int debugAction(AttributeSet attrs, int x, int y) {
+      if (x < tableEnd(attrs) + 5 || x >= width(attrs) - 5 || y < 66
+          || y >= bottom(attrs) - FOOTER) return -1;
+      final int action = (y - 66) / 12;
+      return action < 4 && (y - 66) % 12 <= 10 ? action : -1;
+    }
+
+    private static void doDebug(InstanceState state, int action) {
+      final var project = state.getProject();
+      if (project == null) return;
+      final var sim = project.getSimulator();
+      if (action == 1) {
+        sim.setAutoPropagation(true);
+        sim.setAutoTicking(true);
+      } else if (action == 2) {
+        sim.setAutoTicking(false);
+      } else if (action == 3) {
+        sim.setAutoTicking(false);
+        sim.setAutoPropagation(true);
+        sim.tick(1);
+      } else {
+        final var attrs = state.getAttributeSet();
+        final int width = attrs.getValue(CTRL_WIDTH).getWidth();
+        final var live = state.getPortValue(0);
+        final var answer = javax.swing.JOptionPane.showInputDialog(project.getFrame(),
+            "Hex instruction (isolated test; does not change live outputs)",
+            live.isFullyDefined() ? hex(live.toLongValue(), width) : "0");
+        if (answer == null) return;
+        try {
+          final var text = answer.trim().replace("_", "").replace(" ", "")
+              .replaceFirst("(?i)^0x", "");
+          if (!text.matches("[0-9a-fA-F]+")) throw new NumberFormatException();
+          final long word = Long.parseUnsignedLong(text, 16);
+          if (Long.compareUnsigned(word, mask(width)) > 0) throw new NumberFormatException();
+          final var value = Value.createKnown(BitWidth.create(width), word);
+          final int op = selected(attrs, value);
+          final var result = new StringBuilder("IR = ").append(hex(word, width));
+          if (isaView(attrs)) {
+            final var ins = ISA.get(op);
+            result.append("\n").append(ins == null ? "UNDEFINED" : ins.name() + " / " + ins.format());
+            result.append("\n").append(semantics(op)).append("\n");
+            for (final var f : isaFields(op)) {
+              final int n = f.high() - f.low() + 1;
+              result.append("\n").append(f.name()).append(" [").append(f.range()).append("] = ")
+                  .append(displayValue(slice(value, f.low(), n, width), n));
+            }
+          }
+          result.append("\n\nControl outputs:");
+          for (final int col : displayOrder(attrs)) {
+            final var f = columns(attrs).get(col);
+            result.append("\n").append(f.name()).append(" = ")
+                .append(displayValue(output(attrs, value, col), f.bits()));
+            if (isaView(attrs) && f.direct() && !fieldActive(op, f)) result.append(" (unused)");
+          }
+          final var area = new javax.swing.JTextArea(result.toString(), 18, 36);
+          area.setEditable(false);
+          area.setFont(new Font("Monospaced", Font.PLAIN, 12));
+          javax.swing.JOptionPane.showMessageDialog(project.getFrame(),
+              new javax.swing.JScrollPane(area), "Decoder test", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        } catch (NumberFormatException ex) {
+          javax.swing.JOptionPane.showMessageDialog(project.getFrame(), "Invalid hex instruction",
+              "Decoder test", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
+      }
+      project.repaintCanvas();
     }
 
     private void set(InstanceState state, long value) {
@@ -1002,7 +1247,7 @@ public final class ControlTable extends InstanceFactory {
       try {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
-        final int slot = displayOrder(painter.getAttributeSet()).indexOf(col);
+        final int slot = controlOrder(painter.getAttributeSet()).indexOf(col);
         g.drawRect(loc.getX() + slot * CELL + 1,
             loc.getY() + TOP + (row - first) * ROW + 1, CELL - 2, ROW - 2);
       } finally {
