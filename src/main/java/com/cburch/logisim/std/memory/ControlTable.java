@@ -451,7 +451,12 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static int tableEnd(AttributeSet attrs) {
-    return SIDE + PAD + OP_COL + TYPE_COL + SEM_COL + controlOrder(attrs).size() * CELL;
+    // The table's output columns share the exact slots used by the physical output pins.
+    return controlX() + displayOrder(attrs).size() * CELL;
+  }
+
+  private static int left(AttributeSet attrs) {
+    return tableX() - SIDE - PAD;
   }
 
   private static int width(AttributeSet attrs) {
@@ -755,9 +760,11 @@ public final class ControlTable extends InstanceFactory {
         : firstVisibleRow(attrs, active) + offset / UI_ROW;
   }
 
-  private static int tableX() { return SIDE + PAD; }
+  // Keep the three descriptive columns to the left of output slot 0. Control columns
+  // then begin at x=0 and line up with the corresponding bottom output pins.
+  private static int tableX() { return -(OP_COL + TYPE_COL + SEM_COL); }
 
-  private static int controlX() { return tableX() + OP_COL + TYPE_COL + SEM_COL; }
+  private static int controlX() { return 0; }
 
   private static int debugX(AttributeSet attrs) { return tableEnd(attrs) + PAD; }
 
@@ -868,7 +875,8 @@ public final class ControlTable extends InstanceFactory {
   @Override
   public Bounds getOffsetBounds(AttributeSet attrs) {
     final int top = formatTop(attrs);
-    return Bounds.create(0, top, width(attrs), bottom(attrs) - top);
+    return Bounds.create(left(attrs), top, width(attrs) - left(attrs),
+        bottom(attrs) - top);
   }
 
   @Override
@@ -1093,6 +1101,7 @@ public final class ControlTable extends InstanceFactory {
     final var ins = ISA.get(preview);
     final var liveIns = ISA.get(active);
     final int top = formatTop(attrs), end = bottom(attrs), w = width(attrs);
+    final int leftEdge = left(attrs);
     final int rowsY = uiRowsTop(attrs), footerY = end - OUTPUT_H;
     final int tx = tableX(), tw = tableEnd(attrs) - tx;
     final int dx = debugX(attrs), dw = w - dx - PAD;
@@ -1111,15 +1120,17 @@ public final class ControlTable extends InstanceFactory {
     final var border = dark ? new Color(0x638ab9) : new Color(0x6082aa);
     final var names = attrs.getValue(ROW_NAMES).split(";", -1);
     final int bits = attrs.getValue(OPCODE_WIDTH).getWidth();
-    panel(g, 0, top, w, end - top, base, border);
-    // Full-width title bar.
-    panel(g, PAD, top + 6, w - PAD * 2, 23, header, border);
+    panel(g, leftEdge, top, w - leftEdge, end - top, base, border);
+    // Full-width title bar spans the expanded left side and the output/debug area.
+    final int titleX = leftEdge + PAD;
+    final int titleW = w - titleX - PAD;
+    panel(g, titleX, top + 6, titleW, 23, header, border);
     text(g, label("Instruction Decoder / Control Table", "指令译码器 / 控制字表").toString(),
-        PAD + 4, top + 17, w - PAD * 2 - 105, 12, fg, true);
+        titleX + 4, top + 17, titleW - 105, 12, fg, true);
     panel(g, w - 91, top + 10, 75, 15, surface, grid);
     text(g, "IDC  /  CPU", w - 91, top + 17, 75, 8, accent, true);
     // Left navigation-style labels and the reference formulas (not ALU encodings).
-    final int sx = PAD, sw = SIDE - PAD * 2;
+    final int sx = tableX() - SIDE, sw = SIDE - PAD * 2;
     panel(g, sx, top + 35, sw, 33, header, border);
     text(g, label("Instruction", "指令预览").toString(), sx, top + 46, sw, 10, fg, true);
     text(g, label("Format / fields", "格式 / 位域").toString(), sx, top + 59, sw, 8, muted, false);
@@ -1202,8 +1213,8 @@ public final class ControlTable extends InstanceFactory {
     text(g, "OP / NAME", opX, rowsY - 9, OP_COL, 8, fg, true);
     text(g, "TYPE", typeX, rowsY - 9, TYPE_COL, 8, fg, true);
     text(g, "OPERATION", semX, rowsY - 9, SEM_COL, 9, fg, true);
-    for (int slot = 0; slot < controls.size(); slot++) {
-      final var c = cols.get(controls.get(slot));
+    for (int slot = 0; slot < order.size(); slot++) {
+      final var c = cols.get(order.get(slot));
       text(g, columnDisplayName(c) + (attrs.getValue(SHOW_WIDTH) ? ":" + c.bits() : ""),
           cx0 + slot * CELL, rowsY - 9, CELL, 9, fg, true);
     }
@@ -1225,15 +1236,18 @@ public final class ControlTable extends InstanceFactory {
       g.setFont(new Font("Monospaced", Font.PLAIN, 8));
       g.setColor(rowColor);
       centered(g, isa ? semantics(op) : "", semX + SEM_COL / 2, y + UI_ROW / 2, SEM_COL - 4);
-      for (int slot = 0; slot < controls.size(); slot++) {
-        final int col = controls.get(slot);
-        centered(g, hex(cell(attrs, op, col), cols.get(col).bits()),
+      for (int slot = 0; slot < order.size(); slot++) {
+        final int col = order.get(slot);
+        final var field = cols.get(col);
+        g.setColor(field.direct() ? muted : rowColor);
+        centered(g, field.direct() ? "—" : hex(cell(attrs, op, col), field.bits()),
             cx0 + slot * CELL + CELL / 2, y + UI_ROW / 2, CELL - 4);
       }
+      g.setColor(rowColor);
     }
     g.setColor(grid);
     for (int x : new int[] {tx, typeX, semX, cx0}) g.drawLine(x, rowsY - 17, x, footerY);
-    for (int i = 1; i <= controls.size(); i++) {
+    for (int i = 1; i <= order.size(); i++) {
       final int x = cx0 + i * CELL;
       g.drawLine(x, rowsY - 17, x, footerY);
     }
@@ -1362,8 +1376,9 @@ public final class ControlTable extends InstanceFactory {
       final var attrs = painter.getAttributeSet();
       GraphicsUtil.switchToWidth(g, 1);
       final int top = formatTop(attrs);
-      g.drawRect(0, top, width(attrs), bottom(attrs) - top);
-      GraphicsUtil.drawCenteredText(g, "Control Table", width(attrs) / 2, 0);
+      final int leftEdge = left(attrs), rightEdge = width(attrs);
+      g.drawRect(leftEdge, top, rightEdge - leftEdge, bottom(attrs) - top);
+      GraphicsUtil.drawCenteredText(g, "Control Table", (leftEdge + rightEdge) / 2, 0);
     } finally {
       g.dispose();
     }
@@ -1455,7 +1470,7 @@ public final class ControlTable extends InstanceFactory {
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
       final var attrs = state.getAttributeSet();
-      final var order = controlOrder(attrs);
+      final var order = displayOrder(attrs);
       debugHeader = debugHeaderAction(attrs, x, y);
       debugAction = debugAction(attrs, x, y);
       typeAction = typeAt(attrs, x, y);
@@ -1572,7 +1587,7 @@ public final class ControlTable extends InstanceFactory {
         return;
       }
       if (!visible(state)) return;
-      final var order = controlOrder(attrs);
+      final var order = displayOrder(attrs);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       if (slot >= 0 && slot < order.size()
           && order.get(slot) == col && uiRowAt(attrs, activeRow(state), y) == row) {
@@ -1834,7 +1849,7 @@ public final class ControlTable extends InstanceFactory {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
         if (cellVisible) {
-          final int slot = controlOrder(attrs).indexOf(col);
+          final int slot = displayOrder(attrs).indexOf(col);
           g.drawRect(loc.getX() + controlX() + slot * CELL + 1,
               loc.getY() + uiRowsTop(attrs) + (row - first) * UI_ROW + 1, CELL - 2, UI_ROW - 2);
         }
