@@ -966,11 +966,12 @@ public final class ControlTable extends InstanceFactory {
     if (field.direct()) {
       final var value = slice(ctrl, field.sourceLsb(), field.bits(),
           attrs.getValue(CTRL_WIDTH).getWidth());
-      if (!isaView(attrs)) return value;
+      // Literal instruction slices remain observable even when the opcode is unknown
+      // or the active format assigns those bits a reserved/unused semantic role.
+      if (!isaView(attrs) || field.name().startsWith("IR_")
+          || field.name().equalsIgnoreCase("OP")) return value;
       final var op = opcode(attrs, ctrl);
       final var bits = BitWidth.create(field.bits());
-      // The opcode itself remains directly observable even if some bits are unknown.
-      if (field.name().equalsIgnoreCase("OP")) return value;
       if (!op.isFullyDefined()) {
         return op.isErrorValue() ? Value.createError(bits) : Value.createUnknown(bits);
       }
