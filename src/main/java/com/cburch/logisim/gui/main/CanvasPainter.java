@@ -23,10 +23,14 @@ import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.tools.PokeTool;
 import com.cburch.logisim.util.CollectionUtil;
 import com.cburch.logisim.util.GraphicsUtil;
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Font;
+import java.awt.RenderingHints;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.util.Locale;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
@@ -127,9 +131,48 @@ class CanvasPainter implements PropertyChangeListener {
     GraphicsUtil.switchToWidth(g, 1);
   }
 
-  private void drawSelectedComponentHighlights(Graphics g, Selection selection, Set<Component> hidden) {
+  private BufferedImage createSelectionHalo(BufferedImage componentImage, int radius) {
+    final int width = componentImage.getWidth();
+    final int height = componentImage.getHeight();
+    final int[] source = componentImage.getRGB(0, 0, width, height, null, 0, width);
+    final var halo = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+    final int blue = 0x38A8FF;
+
+    for (int y = 0; y < height; y++) {
+      for (int x = 0; x < width; x++) {
+        final int ownAlpha = source[y * width + x] >>> 24;
+        if (ownAlpha > 16) continue;
+
+        int nearest = radius + 1;
+        for (int dy = -radius; dy <= radius; dy++) {
+          final int py = y + dy;
+          if (py < 0 || py >= height) continue;
+          for (int dx = -radius; dx <= radius; dx++) {
+            final int distance = Math.max(Math.abs(dx), Math.abs(dy));
+            if (distance >= nearest || distance == 0) continue;
+            final int px = x + dx;
+            if (px < 0 || px >= width) continue;
+            if ((source[py * width + px] >>> 24) > 16) nearest = distance;
+          }
+        }
+
+        if (nearest <= radius) {
+          final int alpha = Math.round(96.0f * (radius + 1 - nearest) / (radius + 1));
+          halo.setRGB(x, y, (alpha << 24) | blue);
+        }
+      }
+    }
+    return halo;
+  }
+
+  private void drawSelectedComponentHighlights(
+      Graphics base, Graphics g, Project proj, Selection selection,
+      Set<Component> hidden, ComponentDrawContext sourceContext) {
+    if (!(g instanceof Graphics2D target)) return;
+
     final double zoom = Math.max(0.01, canvas.getZoomFactor());
-    final int padding = Math.max(1, (int) Math.ceil(2.0 / zoom));
+    final int haloRadius = 5;
+    final double margin = haloRadius / zoom;
 
     for (final var component : selection.getAnchoredComponents()) {
       if (component instanceof Wire || hidden.contains(component)) continue;
@@ -139,21 +182,39 @@ class CanvasPainter implements PropertyChangeListener {
         continue;
       }
 
-      final var outline = bounds.expand(padding);
-      final var highlight = g.create();
-      try {
-        highlight.setColor(new Color(0x2D, 0xA8, 0xFF, 72));
-        GraphicsUtil.switchToWidth(highlight, 4);
-        highlight.drawRoundRect(
-            outline.getX(), outline.getY(), outline.getWidth(), outline.getHeight(), 10, 10);
-
-        highlight.setColor(new Color(0x2D, 0xA8, 0xFF, 235));
-        GraphicsUtil.switchToWidth(highlight, 2);
-        highlight.drawRoundRect(
-            outline.getX(), outline.getY(), outline.getWidth(), outline.getHeight(), 10, 10);
-      } finally {
-        highlight.dispose();
+      final int imageWidth = (int) Math.ceil(bounds.getWidth() * zoom) + haloRadius * 2;
+      final int imageHeight = (int) Math.ceil(bounds.getHeight() * zoom) + haloRadius * 2;
+      if (imageWidth <= 0 || imageHeight <= 0 || imageWidth > 1024 || imageHeight > 1024
+          || (long) imageWidth * imageHeight > 1_000_000L) {
+        continue;
       }
+
+      final var componentImage =
+          new BufferedImage(imageWidth, imageHeight, BufferedImage.TYPE_INT_ARGB);
+      final var maskGraphics = componentImage.createGraphics();
+      try {
+        maskGraphics.setRenderingHint(
+            RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        maskGraphics.setRenderingHint(
+            RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        maskGraphics.scale(zoom, zoom);
+        maskGraphics.translate(-bounds.getX() + margin, -bounds.getY() + margin);
+
+        final var maskContext = new ComponentDrawContext(
+            canvas, proj.getCurrentCircuit(), proj.getCircuitState(),
+            base, maskGraphics, false);
+        maskContext.setShowState(sourceContext.getShowState());
+        maskContext.setShowColor(sourceContext.shouldDrawColor());
+        component.draw(maskContext);
+      } finally {
+        maskGraphics.dispose();
+      }
+
+      final var halo = createSelectionHalo(componentImage, haloRadius);
+      final var imageTransform = new AffineTransform();
+      imageTransform.translate(bounds.getX() - margin, bounds.getY() - margin);
+      imageTransform.scale(1.0 / zoom, 1.0 / zoom);
+      target.drawImage(halo, imageTransform, null);
     }
   }
 
@@ -203,6 +264,10 @@ class CanvasPainter implements PropertyChangeListener {
       clip.grow(margin, margin);
     }
     context.configureScreenRendering(CULL ? clip : null, measure);
+    // Paint a shape-following halo first; the normal circuit render then stays crisp above it.
+    if (!(proj.getTool() instanceof PokeTool)) {
+      drawSelectedComponentHighlights(base, g, proj, sel, hidden, context);
+    }
     circ.draw(context, hidden);
     if (measure) {
       // A frame can render several independent tiles. Sum actual work;
@@ -222,7 +287,6 @@ class CanvasPainter implements PropertyChangeListener {
       }
     }
     if (!(proj.getTool() instanceof PokeTool)) {
-      drawSelectedComponentHighlights(g, sel, hidden);
       sel.draw(context, hidden);
     }
 
