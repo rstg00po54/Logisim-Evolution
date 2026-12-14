@@ -1332,6 +1332,10 @@ public final class ControlTable extends InstanceFactory {
       final var comp = state.getInstance().getComponent();
       mutation.set(comp, DEBUG_ENABLED, enabled);
       mutation.set(comp, DEBUG_WORD, word & mask(width));
+      if (enabled) {
+        mutation.set(comp, DISPLAY_PAGE, -1);
+        mutation.set(comp, PREVIEW_OPCODE, -1);
+      }
       project.doAction(mutation.toAction(label("Toggle instruction debug", "切换指令调试模式")));
       project.getSimulator().nudge();
       state.fireInvalidated();
@@ -1346,7 +1350,10 @@ public final class ControlTable extends InstanceFactory {
       final long value = word & mask(width);
       if (attrs.getValue(DEBUG_WORD) == value) return;
       final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
-      mutation.set(state.getInstance().getComponent(), DEBUG_WORD, value);
+      final var comp = state.getInstance().getComponent();
+      mutation.set(comp, DEBUG_WORD, value);
+      mutation.set(comp, DISPLAY_PAGE, -1);
+      mutation.set(comp, PREVIEW_OPCODE, -1);
       project.doAction(mutation.toAction(label("Edit debug instruction", "编辑调试指令")));
       project.getSimulator().nudge();
       state.fireInvalidated();
