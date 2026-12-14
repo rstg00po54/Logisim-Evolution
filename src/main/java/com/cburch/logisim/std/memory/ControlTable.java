@@ -583,42 +583,13 @@ public final class ControlTable extends InstanceFactory {
     return TOP + ROW * visibleRows(attrs) + FOOTER;
   }
 
-  /** Reserve one orthogonal routing lane per output without changing pin locations. */
-  static int outputHeight(int outputCount) {
-    return Math.max(OUTPUT_H, 46 + 2 * outputCount);
-  }
-
-  private static int outputHeight(AttributeSet attrs) {
-    return outputHeight(displayOrder(attrs).size());
-  }
-
-  /**
-   * Assign non-crossing orthogonal lanes. Source and pin positions are both ordered by slot;
-   * when their spacing differs, the direction can change at most once.
-   */
-  static int outputRouteLane(int slot, int count, int unit) {
-    if (unit >= CELL) {
-      int rightCount = 0;
-      for (int i = 0; i < count; i++) {
-        final int source = PAD + i * unit + unit / 2;
-        final int target = i * CELL + CELL / 2;
-        if (source <= target) rightCount++;
-        else break;
-      }
-      return slot < rightCount ? rightCount - 1 - slot : slot;
-    }
-    int leftCount = 0;
-    for (int i = 0; i < count; i++) {
-      final int source = PAD + i * unit + unit / 2;
-      final int target = i * CELL + CELL / 2;
-      if (source >= target) leftCount++;
-      else break;
-    }
-    return slot < leftCount ? slot : count + leftCount - 1 - slot;
+  /** Shared x-coordinate for an output's on-canvas label and its physical port. */
+  static int outputCenterX(int slot) {
+    return slot * CELL + CELL / 2;
   }
 
   private static int uiRowsTop(AttributeSet attrs) {
-    return bottom(attrs) - outputHeight(attrs) - UI_ROW * visibleRows(attrs);
+    return bottom(attrs) - OUTPUT_H - UI_ROW * visibleRows(attrs);
   }
 
   static int uiRowAt(AttributeSet attrs, int active, int y) {
@@ -759,7 +730,7 @@ public final class ControlTable extends InstanceFactory {
     for (int slot = 0; slot < order.size(); slot++) {
       final int col = order.get(slot);
       final var field = cols.get(col);
-      ports[col + 1] = new Port(slot * CELL + CELL / 2, bottom(attrs),
+      ports[col + 1] = new Port(outputCenterX(slot), bottom(attrs),
           Port.OUTPUT, field.bits());
       ports[col + 1].setToolTip(com.cburch.logisim.util.StringUtil.constantGetter(
           field.name() + ":" + field.bits()
@@ -933,7 +904,7 @@ public final class ControlTable extends InstanceFactory {
     final var ins = ISA.get(preview);
     final var liveIns = ISA.get(active);
     final int top = formatTop(attrs), end = bottom(attrs), w = width(attrs);
-    final int rowsY = uiRowsTop(attrs), footerY = end - outputHeight(attrs);
+    final int rowsY = uiRowsTop(attrs), footerY = end - OUTPUT_H;
     final int tx = tableX(), tw = tableEnd(attrs) - tx;
     final int dx = debugX(attrs), dw = w - dx - PAD;
     final int first = firstVisibleRow(attrs, active), count = visibleRows(attrs);
@@ -1128,40 +1099,35 @@ public final class ControlTable extends InstanceFactory {
           : label("Live CPU input", "使用 CPU 实时输入").toString(),
           dx + 5, debugButtonY(attrs, 3) + 27, dw - 10, 8, muted, false);
     }
-    // Two distinct footer panels. Fan out their display terminals to the unchanged physical pins.
+    // Output groups occupy only the physical pin area. Each value is centered directly
+    // above its matching port; the group split follows the same control/direct ordering.
     final int n = order.size(), nCtrl = controls.size();
-    final int outputW = w - PAD * 2;
-    final int unit = outputW / Math.max(1, n);
-    final int split = PAD + nCtrl * unit;
+    final int controlW = nCtrl * CELL;
+    final int fieldsW = (n - nCtrl) * CELL;
     if (nCtrl > 0) {
-      panel(g, PAD, footerY + 4, split - PAD - 2, 35, surface, grid);
+      panel(g, 0, footerY + 4, controlW, 35, surface, grid);
       text(g, label("Control outputs", "控制信号输出").toString(),
-          PAD, footerY + 11, split - PAD - 2, 9, fg, true);
+          0, footerY + 11, controlW, 9, fg, true);
     }
     if (n > nCtrl) {
-      panel(g, split + 1, footerY + 4, w - PAD - split - 1, 35, surface, grid);
+      panel(g, controlW, footerY + 4, fieldsW, 35, surface, grid);
       text(g, label("Instruction fields", "指令字段输出").toString(),
-          split + 1, footerY + 11, w - PAD - split - 1, 9, accent, true);
+          controlW, footerY + 11, fieldsW, 9, accent, true);
     }
     for (int slot = 0; slot < n; slot++) {
       final int col = order.get(slot);
       final var f = cols.get(col);
-      final int x = PAD + slot * unit, cx = x + unit / 2;
-      final int port = slot * CELL + CELL / 2;
-      final int lane = outputRouteLane(slot, n, unit);
-      final int routeY = footerY + 43 + lane * 2;
+      final int cellX = slot * CELL;
+      final int cx = outputCenterX(slot);
       final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
-      text(g, f.name() + ":" + f.bits(), x, footerY + 23, unit, 8, used ? fg : muted, false);
+      text(g, f.name() + ":" + f.bits(), cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
       final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
       g.setFont(new Font("Monospaced", Font.PLAIN, 9));
       g.setColor(used ? accent : muted);
-      centered(g, displayValue(out, f.bits()), cx, footerY + 33, Math.max(4, unit - 4));
+      centered(g, displayValue(out, f.bits()), cx, footerY + 33, CELL - 4);
       g.setColor(grid);
-      // Step down from the output card, route horizontally on a dedicated lane,
-      // then drop vertically to the unchanged physical output pin.
-      g.drawLine(cx, footerY + 39, cx, routeY);
-      g.drawLine(cx, routeY, port, routeY);
-      g.drawLine(port, routeY, port, end);
+      // The display center and the physical pin share exactly the same x-coordinate.
+      g.drawLine(cx, footerY + 39, cx, end);
     }
   }
 
@@ -1419,7 +1385,7 @@ public final class ControlTable extends InstanceFactory {
       if (x < debugX(attrs) + 7 || x >= width(attrs) - PAD - 7) return -1;
       for (int i = 0; i < 4; i++) {
         final int by = debugButtonY(attrs, i);
-        if (by + 15 < bottom(attrs) - outputHeight(attrs) && y >= by && y < by + 15) return i;
+        if (by + 15 < bottom(attrs) - OUTPUT_H && y >= by && y < by + 15) return i;
       }
       return -1;
     }

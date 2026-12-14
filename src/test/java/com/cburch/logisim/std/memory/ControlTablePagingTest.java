@@ -130,24 +130,10 @@ class ControlTablePagingTest {
     assertEquals("D=A-B-(1-C)", ControlTable.semantics(0x16));
   }
   @Test
-  void outputRoutingUsesOrthogonalLanesWithoutChangingPinSpacing() {
-    assertEquals(62, ControlTable.outputHeight(6));
-    assertEquals(174, ControlTable.outputHeight(64));
-
-    // Typical wide component: every display source routes left to its pin.
-    for (int slot = 0; slot < 6; slot++) {
-      assertEquals(slot, ControlTable.outputRouteLane(slot, 6, 150));
+  void outputLabelsAndValuesUseTheExactPhysicalPortCenters() {
+    for (int slot = 0; slot < 64; slot++) {
+      assertEquals(slot * 40 + 20, ControlTable.outputCenterX(slot));
     }
-
-    // Narrow spacing can reverse route direction; lanes remain unique and ordered.
-    int[] lanes = new int[6];
-    for (int slot = 0; slot < 6; slot++) {
-      lanes[slot] = ControlTable.outputRouteLane(slot, 6, 30);
-    }
-    assertEquals(6, java.util.Arrays.stream(lanes).distinct().count());
-    assertEquals(0, lanes[0]);
-    assertEquals(5, lanes[1]);
-    assertEquals(1, lanes[5]);
   }
 
   @Test
