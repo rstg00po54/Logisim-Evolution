@@ -56,7 +56,16 @@ public final class ControlTable extends InstanceFactory {
   private static final int OP_COL = 57;
   private static final int TYPE_COL = 22;
   private static final int SEM_COL = 110;
-  private static final int DEBUG_W = 100;
+  private static final int DEBUG_W = 125;
+  private static final int SIDE = 108;
+  private static final int PAD = 8;
+  private static final int UI_ROW = 14;
+  private static final int OUTPUT_H = 62;
+  private static final String[] TYPES = {"R","I","M","J","S","O","U","L","Q","C","K","P"};
+  private static final String[] ARITHMETIC = {
+      "D=A+B", "D=A+s(i)", "D=A-B", "D=A-s(i)", "D=A+B+C",
+      "D=A+s(i)+C", "D=A-B-(1-C)", "D=A-s(i)-(1-C)", "D=0-A"
+  };
 
   static StringGetter label(String english, String chinese) {
     return new StringGetter() {
@@ -280,12 +289,12 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static int tableEnd(AttributeSet attrs) {
-    return controlOrder(attrs).size() * CELL + OP_COL + TYPE_COL + SEM_COL;
+    return SIDE + PAD + OP_COL + TYPE_COL + SEM_COL + controlOrder(attrs).size() * CELL;
   }
 
   private static int width(AttributeSet attrs) {
     // Keep every existing port at its old coordinate. Extra UI grows to the right only.
-    return Math.max(LEFT + CELL * columns(attrs).size(), tableEnd(attrs) + DEBUG_W);
+    return Math.max(LEFT + CELL * columns(attrs).size(), tableEnd(attrs) + DEBUG_W + PAD * 2);
   }
 
   // Build contiguous groups of instruction bits from the actual decoder
@@ -561,13 +570,46 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static int formatTop(AttributeSet attrs) {
-    final int count = isaView(attrs) ? 5 : formatFields(attrs).size();
-    final int cols = formatColumns(attrs);
-    return BODY_TOP - FORMAT_ROW * ((count + cols - 1) / cols);
+    return uiRowsTop(attrs) - 158;
   }
 
   private static int bottom(AttributeSet attrs) {
+    // Retain the connection points of existing circuit files.
     return TOP + ROW * visibleRows(attrs) + FOOTER;
+  }
+
+  private static int uiRowsTop(AttributeSet attrs) {
+    return bottom(attrs) - OUTPUT_H - UI_ROW * visibleRows(attrs);
+  }
+
+  static int uiRowAt(AttributeSet attrs, int active, int y) {
+    final int offset = y - uiRowsTop(attrs);
+    return offset < 0 || offset >= UI_ROW * visibleRows(attrs) ? -1
+        : firstVisibleRow(attrs, active) + offset / UI_ROW;
+  }
+
+  private static int tableX() { return SIDE + PAD; }
+
+  private static int controlX() { return tableX() + OP_COL + TYPE_COL + SEM_COL; }
+
+  private static int debugX(AttributeSet attrs) { return tableEnd(attrs) + PAD; }
+
+  private static int pageY(AttributeSet attrs) { return uiRowsTop(attrs) - 29; }
+
+  private static int debugButtonY(AttributeSet attrs, int button) {
+    return uiRowsTop(attrs) + 6 + button * 19;
+  }
+
+  private static int typeAt(AttributeSet attrs, int x, int y) {
+    if (!isaView(attrs) || y < uiRowsTop(attrs) - 63 || y >= uiRowsTop(attrs) - 46
+        || x < tableX() || x >= tableEnd(attrs)) return -1;
+    return Math.min(TYPES.length - 1, (x - tableX()) * TYPES.length
+        / (tableEnd(attrs) - tableX()));
+  }
+
+  private static int firstOpcodeOfType(String type) {
+    return ISA.entrySet().stream().filter(e -> e.getValue().format().equals(type))
+        .mapToInt(Map.Entry::getKey).min().orElse(-1);
   }
 
   private static long mask(int bits) {
@@ -718,228 +760,234 @@ public final class ControlTable extends InstanceFactory {
     g.setFont(old);
   }
 
-  private static void paintFormat(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
-      int preview, Color fg, Color muted, Color grid, boolean dark) {
-    final boolean isa = isaView(attrs);
-    final var fields = isa ? isaFields(preview) : formatFields(attrs);
-    final int maxCols = formatColumns(attrs);
-    final int top = BODY_TOP - FORMAT_ROW * ((fields.size() + maxCols - 1) / maxCols);
-    final int w = width(attrs);
-    final var font = g.getFont();
-    for (int first = 0; first < fields.size(); first += maxCols) {
-      final int count = Math.min(maxCols, fields.size() - first);
-      final int y = top + (first / maxCols) * FORMAT_ROW;
-      for (int i = 0; i < count; i++) {
-        final var f = fields.get(first + i);
-        final int bitWidth = attrs.getValue(CTRL_WIDTH).getWidth();
-        final boolean proportional = first == 0 && count == fields.size();
-        final int x = proportional ? (bitWidth - 1 - f.high()) * w / bitWidth : i * w / count;
-        final int right = proportional ? (bitWidth - f.low()) * w / bitWidth : (i + 1) * w / count;
-        final int cellWidth = right - x;
-        final int cx = (x + right) / 2;
-        final var cell = g.create();
-        try {
-          cell.clipRect(x + 1, y + 1, cellWidth - 1, FORMAT_ROW - 1);
-          if (f.name().equals("OP")) {
-            cell.setColor(dark ? new Color(0x203c60) : new Color(0xdbe9fc));
-            cell.fillRect(x + 1, y + 1, cellWidth - 1, FORMAT_ROW - 1);
-          }
-          cell.setFont(font.deriveFont(7.0f));
-          cell.setColor(muted);
-          centered(cell, f.range(), cx, y + 5, cellWidth - 4);
-          cell.setFont(font.deriveFont(8.0f));
-          cell.setColor(f.name().equals("RSV") ? muted : fg);
-          centered(cell, f.name(), cx, y + 15, cellWidth - 4);
-          final int bits = f.high() - f.low() + 1;
-          final Value value = live
-              ? slice(ctrl, f.low(), bits, attrs.getValue(CTRL_WIDTH).getWidth())
-              : Value.createUnknown(BitWidth.create(bits));
-          cell.setFont(new Font("Monospaced", Font.PLAIN, 8));
-          cell.setColor(live && value.isFullyDefined()
-              ? (dark ? new Color(0x8cd9f4) : new Color(0x24578a)) : muted);
-          final String shown = isa && !live
-              ? (f.name().equals("OP") ? hex(preview, bits) : "-")
-              : displayValue(value, bits);
-          centered(cell, shown, cx, y + 25, cellWidth - 4);
-        } finally {
-          cell.dispose();
-        }
-        g.setColor(grid);
-        if (i > 0) g.drawLine(x, y, x, y + FORMAT_ROW);
-      }
-      g.setColor(grid);
-      g.drawLine(0, y + FORMAT_ROW, w, y + FORMAT_ROW);
-    }
-    g.setFont(font);
+  private static void panel(Graphics g, int x, int y, int w, int h, Color bg, Color border) {
+    if (w <= 0 || h <= 0) return;
+    g.setColor(bg);
+    g.fillRoundRect(x, y, w, h, 6, 6);
+    g.setColor(border);
+    g.drawRoundRect(x, y, w, h, 6, 6);
+  }
+
+  private static void text(Graphics g, String value, int x, int y, int w,
+      int size, Color color, boolean bold) {
+    g.setFont(new Font("SansSerif", bold ? Font.BOLD : Font.PLAIN, size));
+    g.setColor(color);
+    centered(g, value, x + w / 2, y, Math.max(4, w - 4));
   }
 
   private static void paintBody(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
       boolean dark, Color outline) {
-    final int active = live ? selected(attrs, ctrl) : -1;
-    final var cols = columns(attrs);
-    final var order = displayOrder(attrs);
-    final var controls = controlOrder(attrs);
-    final int rowCount = visibleRows(attrs);
-    final int firstRow = firstVisibleRow(attrs, active);
-    final int w = width(attrs);
-    final int end = bottom(attrs);
-    final int gridEnd = tableEnd(attrs);
-    final int opX = controls.size() * CELL;
-    final int typeX = opX + OP_COL;
-    final int semX = typeX + TYPE_COL;
-    final int footerY = end - FOOTER;
-    final var fg = dark ? new Color(0xdce4ef) : new Color(0x172338);
-    final var muted = dark ? new Color(0x9aaabe) : new Color(0x516379);
-    final var grid = dark ? new Color(0x384b63) : new Color(0xb3c2d4);
-    final var surface = dark ? new Color(0x111a28) : new Color(0xf8faff);
-    final var header = dark ? new Color(0x1b293d) : new Color(0xe8eff9);
-    final var accent = dark ? new Color(0x8cd9f4) : new Color(0x24578a);
-    final var names = attrs.getValue(ROW_NAMES).split(";", -1);
-    final var clip = g.getClipBounds();
-    final boolean isa = isaView(attrs);
-    final int preview = isa ? previewOpcode(attrs, active) : -1;
-    g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+    if (g instanceof java.awt.Graphics2D g2) {
+      g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+          java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+      g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING,
+          java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    }
     GraphicsUtil.switchToWidth(g, 1);
-    final int top = formatTop(attrs);
-    g.setColor(surface);
-    g.fillRect(0, top, w, end - top);
-    g.setColor(header);
-    g.fillRect(0, BODY_TOP, w, TOP - BODY_TOP);
-    g.fillRect(0, footerY, w, FOOTER);
-    if (active >= firstRow && active < firstRow + rowCount && attrs.getValue(HIGHLIGHT)) {
-      g.setColor(dark ? new Color(0x203c60) : new Color(0xdbe9fc));
-      g.fillRect(1, TOP + (active - firstRow) * ROW + 1, gridEnd - 1, ROW - 1);
-    }
-    paintFormat(g, attrs, ctrl, live && (!isa || active == preview), preview,
-        fg, muted, grid, dark);
-    g.setColor(dark ? new Color(0x6689b8) : outline);
-    g.drawRect(0, top, w, end - top);
-    g.setColor(fg);
-    centered(g, "CTRL:" + attrs.getValue(CTRL_WIDTH).getWidth(), LEFT / 2, 0, LEFT - 4);
-    final int bits = attrs.getValue(OPCODE_WIDTH).getWidth();
-    final boolean auto = attrs.getValue(DISPLAY_PAGE) < 0;
-    final String range = hex(firstRow, bits) + "-" + hex(firstRow + rowCount - 1, bits);
-    if (pageCount(attrs) > 1) {
-      g.setColor(muted);
-      centered(g, "<", LEFT + PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
-      centered(g, ">", gridEnd - PAGE_ARROW / 2, 0, PAGE_ARROW - 2);
-    }
-    g.setColor(fg);
-    final int titleWidth = Math.max(4, gridEnd - LEFT - 2 * PAGE_ARROW - 2);
-    centered(g, (isa ? category(firstRow / PAGE_ROWS) : "Control Table") + "  " + range,
-        (LEFT + gridEnd) / 2, -4, titleWidth);
+    final int active = live ? selected(attrs, ctrl) : -1;
+    final boolean isa = isaView(attrs);
+    final int preview = isa ? previewOpcode(attrs, active) : active;
     final var ins = ISA.get(preview);
-    final String detail = ins == null ? "UNDEF" : ins.name() + " / " + ins.format();
-    g.setFont(g.getFont().deriveFont(7.0f));
-    g.setColor(muted);
-    centered(g, (auto ? "AUTO" : "MAN") + (isa ? "  "
-        + (preview == active ? "" : "PREVIEW ") + hex(preview, bits) + " " + detail : ""),
-        (LEFT + gridEnd) / 2, 5, titleWidth);
-    g.setFont(g.getFont().deriveFont(9.0f));
-    g.setColor(grid);
-    g.drawLine(0, 10, gridEnd, 10);
-    g.drawLine(0, TOP, gridEnd, TOP);
-    for (int slot = 0; slot < controls.size(); slot++) {
-      final int x = slot * CELL;
-      final var field = cols.get(controls.get(slot));
-      g.setColor(grid);
-      if (slot > 0) g.drawLine(x, 10, x, footerY);
+    final var liveIns = ISA.get(active);
+    final int top = formatTop(attrs), end = bottom(attrs), w = width(attrs);
+    final int rowsY = uiRowsTop(attrs), footerY = end - OUTPUT_H;
+    final int tx = tableX(), tw = tableEnd(attrs) - tx;
+    final int dx = debugX(attrs), dw = w - dx - PAD;
+    final int first = firstVisibleRow(attrs, active), count = visibleRows(attrs);
+    final var cols = columns(attrs);
+    final var controls = controlOrder(attrs);
+    final var order = displayOrder(attrs);
+    final var fg = dark ? new Color(0xe2e9f3) : new Color(0x182b43);
+    final var muted = dark ? new Color(0x92a6c1) : new Color(0x526780);
+    final var grid = dark ? new Color(0x344b68) : new Color(0xb1c2d8);
+    final var base = dark ? new Color(0x0b1322) : new Color(0xf3f7fd);
+    final var surface = dark ? new Color(0x101d30) : Color.WHITE;
+    final var header = dark ? new Color(0x1b304b) : new Color(0xe0ebfa);
+    final var accent = dark ? new Color(0x77cdfa) : new Color(0x225ba0);
+    final var selection = dark ? new Color(0x204d80) : new Color(0xcce1ff);
+    final var border = dark ? new Color(0x638ab9) : new Color(0x6082aa);
+    final var names = attrs.getValue(ROW_NAMES).split(";", -1);
+    final int bits = attrs.getValue(OPCODE_WIDTH).getWidth();
+    panel(g, 0, top, w, end - top, base, border);
+    // Full-width title bar.
+    panel(g, PAD, top + 6, w - PAD * 2, 23, header, border);
+    text(g, label("Instruction Decoder / Control Table", "指令译码器 / 控制字表").toString(),
+        PAD + 4, top + 17, w - PAD * 2 - 105, 12, fg, true);
+    panel(g, w - 91, top + 10, 75, 15, surface, grid);
+    text(g, "IDC  /  CPU", w - 91, top + 17, 75, 8, accent, true);
+    // Left navigation-style labels and the reference formulas (not ALU encodings).
+    final int sx = PAD, sw = SIDE - PAD * 2;
+    panel(g, sx, top + 35, sw, 33, header, border);
+    text(g, label("Instruction", "指令预览").toString(), sx, top + 46, sw, 10, fg, true);
+    text(g, label("Format / fields", "格式 / 位域").toString(), sx, top + 59, sw, 8, muted, false);
+    panel(g, sx, rowsY - 30, sw, 23, header, grid);
+    text(g, label("Control table", "控制字表").toString(), sx, rowsY - 19, sw, 10, fg, true);
+    final int formulaTop = rowsY;
+    final int formulaHeight = Math.min(145, footerY - formulaTop - 3);
+    panel(g, sx, formulaTop, sw, formulaHeight, surface, grid);
+    text(g, label("ALU semantics", "ALU 运算定义").toString(), sx, formulaTop + 10, sw, 9, accent, true);
+    for (int i = 0; i < ARITHMETIC.length; i++) {
+      final int y = formulaTop + 23 + 12 * i;
+      if (y + 5 >= formulaTop + formulaHeight) break;
+      if (preview == 0x10 + i && isa) {
+        g.setColor(selection);
+        g.fillRect(sx + 2, y - 5, sw - 4, 11);
+      }
+      text(g, hex(0x10 + i, 8), sx + 1, y, 19, 7, muted, false);
+      g.setFont(new Font("Monospaced", Font.PLAIN, 8));
       g.setColor(fg);
-      centered(g, field.name(), x + CELL / 2, attrs.getValue(SHOW_WIDTH) ? 15 : 20, CELL - 4);
-      if (attrs.getValue(SHOW_WIDTH)) {
-        g.setFont(g.getFont().deriveFont(7.0f));
-        g.setColor(muted);
-        centered(g, field.bits() + "b", x + CELL / 2, 25, CELL - 4);
-        g.setFont(g.getFont().deriveFont(9.0f));
+      centered(g, ARITHMETIC[i], sx + 20 + (sw - 21) / 2, y, sw - 24);
+    }
+    // Input connector stays at (0,0), and this tag identifies that physical input.
+    g.setColor(border);
+    g.drawLine(0, 0, 5, 0);
+
+    // Preview heading and proportionally sized bit fields, including a distinct live value row.
+    final int previewY = top + 35;
+    final String detail = !isa ? "CTRL" : ins == null ? "UNDEF" : ins.name() + " / " + ins.format();
+    text(g, label("Current / preview: ", "当前 / 预览：").toString() + detail,
+        tx, previewY + 4, tw, 11, fg, true);
+    final var fields = isa ? isaFields(preview) : formatFields(attrs);
+    final int fw = attrs.getValue(CTRL_WIDTH).getWidth();
+    final boolean previewLive = live && (!isa || active == preview);
+    final int fy = top + 47;
+    for (final var f : fields) {
+      final int x = tx + (fw - 1 - f.high()) * tw / fw;
+      final int right = tx + (fw - f.low()) * tw / fw;
+      final int cw = right - x;
+      if (cw <= 0) continue;
+      g.setColor(f.name().equals("OP") ? selection : surface);
+      g.fillRect(x, fy, cw, 27);
+      g.setColor(header);
+      g.fillRect(x, fy + 27, cw, 14);
+      g.setColor(grid);
+      g.drawRect(x, fy, cw, 41);
+      g.drawLine(x, fy + 27, right, fy + 27);
+      text(g, f.range(), x, fy + 7, cw, 8, muted, false);
+      text(g, f.name(), x, fy + 19, cw, 10, fg, true);
+      final int n = f.high() - f.low() + 1;
+      final String val = previewLive ? displayValue(slice(ctrl, f.low(), n, fw), n)
+          : isa && f.name().equals("OP") && preview >= 0 ? hex(preview, n) : "-";
+      g.setFont(new Font("Monospaced", Font.PLAIN, 9));
+      g.setColor(previewLive ? accent : muted);
+      centered(g, val, x + cw / 2, fy + 34, Math.max(4, cw - 3));
+    }
+    // Format buttons are manual preview controls only.
+    if (isa) {
+      for (int i = 0; i < TYPES.length; i++) {
+        final int x = tx + i * tw / TYPES.length;
+        final int right = tx + (i + 1) * tw / TYPES.length;
+        final boolean on = ins != null && TYPES[i].equals(ins.format());
+        panel(g, x + 2, rowsY - 63, right - x - 4, 16, on ? selection : surface, on ? accent : grid);
+        text(g, TYPES[i], x, rowsY - 55, right - x, 9, on ? accent : muted, on);
       }
     }
-    g.setColor(grid);
-    for (int x : new int[] {opX, typeX, semX, gridEnd}) g.drawLine(x, 10, x, footerY);
-    g.setColor(fg);
-    centered(g, "OP / NAME", opX + OP_COL / 2, 20, OP_COL - 4);
-    centered(g, "TYPE", typeX + TYPE_COL / 2, 20, TYPE_COL - 4);
-    centered(g, "OPERATION", semX + SEM_COL / 2, 20, SEM_COL - 4);
-    final int first = clip == null ? 0 : Math.max(0, (clip.y - TOP) / ROW);
-    final int last = clip == null ? rowCount :
-        Math.min(rowCount, Math.max(0, (clip.y + clip.height - TOP) / ROW + 1));
-    for (int localRow = first; localRow < last; localRow++) {
-      final int row = firstRow + localRow;
-      final int y = TOP + localRow * ROW;
+    // Control table toolbar.
+    final int py = pageY(attrs);
+    panel(g, tx, py - 9, tw, 18, header, grid);
+    text(g, "<", tx, py, 18, 11, accent, true);
+    text(g, ">", tx + tw - 18, py, 18, 11, accent, true);
+    final String range = hex(first, bits) + "-" + hex(first + count - 1, bits);
+    text(g, (isa ? category(first / PAGE_ROWS) : "Control Table") + "  " + range
+        + (attrs.getValue(DISPLAY_PAGE) < 0 ? "  AUTO" : "  PREVIEW"),
+        tx + 18, py, tw - 36, 9, fg, true);
+    // OP / NAME / TYPE / OPERATION first; editable control columns after them.
+    final int opX = tx, typeX = tx + OP_COL, semX = typeX + TYPE_COL, cx0 = controlX();
+    g.setColor(header);
+    g.fillRect(tx, rowsY - 17, tw, 17);
+    text(g, "OP / NAME", opX, rowsY - 9, OP_COL, 8, fg, true);
+    text(g, "TYPE", typeX, rowsY - 9, TYPE_COL, 8, fg, true);
+    text(g, "OPERATION", semX, rowsY - 9, SEM_COL, 9, fg, true);
+    for (int slot = 0; slot < controls.size(); slot++) {
+      final var c = cols.get(controls.get(slot));
+      text(g, c.name() + (attrs.getValue(SHOW_WIDTH) ? ":" + c.bits() : ""),
+          cx0 + slot * CELL, rowsY - 9, CELL, 9, fg, true);
+    }
+    for (int i = 0; i < count; i++) {
+      final int op = first + i, y = rowsY + i * UI_ROW;
+      final boolean on = active == op && attrs.getValue(HIGHLIGHT);
+      final boolean selectedPreview = isa && preview == op && active != op;
+      g.setColor(on ? selection : selectedPreview ? header : (i % 2 == 0 ? surface : base));
+      g.fillRect(tx, y, tw, UI_ROW);
       g.setColor(grid);
-      g.drawLine(0, y + ROW, gridEnd, y + ROW);
-      g.setColor(row == active ? accent : fg);
-      g.setFont(new Font("Monospaced", Font.PLAIN, 7));
-      final String custom = row < names.length ? names[row].trim() : "";
-      final var instruction = isa ? ISA.get(row) : null;
-      final String name = custom.isEmpty() && instruction != null
-          ? instruction.name() + (instruction.reserved() ? "*" : "") : custom;
-      centered(g, (row == active ? ">" : "") + hex(row, bits)
-          + (name.isEmpty() ? "" : " " + name), opX + OP_COL / 2, y + ROW / 2, OP_COL - 4);
-      centered(g, instruction == null ? "-" : instruction.format(),
-          typeX + TYPE_COL / 2, y + ROW / 2, TYPE_COL - 4);
-      centered(g, isa ? semantics(row) : "", semX + SEM_COL / 2, y + ROW / 2, SEM_COL - 4);
+      g.drawLine(tx, y, tx + tw, y);
+      final var inst = isa ? ISA.get(op) : null;
+      final var custom = op < names.length ? names[op].trim() : "";
+      final String name = !custom.isEmpty() ? custom : inst == null ? "" : inst.name()
+          + (inst.reserved() ? "*" : "");
+      final var rowColor = on ? accent : fg;
+      text(g, hex(op, bits) + " " + name, opX, y + UI_ROW / 2, OP_COL, 8, rowColor, on);
+      text(g, inst == null ? "-" : inst.format(), typeX, y + UI_ROW / 2, TYPE_COL, 8, rowColor, false);
+      g.setFont(new Font("Monospaced", Font.PLAIN, 8));
+      g.setColor(rowColor);
+      centered(g, isa ? semantics(op) : "", semX + SEM_COL / 2, y + UI_ROW / 2, SEM_COL - 4);
       for (int slot = 0; slot < controls.size(); slot++) {
         final int col = controls.get(slot);
-        centered(g, hex(cell(attrs, row, col), cols.get(col).bits()),
-            slot * CELL + CELL / 2, y + ROW / 2, CELL - 4);
+        centered(g, hex(cell(attrs, op, col), cols.get(col).bits()),
+            cx0 + slot * CELL + CELL / 2, y + UI_ROW / 2, CELL - 4);
       }
-    }
-    // Side panel: inspect/test the decoder without driving the live circuit.
-    final int debugX = gridEnd;
-    final int debugW = w - debugX;
-    final int dx = debugX + debugW / 2;
-    g.setColor(header);
-    g.fillRect(debugX + 1, 10, debugW - 1, footerY - 10);
-    g.setFont(new Font("SansSerif", Font.PLAIN, 9));
-    g.setColor(fg);
-    centered(g, "DEBUG / LIVE", dx, 20, debugW - 8);
-    g.setFont(new Font("Monospaced", Font.PLAIN, 8));
-    g.setColor(accent);
-    centered(g, live ? displayValue(ctrl, attrs.getValue(CTRL_WIDTH).getWidth()) : "-",
-        dx, 35, debugW - 8);
-    g.setColor(muted);
-    centered(g, active < 0 ? "OP: ?" : "OP: " + hex(active, bits)
-        + (isa ? " " + isaName(active) : ""), dx, 47, debugW - 8);
-    final var liveIns = isa ? ISA.get(active) : null;
-    centered(g, liveIns == null ? "-" : "TYPE: " + liveIns.format(), dx, 58, debugW - 8);
-    for (int i = 0; i < 4; i++) {
-      final int by = 66 + i * 12;
-      if (by + 10 >= footerY) break;
-      g.setColor(grid);
-      g.drawRect(debugX + 5, by, debugW - 10, 10);
-      g.setColor(fg);
-      centered(g, new String[] {"Test instruction", "Run clock", "Pause clock", "Tick once"}[i],
-          dx, by + 5, debugW - 14);
     }
     g.setColor(grid);
-    g.drawLine(0, footerY, w, footerY);
-    // Two contiguous output groups. Keep old port order/locations for existing wires.
-    final int split = controls.size() * CELL;
-    if (split > 0 && split < order.size() * CELL) g.drawLine(split, footerY, split, end);
-    for (int slot = 0; slot < order.size(); slot++) {
-      final int col = order.get(slot);
-      final var field = cols.get(col);
-      final boolean used = !field.direct() || !isa || active < 0 || fieldActive(active, field);
-      final int cx = slot * CELL + CELL / 2;
-      if (slot > 0) {
-        g.setColor(grid);
-        g.drawLine(slot * CELL, footerY, slot * CELL, end);
-      }
-      g.setFont(new Font("SansSerif", Font.PLAIN, 7));
-      g.setColor(field.direct() ? accent : fg);
-      centered(g, field.name() + ":" + field.bits(), cx, footerY + 5, CELL - 3);
-      g.setFont(new Font("Monospaced", Font.PLAIN, 8));
-      g.setColor(used ? accent : muted);
-      final Value out = live ? output(attrs, ctrl, col)
-          : Value.createUnknown(BitWidth.create(field.bits()));
-      centered(g, used ? displayValue(out, field.bits()) : "0 / -", cx, footerY + 14, CELL - 3);
+    for (int x : new int[] {tx, typeX, semX, cx0}) g.drawLine(x, rowsY - 17, x, footerY);
+    for (int i = 1; i <= controls.size(); i++) {
+      final int x = cx0 + i * CELL;
+      g.drawLine(x, rowsY - 17, x, footerY);
     }
-    g.setFont(new Font("SansSerif", Font.PLAIN, 7));
-    g.setColor(muted);
-    final int remaining = order.size() * CELL;
-    if (w - remaining > 30) {
-      centered(g, "CTRL outputs | FIELD outputs", (remaining + w) / 2,
-          footerY + 10, w - remaining - 4);
+    g.drawRect(tx, rowsY - 17, tw, footerY - rowsY + 17);
+    // Right debug panel: live IR, actual decode, isolated test and real clock controls.
+    panel(g, dx, top + 35, dw, footerY - top - 38, surface, border);
+    panel(g, dx + 4, top + 39, dw - 8, 21, header, grid);
+    text(g, label("Debug / Live", "调试 / Debug").toString(), dx + 4, top + 49, dw - 8, 11, accent, true);
+    text(g, label("Live instruction", "当前指令（实时）").toString(), dx + 4, top + 69, dw - 8, 8, muted, false);
+    panel(g, dx + 6, top + 77, dw - 12, 20, base, grid);
+    text(g, live ? "0x" + displayValue(ctrl, fw) : "-", dx + 6, top + 87, dw - 12, 10, accent, true);
+    text(g, active < 0 ? "OP: ?" : "OP: " + hex(active, bits)
+        + (isa && liveIns != null ? " " + liveIns.name() : ""), dx + 4, top + 108, dw - 8, 9, fg, false);
+    text(g, isa && liveIns != null ? "TYPE: " + liveIns.format() : "TYPE: -",
+        dx + 4, top + 120, dw - 8, 8, muted, false);
+    final String[] buttons = {label("Test instruction", "测试指令").toString(),
+        label("Run clock", "运行时钟").toString(), label("Pause clock", "暂停时钟").toString(),
+        label("Tick once", "单次时钟跳变").toString()};
+    for (int i = 0; i < buttons.length; i++) {
+      final int y = debugButtonY(attrs, i);
+      if (y + 15 >= footerY) break;
+      panel(g, dx + 7, y, dw - 14, 15, i == 0 ? selection : header, grid);
+      text(g, buttons[i], dx + 7, y + 7, dw - 14, 9, fg, true);
+    }
+    if (debugButtonY(attrs, 3) + 36 < footerY) {
+      text(g, label("Test does not drive outputs", "测试不改变实际输出").toString(),
+          dx + 5, debugButtonY(attrs, 3) + 27, dw - 10, 8, muted, false);
+    }
+    // Two distinct footer panels. Fan out their display terminals to the unchanged physical pins.
+    final int n = order.size(), nCtrl = controls.size();
+    final int outputW = w - PAD * 2;
+    final int unit = outputW / Math.max(1, n);
+    final int split = PAD + nCtrl * unit;
+    if (nCtrl > 0) {
+      panel(g, PAD, footerY + 4, split - PAD - 2, 35, surface, grid);
+      text(g, label("Control outputs", "控制信号输出").toString(),
+          PAD, footerY + 11, split - PAD - 2, 9, fg, true);
+    }
+    if (n > nCtrl) {
+      panel(g, split + 1, footerY + 4, w - PAD - split - 1, 35, surface, grid);
+      text(g, label("Instruction fields", "指令字段输出").toString(),
+          split + 1, footerY + 11, w - PAD - split - 1, 9, accent, true);
+    }
+    for (int slot = 0; slot < n; slot++) {
+      final int col = order.get(slot);
+      final var f = cols.get(col);
+      final int x = PAD + slot * unit, cx = x + unit / 2;
+      final int port = slot * CELL + CELL / 2;
+      final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
+      text(g, f.name() + ":" + f.bits(), x, footerY + 23, unit, 8, used ? fg : muted, false);
+      final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
+      g.setFont(new Font("Monospaced", Font.PLAIN, 9));
+      g.setColor(used ? accent : muted);
+      centered(g, displayValue(out, f.bits()), cx, footerY + 33, Math.max(4, unit - 4));
+      g.setColor(grid);
+      g.drawLine(cx, footerY + 39, cx, footerY + 43);
+      g.drawLine(cx, footerY + 43, port, end - 5);
+      g.drawLine(port, end - 5, port, end);
     }
   }
 
@@ -991,6 +1039,7 @@ public final class ControlTable extends InstanceFactory {
     private int pageAction = 0;
     private boolean previewAction = false;
     private int debugAction = -1;
+    private int typeAction = -1;
 
     private boolean valid(AttributeSet attrs) {
       return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
@@ -1009,10 +1058,10 @@ public final class ControlTable extends InstanceFactory {
 
     // Header arrows pin the previous/next page. Clicking the range restores AUTO.
     private static int headerAction(AttributeSet attrs, int x, int y) {
-      if (pageCount(attrs) <= 1 || y < BODY_TOP || y >= 10
-          || x < LEFT || x >= tableEnd(attrs)) return 0;
-      if (x < LEFT + PAGE_ARROW) return -1;
-      if (x >= tableEnd(attrs) - PAGE_ARROW) return 1;
+      if (pageCount(attrs) <= 1 || y < pageY(attrs) - 9 || y >= pageY(attrs) + 9
+          || x < tableX() || x >= tableEnd(attrs)) return 0;
+      if (x < tableX() + 18) return -1;
+      if (x >= tableEnd(attrs) - 18) return 1;
       return 2;
     }
 
@@ -1052,13 +1101,14 @@ public final class ControlTable extends InstanceFactory {
       final var attrs = state.getAttributeSet();
       final var order = controlOrder(attrs);
       debugAction = debugAction(attrs, x, y);
+      typeAction = typeAt(attrs, x, y);
       pageAction = headerAction(attrs, x, y);
-      row = rowAt(attrs, activeRow(state), y);
-      previewAction = isaView(attrs) && row >= 0 && x >= order.size() * CELL
-          && x < tableEnd(attrs);
-      col = x < 0 || x / CELL >= order.size() ? -1 : order.get(x / CELL);
+      row = uiRowAt(attrs, activeRow(state), y);
+      previewAction = isaView(attrs) && row >= 0 && x >= tableX() && x < controlX();
+      final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
+      col = slot < 0 || slot >= order.size() ? -1 : order.get(slot);
       fresh = true;
-      return debugAction >= 0 || pageAction != 0 || previewAction || valid(attrs);
+      return typeAction >= 0 || debugAction >= 0 || pageAction != 0 || previewAction || valid(attrs);
     }
 
     @Override
@@ -1077,6 +1127,15 @@ public final class ControlTable extends InstanceFactory {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
+      if (typeAction >= 0) {
+        final int action = typeAction;
+        typeAction = -1;
+        if (typeAt(attrs, x, y) == action) {
+          final int op = firstOpcodeOfType(TYPES[action]);
+          if (op >= 0) selectPreview(state, op);
+        }
+        return;
+      }
       if (debugAction >= 0) {
         final int action = debugAction;
         debugAction = -1;
@@ -1091,14 +1150,15 @@ public final class ControlTable extends InstanceFactory {
       }
       if (previewAction) {
         previewAction = false;
-        if (x >= controlOrder(attrs).size() * CELL && x < tableEnd(attrs)
-            && rowAt(attrs, activeRow(state), y) == row) selectPreview(state, row);
+        if (x >= tableX() && x < controlX()
+            && uiRowAt(attrs, activeRow(state), y) == row) selectPreview(state, row);
         return;
       }
       if (!visible(state)) return;
       final var order = controlOrder(attrs);
-      if (x >= 0 && x / CELL < order.size()
-          && order.get(x / CELL) == col && rowAt(attrs, activeRow(state), y) == row) {
+      final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
+      if (slot >= 0 && slot < order.size()
+          && order.get(slot) == col && uiRowAt(attrs, activeRow(state), y) == row) {
         // Every cell is directly editable with the mouse, including multi-bit
         // control fields. The width mask in set() provides wraparound.
         set(state, cell(attrs, row, col) + 1);
@@ -1109,10 +1169,12 @@ public final class ControlTable extends InstanceFactory {
     }
 
     private static int debugAction(AttributeSet attrs, int x, int y) {
-      if (x < tableEnd(attrs) + 5 || x >= width(attrs) - 5 || y < 66
-          || y >= bottom(attrs) - FOOTER) return -1;
-      final int action = (y - 66) / 12;
-      return action < 4 && (y - 66) % 12 <= 10 ? action : -1;
+      if (x < debugX(attrs) + 7 || x >= width(attrs) - PAD - 7) return -1;
+      for (int i = 0; i < 4; i++) {
+        final int by = debugButtonY(attrs, i);
+        if (by + 15 < bottom(attrs) - OUTPUT_H && y >= by && y < by + 15) return i;
+      }
+      return -1;
     }
 
     private static void doDebug(InstanceState state, int action) {
@@ -1248,8 +1310,8 @@ public final class ControlTable extends InstanceFactory {
         g.setColor(new Color(0x5296b8));
         GraphicsUtil.switchToWidth(g, 1);
         final int slot = controlOrder(painter.getAttributeSet()).indexOf(col);
-        g.drawRect(loc.getX() + slot * CELL + 1,
-            loc.getY() + TOP + (row - first) * ROW + 1, CELL - 2, ROW - 2);
+        g.drawRect(loc.getX() + controlX() + slot * CELL + 1,
+            loc.getY() + uiRowsTop(attrs) + (row - first) * UI_ROW + 1, CELL - 2, UI_ROW - 2);
       } finally {
         g.dispose();
       }

@@ -129,4 +129,14 @@ class ControlTablePagingTest {
     assertEquals(false, ControlTable.fieldActive(0xd0, new ControlTable.Column("RA", 4, 12)));
     assertEquals("D=A-B-(1-C)", ControlTable.semantics(0x16));
   }
+  @Test
+  void redesignedRowHitboxesFollowDrawnRows() {
+    final var attrs = attrs(8);
+    // 210 bottom - 62 output area - 16*14 = -76.
+    for (int i = 0; i < 16; i++) {
+      assertEquals(0x30 + i, ControlTable.uiRowAt(attrs, 0x31, -76 + i * 14 + 7));
+    }
+    assertEquals(-1, ControlTable.uiRowAt(attrs, 0x31, -77));
+    assertEquals(-1, ControlTable.uiRowAt(attrs, 0x31, 148));
+  }
 }
