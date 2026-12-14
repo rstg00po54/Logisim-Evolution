@@ -456,7 +456,8 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static int left(AttributeSet attrs) {
-    return tableX() - SIDE - PAD;
+    // Keep the relocated input on the circuit's 10-unit wiring grid.
+    return Math.floorDiv(tableX() - SIDE - PAD, 10) * 10;
   }
 
   private static int width(AttributeSet attrs) {
@@ -882,7 +883,7 @@ public final class ControlTable extends InstanceFactory {
   @Override
   protected void configureNewInstance(Instance instance) {
     // Upgrade the known 32-bit CPU decoder once, before listeners/ports are installed.
-    // The old six port indices and x-coordinates are retained; new pins are appended.
+    // Existing output port indices and x-coordinates are retained; new outputs are appended.
     migrateLegacyCpuInstance(instance);
     instance.addAttributeListener();
     updatePorts(instance);
@@ -892,7 +893,7 @@ public final class ControlTable extends InstanceFactory {
     final var attrs = instance.getAttributeSet();
     final var cols = columns(attrs);
     final var ports = new Port[cols.size() + 1];
-    ports[0] = new Port(0, 0, Port.INPUT, CTRL_WIDTH);
+    ports[0] = new Port(left(attrs), 0, Port.INPUT, CTRL_WIDTH);
     ports[0].setToolTip(label("CTRL instruction word", "CTRL 完整指令"));
     final var order = displayOrder(attrs);
     for (int slot = 0; slot < order.size(); slot++) {
@@ -1152,9 +1153,9 @@ public final class ControlTable extends InstanceFactory {
       g.setColor(fg);
       centered(g, ARITHMETIC[i], sx + 20 + (sw - 21) / 2, y, sw - 24);
     }
-    // Input connector stays at (0,0), and this tag identifies that physical input.
+    // Draw the CTRL connector at the actual left-edge input port.
     g.setColor(border);
-    g.drawLine(0, 0, 5, 0);
+    g.drawLine(leftEdge, 0, leftEdge + 5, 0);
 
     // Preview heading and proportionally sized bit fields, including a distinct live value row.
     final int previewY = top + 35;
