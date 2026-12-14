@@ -325,6 +325,11 @@ public class PokeTool extends Tool {
     }
   }
 
+  /** Returns whether the hand tool is currently editing a component or wire value. */
+  public boolean hasActiveCaret() {
+    return pokeCaret != null;
+  }
+
   public boolean isScrollable() {
     return pokeCaret != null && !(pokeCaret instanceof WireCaret);
   }

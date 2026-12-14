@@ -26,6 +26,8 @@ import com.cburch.logisim.std.wiring.WiringLibrary;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.proj.ProjectEvent;
 import com.cburch.logisim.proj.ProjectListener;
+import com.cburch.logisim.tools.EditTool;
+import com.cburch.logisim.tools.PokeTool;
 import com.cburch.logisim.tools.Tool;
 import java.awt.Color;
 import java.awt.Component;
@@ -240,12 +242,20 @@ class LayoutToolbarModel extends AbstractToolbarModel {
         if (item == this) break;
         if (item instanceof ToolItem) ++index;
       }
+      final var fixedHotkey = switch (tool.getName()) {
+        case PokeTool._ID -> "1";
+        case EditTool._ID -> "2";
+        default -> "";
+      };
+      final var hotkeys = new ArrayList<String>();
+      if (!fixedHotkey.isEmpty()) hotkeys.add(fixedHotkey);
       if (index <= KeyboardToolSelection.TOOL_SELECTION_COUNT) {
-        final var hotkey = KeyboardToolSelection.getHotkeyDisplayString(index - 1);
-        if (!hotkey.isEmpty()) {
-          ret += " (" + hotkey + ")";
+        final var configuredHotkey = KeyboardToolSelection.getHotkeyDisplayString(index - 1);
+        if (!configuredHotkey.isEmpty() && !configuredHotkey.equals(fixedHotkey)) {
+          hotkeys.add(configuredHotkey);
         }
       }
+      if (!hotkeys.isEmpty()) ret += " (" + String.join(" / ", hotkeys) + ")";
       return ret;
     }
 

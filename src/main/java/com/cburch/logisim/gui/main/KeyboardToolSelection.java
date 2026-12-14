@@ -10,10 +10,13 @@
 package com.cburch.logisim.gui.main;
 
 import com.cburch.draw.toolbar.Toolbar;
+import com.cburch.logisim.tools.EditTool;
+import com.cburch.logisim.tools.PokeTool;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.prefs.PrefMonitor;
 import com.cburch.logisim.prefs.PrefMonitorKeyStroke;
 import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.List;
@@ -60,6 +63,20 @@ public class KeyboardToolSelection extends AbstractAction {
 
   static String getHotkeyDisplayString(int index) {
     return ((PrefMonitorKeyStroke) TOOL_SELECTION_HOTKEYS.get(index)).getDisplayString();
+  }
+
+  /**
+   * Fixed canvas shortcuts: 1 selects the poke/hand tool and 2 selects the edit/mouse tool.
+   * These shortcuts intentionally require no modifiers and are handled only while the canvas
+   * has focus, so digits remain available in text fields and component editors.
+   */
+  static String getFixedToolIdForKey(int keyCode, int modifiersEx) {
+    if (modifiersEx != 0) return null;
+    return switch (keyCode) {
+      case KeyEvent.VK_1 -> PokeTool._ID;
+      case KeyEvent.VK_2 -> EditTool._ID;
+      default -> null;
+    };
   }
 
   static final class Registration implements AutoCloseable, PropertyChangeListener {

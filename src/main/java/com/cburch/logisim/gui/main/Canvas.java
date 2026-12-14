@@ -39,6 +39,7 @@ import com.cburch.logisim.gui.generic.GridPainter;
 import com.cburch.logisim.instance.InstanceComponent;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
+import com.cburch.logisim.std.base.BaseLibrary;
 import com.cburch.logisim.std.memory.Register;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.proj.ProjectEvent;
@@ -750,6 +751,16 @@ public class Canvas extends JPanel
     return proj;
   }
 
+  private Tool findToolForShortcut(String toolId) {
+    // Prefer the project toolbar instance so the selected icon and tool state stay in sync.
+    for (final var tool : proj.getOptions().getToolbarData().getContents()) {
+      if (tool != null && toolId.equals(tool.getName())) return tool;
+    }
+    // Keep the shortcuts available even if the user removed a tool from the visible toolbar.
+    final var baseLibrary = proj.getLogisimFile().getLibrary(BaseLibrary._ID);
+    return baseLibrary == null ? null : baseLibrary.getTool(toolId);
+  }
+
   @Override
   public int getScrollableBlockIncrement(final Rectangle visibleRect,
                                          final int orientation, final int direction) {
@@ -1163,6 +1174,23 @@ public class Canvas extends JPanel
       final var tool = proj.getTool();
       if (tool != null) {
         tool.keyPressed(Canvas.this, e);
+      }
+
+      // Text and poke editing must keep receiving numeric input instead of switching tools.
+      if (e.isConsumed()
+          || tool instanceof TextTool
+          || (tool instanceof PokeTool pokeTool && pokeTool.hasActiveCaret())) {
+        return;
+      }
+      final var shortcutToolId =
+          KeyboardToolSelection.getFixedToolIdForKey(e.getKeyCode(), e.getModifiersEx());
+      if (shortcutToolId != null) {
+        final var shortcutTool = findToolForShortcut(shortcutToolId);
+        if (shortcutTool != null) {
+          proj.setTool(shortcutTool);
+          e.consume();
+          return;
+        }
       }
     }
 

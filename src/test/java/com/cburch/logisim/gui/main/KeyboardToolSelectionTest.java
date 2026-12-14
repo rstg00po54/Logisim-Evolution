@@ -19,6 +19,8 @@ import com.cburch.draw.toolbar.ToolbarModel;
 import com.cburch.draw.toolbar.ToolbarModelListener;
 import com.cburch.draw.toolbar.ToolbarSeparator;
 import com.cburch.logisim.prefs.PrefMonitor;
+import com.cburch.logisim.tools.EditTool;
+import com.cburch.logisim.tools.PokeTool;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Graphics;
@@ -36,6 +38,17 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class KeyboardToolSelectionTest {
+  @Test
+  void fixedCanvasShortcutsSelectHandAndMouseTools() {
+    assertEquals(PokeTool._ID,
+        KeyboardToolSelection.getFixedToolIdForKey(KeyEvent.VK_1, 0));
+    assertEquals(EditTool._ID,
+        KeyboardToolSelection.getFixedToolIdForKey(KeyEvent.VK_2, 0));
+    assertNull(KeyboardToolSelection.getFixedToolIdForKey(KeyEvent.VK_1, InputEvent.CTRL_DOWN_MASK));
+    assertNull(KeyboardToolSelection.getFixedToolIdForKey(KeyEvent.VK_2, InputEvent.SHIFT_DOWN_MASK));
+    assertNull(KeyboardToolSelection.getFixedToolIdForKey(KeyEvent.VK_3, 0));
+  }
+
   @Test
   void selectsToolbarSlotsWhileSkippingSeparators() {
     final var first = new TestToolbarItem();
