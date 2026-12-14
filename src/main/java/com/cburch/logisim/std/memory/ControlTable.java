@@ -828,6 +828,29 @@ public final class ControlTable extends InstanceFactory {
     centered(g, value, x + w / 2, y, Math.max(4, w - 4));
   }
 
+  private static void leftText(Graphics g, String value, int x, int baseline,
+      int size, Color color, boolean bold) {
+    g.setFont(new Font("SansSerif", bold ? Font.BOLD : Font.PLAIN, size));
+    g.setColor(color);
+    g.drawString(value, x, baseline);
+  }
+
+  private static void paintBugIcon(Graphics g, int x, int y, Color color) {
+    g.setColor(color);
+    GraphicsUtil.switchToWidth(g, 1.5f);
+    g.drawOval(x + 6, y - 7, 7, 7);
+    g.drawOval(x + 4, y, 11, 11);
+    g.drawLine(x + 9, y - 7, x + 6, y - 11);
+    g.drawLine(x + 11, y - 7, x + 14, y - 11);
+    g.drawLine(x + 4, y + 2, x, y - 1);
+    g.drawLine(x + 4, y + 6, x, y + 7);
+    g.drawLine(x + 15, y + 2, x + 19, y - 1);
+    g.drawLine(x + 15, y + 6, x + 19, y + 7);
+    g.drawLine(x + 6, y + 10, x + 3, y + 14);
+    g.drawLine(x + 13, y + 10, x + 16, y + 14);
+    GraphicsUtil.switchToWidth(g, 1);
+  }
+
   private static void paintBody(Graphics g, AttributeSet attrs, Value ctrl, boolean live,
       boolean dark, Color outline) {
     if (g instanceof java.awt.Graphics2D g2) {
@@ -991,9 +1014,8 @@ public final class ControlTable extends InstanceFactory {
     final boolean debugOn = attrs.getValue(DEBUG_ENABLED);
     panel(g, dx, top + 35, dw, footerY - top - 38, surface, border);
     panel(g, dx + 4, top + 39, dw - 8, 25, header, grid);
-    text(g, "⌘", dx + 7, top + 51, 22, 14, accent, true);
-    text(g, label("Debug", "调试 / Debug").toString(), dx + 29, top + 51,
-        Math.max(30, dw - 87), 11, fg, true);
+    paintBugIcon(g, dx + 9, top + 48, accent);
+    leftText(g, "调试 / Debug", dx + 34, top + 55, 12, fg, true);
     final int toggleX = debugToggleX(attrs), toggleY = debugToggleY(attrs);
     if (g instanceof java.awt.Graphics2D g2) {
       g2.setPaint(debugOn
@@ -1009,14 +1031,14 @@ public final class ControlTable extends InstanceFactory {
     g.drawRoundRect(toggleX, toggleY, 43, 18, 18, 18);
     g.setColor(Color.WHITE);
     g.fillOval(debugOn ? toggleX + 25 : toggleX + 3, toggleY + 2, 14, 14);
-    text(g, label("Instruction input", "指令输入").toString()
+    leftText(g, label("Instruction input", "指令输入").toString()
         + " (" + fw + " " + label("bit", "位").toString() + ")",
-        dx + 7, top + 76, dw - 14, 9, muted, true);
+        dx + 9, top + 79, 9, muted, true);
     final int inputX = debugInputX(attrs), inputY = debugInputY(attrs);
     final int inputW = debugInputW(attrs);
     panel(g, inputX, inputY, inputW, 27, base, debugOn ? accent : grid);
-    text(g, live ? displayInstruction(ctrl, fw) : "-",
-        inputX + 8, inputY + 14, inputW - 12, 12, debugOn ? accent : muted, true);
+    leftText(g, live ? displayInstruction(ctrl, fw) : "-",
+        inputX + 9, inputY + 18, 12, debugOn ? accent : muted, true);
     panel(g, width(attrs) - PAD - 49, inputY, 42, 27, header, grid);
     text(g, "⇄", width(attrs) - PAD - 49, inputY + 14, 42, 15, accent, true);
     text(g, label("Decoded instruction", "当前译码").toString(), dx + 7, top + 124,
@@ -1309,6 +1331,7 @@ public final class ControlTable extends InstanceFactory {
       mutation.set(comp, DEBUG_ENABLED, enabled);
       mutation.set(comp, DEBUG_WORD, word & mask(width));
       project.doAction(mutation.toAction(label("Toggle instruction debug", "切换指令调试模式")));
+      project.getSimulator().nudge();
       state.fireInvalidated();
       project.repaintCanvas();
     }
@@ -1323,6 +1346,7 @@ public final class ControlTable extends InstanceFactory {
       final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
       mutation.set(state.getInstance().getComponent(), DEBUG_WORD, value);
       project.doAction(mutation.toAction(label("Edit debug instruction", "编辑调试指令")));
+      project.getSimulator().nudge();
       state.fireInvalidated();
       project.repaintCanvas();
     }
