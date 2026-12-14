@@ -837,7 +837,7 @@ public final class ControlTable extends InstanceFactory {
 
   private static void paintBugIcon(Graphics g, int x, int y, Color color) {
     g.setColor(color);
-    GraphicsUtil.switchToWidth(g, 1.5f);
+    GraphicsUtil.switchToWidth(g, 2);
     g.drawOval(x + 6, y - 7, 7, 7);
     g.drawOval(x + 4, y, 11, 11);
     g.drawLine(x + 9, y - 7, x + 6, y - 11);
