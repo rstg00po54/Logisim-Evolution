@@ -393,13 +393,29 @@ public final class ControlTable extends InstanceFactory {
         || attrs.getValue(OPCODE_WIDTH).getWidth() != 8
         || attrs.getValue(OPCODE_LSB) != 0) return false;
     final var cols = columns(attrs);
-    final var expected = cpuV1Columns().items();
-    if (cols.size() != expected.size()) return false;
-    for (final var field : expected) {
+
+    // Identify the CPU layout by its stable core outputs and four raw instruction
+    // slices, not by an exact column count. Additional control outputs such as
+    // C_IN_EN must not make the component fall back to the generic controls-first
+    // layout and move the raw instruction pins to the far right.
+    final var required = List.of(
+        new Column("ALU_OP", 5, -1),
+        new Column("REG_WE", 1, -1),
+        new Column("IR_31_16", 16, 16),
+        new Column("IR_19_16", 4, 16),
+        new Column("IR_15_12", 4, 12),
+        new Column("IR_11_8", 4, 8));
+    for (final var field : required) {
       final int index = columnIndex(cols, field.name());
       if (index < 0) return false;
       final var actual = cols.get(index);
       if (actual.bits() != field.bits() || actual.sourceLsb() != field.sourceLsb()) return false;
+    }
+
+    // Extra non-direct columns are control outputs and belong in the extended
+    // control group. Additional direct slices are accepted only when named IR_*.
+    for (final var field : cols) {
+      if (field.direct() && !field.name().startsWith("IR_")) return false;
     }
     return true;
   }
