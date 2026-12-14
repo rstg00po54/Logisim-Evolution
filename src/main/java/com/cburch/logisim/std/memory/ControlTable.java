@@ -105,6 +105,8 @@ public final class ControlTable extends InstanceFactory {
       "debugEnabled", label("Debug instruction override", "调试指令覆盖"));
   static final Attribute<Long> DEBUG_WORD = Attributes.forHexLong(
       "debugInstruction", label("Debug instruction (hex)", "调试指令（十六进制）"));
+  static final Attribute<Boolean> EDIT_ENABLED = Attributes.forBoolean(
+      "editEnabled", label("Edit control table", "允许修改控制字表"));
 
   // A nonnegative source bit means this column is wired directly to CTRL.
   record Column(String name, int bits, int sourceLsb) {
@@ -343,9 +345,9 @@ public final class ControlTable extends InstanceFactory {
     final var cpuColumns = cpuV1Columns();
     setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
         COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE, ISA_VIEW, PREVIEW_OPCODE,
-        DEBUG_ENABLED, DEBUG_WORD},
+        DEBUG_ENABLED, DEBUG_WORD, EDIT_ENABLED},
         new Object[] {BitWidth.create(32), BitWidth.create(8), 0,
-            cpuColumns, "", true, true, initialCpuContents(), -1, true, -1, false, 0x00642111L});
+            cpuColumns, "", true, true, initialCpuContents(), -1, true, -1, false, 0x00642111L, false});
     setInstancePoker(Poker.class);
   }
 
@@ -787,6 +789,14 @@ public final class ControlTable extends InstanceFactory {
 
   private static int pageY(AttributeSet attrs) { return uiRowsTop(attrs) - 29; }
 
+  private static int editToggleX(AttributeSet attrs) { return tableEnd(attrs) - 68; }
+  private static int editToggleY(AttributeSet attrs) { return pageY(attrs) - 8; }
+
+  private static boolean editToggleAt(AttributeSet attrs, int x, int y) {
+    final int tx = editToggleX(attrs), ty = editToggleY(attrs);
+    return x >= tx && x < tx + 46 && y >= ty && y < ty + 16;
+  }
+
   private static int debugButtonY(AttributeSet attrs, int button) {
     return uiRowsTop(attrs) + 6 + button * 19;
   }
@@ -1219,6 +1229,15 @@ public final class ControlTable extends InstanceFactory {
     panel(g, tx, py - 9, tw, 18, header, grid);
     text(g, "<", tx, py, 18, 11, accent, true);
     text(g, ">", tx + tw - 18, py, 18, 11, accent, true);
+    final boolean editEnabled = attrs.getValue(EDIT_ENABLED);
+    final int editX = editToggleX(attrs);
+    panel(g, editX, py - 8, 46, 16,
+        editEnabled ? selection : surface, editEnabled ? accent : grid);
+    text(g, editEnabled ? "修改" : "锁定",
+        editX + (editEnabled ? 1 : 12), py, 30, 8,
+        editEnabled ? accent : muted, true);
+    g.setColor(Color.WHITE);
+    g.fillOval(editX + (editEnabled ? 35 : 3), py - 4, 8, 8);
     final String range = hex(first, bits) + "-" + hex(first + count - 1, bits);
     text(g, (isa ? category(first / PAGE_ROWS) : "Control Table") + "  " + range
         + (attrs.getValue(DISPLAY_PAGE) < 0 ? "  AUTO" : "  PREVIEW"),
@@ -1418,6 +1437,7 @@ public final class ControlTable extends InstanceFactory {
     private boolean fresh = true;
     private int pageAction = 0;
     private boolean previewAction = false;
+    private boolean editTogglePressed = false;
     private int debugAction = -1;
     private int typeAction = -1;
     private int debugHeader = 0;
@@ -1446,6 +1466,7 @@ public final class ControlTable extends InstanceFactory {
 
     // Header arrows pin the previous/next page. Clicking the range restores AUTO.
     private static int headerAction(AttributeSet attrs, int x, int y) {
+      if (editToggleAt(attrs, x, y)) return 0;
       if (pageCount(attrs) <= 1 || y < pageY(attrs) - 9 || y >= pageY(attrs) + 9
           || x < tableX() || x >= tableEnd(attrs)) return 0;
       if (x < tableX() + 18) return -1;
@@ -1489,6 +1510,7 @@ public final class ControlTable extends InstanceFactory {
       final var attrs = state.getAttributeSet();
       final var order = displayOrder(attrs);
       debugHeader = debugHeaderAction(attrs, x, y);
+      editTogglePressed = editToggleAt(attrs, x, y);
       debugAction = debugAction(attrs, x, y);
       typeAction = typeAt(attrs, x, y);
       pageAction = headerAction(attrs, x, y);
@@ -1503,8 +1525,8 @@ public final class ControlTable extends InstanceFactory {
         fieldEditing = false;
         editingField = null;
       }
-      return debugHeader != 0 || fieldAction != null || typeAction >= 0 || debugAction >= 0
-          || pageAction != 0 || previewAction || valid(attrs);
+      return debugHeader != 0 || editTogglePressed || fieldAction != null
+          || typeAction >= 0 || debugAction >= 0 || pageAction != 0 || previewAction || valid(attrs);
     }
 
     @Override
@@ -1523,6 +1545,14 @@ public final class ControlTable extends InstanceFactory {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
+      if (editTogglePressed) {
+        editTogglePressed = false;
+        if (editToggleAt(attrs, x, y)) {
+          setEditEnabled(state, !attrs.getValue(EDIT_ENABLED));
+        }
+        e.getComponent().requestFocusInWindow();
+        return;
+      }
       if (debugHeader != 0) {
         final int action = debugHeader;
         debugHeader = 0;
@@ -1603,7 +1633,7 @@ public final class ControlTable extends InstanceFactory {
         }
         return;
       }
-      if (!visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
       final var order = displayOrder(attrs);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       if (slot >= 0 && slot < order.size()
@@ -1624,6 +1654,19 @@ public final class ControlTable extends InstanceFactory {
         if (by + 15 < bottom(attrs) - OUTPUT_H && y >= by && y < by + 15) return i;
       }
       return -1;
+    }
+
+    private static void setEditEnabled(InstanceState state, boolean enabled) {
+      final var project = state.getProject();
+      if (project == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var attrs = state.getAttributeSet();
+      if (attrs.getValue(EDIT_ENABLED) == enabled) return;
+      final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
+      mutation.set(state.getInstance().getComponent(), EDIT_ENABLED, enabled);
+      project.doAction(mutation.toAction(label(
+          "Toggle control-table editing", "切换控制字表修改模式")));
+      state.fireInvalidated();
+      project.repaintCanvas();
     }
 
     private static void setDebugOverride(InstanceState state, boolean enabled, long word) {
@@ -1727,7 +1770,7 @@ public final class ControlTable extends InstanceFactory {
 
     private void set(InstanceState state, long value) {
       final var attrs = state.getAttributeSet();
-      if (!visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
       final var proj = state.getProject();
       if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
       final var circ = impl.getCircuitState().getCircuit();
@@ -1770,7 +1813,7 @@ public final class ControlTable extends InstanceFactory {
         }
         return;
       }
-      if (!visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
       final int digit = Character.digit(e.getKeyChar(), 16);
       if (digit < 0) return;
       final long old = fresh ? 0 : cell(attrs, row, col);
@@ -1822,7 +1865,7 @@ public final class ControlTable extends InstanceFactory {
         e.consume();
         return;
       }
-      if (!visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
       final long old = cell(attrs, row, col);
       switch (e.getKeyCode()) {
         case KeyEvent.VK_UP -> set(state, old + 1);
