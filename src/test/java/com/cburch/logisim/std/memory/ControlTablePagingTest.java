@@ -137,7 +137,7 @@ class ControlTablePagingTest {
     assertEquals(8, attrs.getValue(ControlTable.OPCODE_WIDTH).getWidth());
     assertEquals(22, attrs.getValue(ControlTable.COLUMNS).items().size());
     assertEquals(18, ControlTable.controlOrder(attrs).size());
-    assertEquals(44, ControlTable.controlWordWidth(attrs));
+    assertEquals(42, ControlTable.controlWordWidth(attrs));
 
     final var names = ControlTable.displayOrder(attrs).stream()
         .map(i -> attrs.getValue(ControlTable.COLUMNS).items().get(i).name()).toList();
@@ -162,7 +162,7 @@ class ControlTablePagingTest {
     attrs.setValue(ControlTable.COLUMNS, upgraded);
     final var order = ControlTable.displayOrder(attrs);
     assertEquals(java.util.List.of(0, 1, 2, 3, 4, 5), order.subList(0, 6));
-    assertEquals(44, ControlTable.controlWordWidth(attrs));
+    assertEquals(42, ControlTable.controlWordWidth(attrs));
   }
 
   @Test

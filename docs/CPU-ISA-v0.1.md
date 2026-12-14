@@ -327,7 +327,7 @@ ESTATUS 保存进入异常前的 STATUS，32 位。访问权限和位定义的�
 - 加法使用足够宽的中间结果，C 为无符号进位；减法含 SUBC 用 C=1 表示无借位。V 根据精确有符号结果是否超出 [-2^31, 2^31-1] 判定，必须包含进位/借位输入。NEG 等价于 0-A。Z/N 根据截断后的 32 位结果判断。
 - FLAGS 更新采用 4 位写掩码（Z/N/C/V），不是仅一个总写使能，避免逻辑和移位误改保留标志。
 - 两个读地址选择：A 可选 RA、REG/RD、固定 R14；B 可选 RB、REG/RD。写地址可选 RD、固定 R14。MSR 从 REG 读取；MOVH 读取旧 RD；STORE 从 BASE 与 REG 分别读取地址基数和写入数据。CALLR 即使 RA=R14 也使用旧 LR 作为目标。
-- **CPU Decoder V1.0 物理接口冻结（字段编码值仍待数据通路验证）**：输入为 CTRL[31:0]，Opcode 为 [7:0]。控制输出固定为 18 个字段、合计 44 位：ALU_OP:5、RF_A_ADDR_SEL:2、RF_B_ADDR_SEL:2、ALU_A_SEL:2、ALU_B_SEL:2、IMM_MODE:2、REG_WE:1、REG_DST:1、WB_SEL:3、FLAGS_MASK:4、MEM_CMD:2、MEM_SIZE:2、LOAD_UNSIGNED:1、BRANCH_COND:4、PC_SEL:2、SYS_CMD:3、SPECIAL:3、VALID:1。ALU_OP 使用 5 位以预留扩展空间；各选择器的具体数值编码在对应数据通路确定后填写，不因新增指令改变端口宽度。
+- **CPU Decoder V1.0 物理接口冻结（字段编码值仍待数据通路验证）**：输入为 CTRL[31:0]，Opcode 为 [7:0]。控制输出固定为 18 个字段、合计 42 位：ALU_OP:5、RF_A_ADDR_SEL:2、RF_B_ADDR_SEL:2、ALU_A_SEL:2、ALU_B_SEL:2、IMM_MODE:2、REG_WE:1、REG_DST:1、WB_SEL:3、FLAGS_MASK:4、MEM_CMD:2、MEM_SIZE:2、LOAD_UNSIGNED:1、BRANCH_COND:4、PC_SEL:2、SYS_CMD:3、SPECIAL:3、VALID:1。ALU_OP 使用 5 位以预留扩展空间；各选择器的具体数值编码在对应数据通路确定后填写，不因新增指令改变端口宽度。
 - 指令原始字段输出固定为 IR_31_16:16（CTRL[31:16]）、IR_19_16:4（CTRL[19:16]）、IR_15_12:4（CTRL[15:12]）、IR_11_8:4（CTRL[11:8]）。这些是原始位段，允许重叠且不随指令格式改变含义；语义字段（IMM16、OFFSET16、BASE、REG、SHAMT、SYS 等）只在上方格式预览中解释。
 - 物理引脚顺序固定：ALU_OP、REG_WE、四个原始指令位段、其余 16 个控制字段。为减少现有电路返工，旧 ALU/WE/IMM/RB/RA/WA 六个输出槽位保持原坐标；ALU 改为 5 位，WE 更名 REG_WE，四个原始位段更名，新增控制端口追加在右侧。旧 32 位 CPU 译码器实例自动迁移列定义并保留旧表格中的 ALU/WE 数据。
 - RESERVED_MASK 作为译码器内部的指令格式/保留位检查元数据，不占独立外部引脚；VALID 对已定义且非保留的指令输出 1，对未定义或明确保留的 Opcode 输出 0。新增控制字段的初始表值为 0，随后按指令逐项填写。CTRL 指令位域保持固定提取，不需要每个 Opcode 一套位域定义。
