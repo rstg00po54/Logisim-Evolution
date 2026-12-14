@@ -372,11 +372,14 @@ public class Multiplexer extends InstanceFactory {
         sel = Location.create(-s, selMult * (dy + 10 * inputs), true);
       }
       for (var i = 0; i < inputs; i++) {
+        // Four-input MUX: leave a one-grid-unit gap at the center so the
+        // input pins form two pairs, matching the component's visual layout.
+        final var centerGap = inputs == 4 && i >= 2 ? 10 : 0;
         // Legacy data rows end one grid unit short of their reflection.
         // Shift the reversed row and keep logical indices attached to pins.
         ps[reverse ? inputs - 1 - i : i] = new Port(
-            dx + (reverse && !horizontal ? 10 : 0),
-            dy + (reverse && horizontal ? 10 : 0),
+            dx + (reverse && !horizontal ? 10 : 0) + (horizontal ? 0 : centerGap),
+            dy + (reverse && horizontal ? 10 : 0) + (horizontal ? centerGap : 0),
             Port.INPUT, data.getWidth());
         dx += ddx;
         dy += ddy;
