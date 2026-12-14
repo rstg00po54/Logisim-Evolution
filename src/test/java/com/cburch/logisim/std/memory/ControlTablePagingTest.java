@@ -130,6 +130,19 @@ class ControlTablePagingTest {
     assertEquals("D=A-B-(1-C)", ControlTable.semantics(0x16));
   }
   @Test
+  void debugOverrideReplacesLiveInstructionOnlyWhileEnabled() {
+    final var attrs = attrs(8);
+    final var live = Value.createKnown(BitWidth.create(32), 0x00032110L);
+    attrs.setValue(ControlTable.DEBUG_WORD, 0x00642111L);
+    assertEquals(0x00032110L, ControlTable.effectiveInput(attrs, live).toLongValue());
+    attrs.setValue(ControlTable.DEBUG_ENABLED, true);
+    assertEquals(0x00642111L, ControlTable.effectiveInput(attrs, live).toLongValue());
+    assertEquals("0x0064_2111", ControlTable.formatInstruction(0x00642111L, 32));
+    attrs.setValue(ControlTable.DEBUG_ENABLED, false);
+    assertEquals(0x00032110L, ControlTable.effectiveInput(attrs, live).toLongValue());
+  }
+
+  @Test
   void redesignedRowHitboxesFollowDrawnRows() {
     final var attrs = attrs(8);
     // 210 bottom - 62 output area - 16*14 = -76.

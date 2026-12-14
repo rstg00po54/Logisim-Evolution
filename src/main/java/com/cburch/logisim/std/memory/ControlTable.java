@@ -56,7 +56,7 @@ public final class ControlTable extends InstanceFactory {
   private static final int OP_COL = 57;
   private static final int TYPE_COL = 22;
   private static final int SEM_COL = 110;
-  private static final int DEBUG_W = 125;
+  private static final int DEBUG_W = 180;
   private static final int SIDE = 108;
   private static final int PAD = 8;
   private static final int UI_ROW = 14;
@@ -101,6 +101,10 @@ public final class ControlTable extends InstanceFactory {
       "isaView", label("CPU ISA V0.1 display", "CPU ISA V0.1 显示"));
   static final Attribute<Integer> PREVIEW_OPCODE = Attributes.forIntegerRange(
       "previewOpcode", label("Preview opcode (-1 = default)", "预览操作码（-1 默认）"), -1, 255);
+  static final Attribute<Boolean> DEBUG_ENABLED = Attributes.forBoolean(
+      "debugEnabled", label("Debug instruction override", "调试指令覆盖"));
+  static final Attribute<Long> DEBUG_WORD = Attributes.forHexLong(
+      "debugInstruction", label("Debug instruction (hex)", "调试指令（十六进制）"));
 
   // A nonnegative source bit means this column is wired directly to CTRL.
   record Column(String name, int bits, int sourceLsb) {
@@ -228,10 +232,11 @@ public final class ControlTable extends InstanceFactory {
   public ControlTable() {
     super(_ID, DISPLAY);
     setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
-        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE, ISA_VIEW, PREVIEW_OPCODE},
+        COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE, ISA_VIEW, PREVIEW_OPCODE,
+        DEBUG_ENABLED, DEBUG_WORD},
         new Object[] {BitWidth.create(16), BitWidth.create(4), 0,
             Columns.parse("RA:3@4,RB:3@7,WA:3@10,ALU:3,WE:1"),
-            "", true, true, new Contents(Map.of()), -1, true, -1});
+            "", true, true, new Contents(Map.of()), -1, true, -1, false, 0x00642111L});
     setInstancePoker(Poker.class);
   }
 
@@ -600,6 +605,26 @@ public final class ControlTable extends InstanceFactory {
     return uiRowsTop(attrs) + 6 + button * 19;
   }
 
+  private static int debugToggleX(AttributeSet attrs) { return width(attrs) - PAD - 48; }
+  private static int debugToggleY(AttributeSet attrs) { return formatTop(attrs) + 42; }
+  private static int debugInputX(AttributeSet attrs) { return debugX(attrs) + 7; }
+  private static int debugInputY(AttributeSet attrs) { return formatTop(attrs) + 86; }
+  private static int debugInputW(AttributeSet attrs) {
+    return width(attrs) - debugX(attrs) - 68;
+  }
+
+  // 1 = toggle override, 2 = edit field, 3 = copy the live CPU word into the field.
+  private static int debugHeaderAction(AttributeSet attrs, int x, int y) {
+    final int tx = debugToggleX(attrs), ty = debugToggleY(attrs);
+    if (x >= tx && x < tx + 43 && y >= ty && y < ty + 20) return 1;
+    final int iy = debugInputY(attrs);
+    if (y >= iy && y < iy + 27) {
+      if (x >= debugInputX(attrs) && x < debugInputX(attrs) + debugInputW(attrs)) return 2;
+      if (x >= width(attrs) - PAD - 49 && x < width(attrs) - PAD - 7) return 3;
+    }
+    return 0;
+  }
+
   private static int typeAt(AttributeSet attrs, int x, int y) {
     if (!isaView(attrs) || y < uiRowsTop(attrs) - 63 || y >= uiRowsTop(attrs) - 46
         || x < tableX() || x >= tableEnd(attrs)) return -1;
@@ -614,6 +639,34 @@ public final class ControlTable extends InstanceFactory {
 
   private static long mask(int bits) {
     return (1L << bits) - 1;
+  }
+
+  /** Selects either the real CPU input or the editable debug instruction. */
+  static Value effectiveInput(AttributeSet attrs, Value live) {
+    if (!attrs.getValue(DEBUG_ENABLED)) return live;
+    final int width = attrs.getValue(CTRL_WIDTH).getWidth();
+    return Value.createKnown(BitWidth.create(width), attrs.getValue(DEBUG_WORD) & mask(width));
+  }
+
+  static String formatInstruction(long value, int width) {
+    final String digits = hex(value & mask(width), width);
+    final var grouped = new StringBuilder(digits.length() + digits.length() / 4);
+    for (int i = 0; i < digits.length(); i++) {
+      if (i > 0 && (digits.length() - i) % 4 == 0) grouped.append('_');
+      grouped.append(digits.charAt(i));
+    }
+    return "0x" + grouped;
+  }
+
+  private static String displayInstruction(Value value, int width) {
+    if (value.isFullyDefined()) return formatInstruction(value.toLongValue(), width);
+    final String digits = value.isErrorValue() ? "!".repeat((width + 3) / 4) : value.toHexString();
+    final var grouped = new StringBuilder(digits.length() + digits.length() / 4);
+    for (int i = 0; i < digits.length(); i++) {
+      if (i > 0 && (digits.length() - i) % 4 == 0) grouped.append('_');
+      grouped.append(digits.charAt(i));
+    }
+    return "0x" + grouped;
   }
 
   static long cell(AttributeSet attrs, int row, int col) {
@@ -735,7 +788,7 @@ public final class ControlTable extends InstanceFactory {
   @Override
   public void propagate(InstanceState state) {
     final var attrs = state.getAttributeSet();
-    final var ctrl = state.getPortValue(0);
+    final var ctrl = effectiveInput(attrs, state.getPortValue(0));
     for (int col = 0; col < columns(attrs).size(); col++) {
       state.setPort(col + 1, output(attrs, ctrl, col), 1);
     }
@@ -934,18 +987,45 @@ public final class ControlTable extends InstanceFactory {
       g.drawLine(x, rowsY - 17, x, footerY);
     }
     g.drawRect(tx, rowsY - 17, tw, footerY - rowsY + 17);
-    // Right debug panel: live IR, actual decode, isolated test and real clock controls.
+    // Debug panel: a switch enables a real decoder-input override.
+    final boolean debugOn = attrs.getValue(DEBUG_ENABLED);
     panel(g, dx, top + 35, dw, footerY - top - 38, surface, border);
-    panel(g, dx + 4, top + 39, dw - 8, 21, header, grid);
-    text(g, label("Debug / Live", "调试 / Debug").toString(), dx + 4, top + 49, dw - 8, 11, accent, true);
-    text(g, label("Live instruction", "当前指令（实时）").toString(), dx + 4, top + 69, dw - 8, 8, muted, false);
-    panel(g, dx + 6, top + 77, dw - 12, 20, base, grid);
-    text(g, live ? "0x" + displayValue(ctrl, fw) : "-", dx + 6, top + 87, dw - 12, 10, accent, true);
+    panel(g, dx + 4, top + 39, dw - 8, 25, header, grid);
+    text(g, "⌘", dx + 7, top + 51, 22, 14, accent, true);
+    text(g, label("Debug", "调试 / Debug").toString(), dx + 29, top + 51,
+        Math.max(30, dw - 87), 11, fg, true);
+    final int toggleX = debugToggleX(attrs), toggleY = debugToggleY(attrs);
+    if (g instanceof java.awt.Graphics2D g2) {
+      g2.setPaint(debugOn
+          ? new java.awt.GradientPaint(toggleX, toggleY, new Color(0x168cff),
+              toggleX, toggleY + 18, new Color(0x0751bd))
+          : new java.awt.GradientPaint(toggleX, toggleY, new Color(0x45546a),
+              toggleX, toggleY + 18, new Color(0x26364c)));
+    } else {
+      g.setColor(debugOn ? new Color(0x0878e8) : new Color(0x35465d));
+    }
+    g.fillRoundRect(toggleX, toggleY, 43, 18, 18, 18);
+    g.setColor(debugOn ? new Color(0x83caff) : grid);
+    g.drawRoundRect(toggleX, toggleY, 43, 18, 18, 18);
+    g.setColor(Color.WHITE);
+    g.fillOval(debugOn ? toggleX + 25 : toggleX + 3, toggleY + 2, 14, 14);
+    text(g, label("Instruction input", "指令输入").toString()
+        + " (" + fw + " " + label("bit", "位").toString() + ")",
+        dx + 7, top + 76, dw - 14, 9, muted, true);
+    final int inputX = debugInputX(attrs), inputY = debugInputY(attrs);
+    final int inputW = debugInputW(attrs);
+    panel(g, inputX, inputY, inputW, 27, base, debugOn ? accent : grid);
+    text(g, live ? displayInstruction(ctrl, fw) : "-",
+        inputX + 8, inputY + 14, inputW - 12, 12, debugOn ? accent : muted, true);
+    panel(g, width(attrs) - PAD - 49, inputY, 42, 27, header, grid);
+    text(g, "⇄", width(attrs) - PAD - 49, inputY + 14, 42, 15, accent, true);
+    text(g, label("Decoded instruction", "当前译码").toString(), dx + 7, top + 124,
+        dw - 14, 8, muted, false);
     text(g, active < 0 ? "OP: ?" : "OP: " + hex(active, bits)
-        + (isa && liveIns != null ? " " + liveIns.name() : ""), dx + 4, top + 108, dw - 8, 9, fg, false);
+        + (isa && liveIns != null ? " " + liveIns.name() : ""), dx + 7, top + 137, dw - 14, 9, fg, true);
     text(g, isa && liveIns != null ? "TYPE: " + liveIns.format() : "TYPE: -",
-        dx + 4, top + 120, dw - 8, 8, muted, false);
-    final String[] buttons = {label("Test instruction", "测试指令").toString(),
+        dx + 7, top + 149, dw - 14, 8, muted, false);
+    final String[] buttons = {label("Decode details", "译码详情").toString(),
         label("Run clock", "运行时钟").toString(), label("Pause clock", "暂停时钟").toString(),
         label("Tick once", "单次时钟跳变").toString()};
     for (int i = 0; i < buttons.length; i++) {
@@ -955,7 +1035,8 @@ public final class ControlTable extends InstanceFactory {
       text(g, buttons[i], dx + 7, y + 7, dw - 14, 9, fg, true);
     }
     if (debugButtonY(attrs, 3) + 36 < footerY) {
-      text(g, label("Test does not drive outputs", "测试不改变实际输出").toString(),
+      text(g, debugOn ? label("Override drives outputs", "覆盖模式直接驱动输出").toString()
+          : label("Live CPU input", "使用 CPU 实时输入").toString(),
           dx + 5, debugButtonY(attrs, 3) + 27, dw - 10, 8, muted, false);
     }
     // Two distinct footer panels. Fan out their display terminals to the unchanged physical pins.
@@ -997,8 +1078,12 @@ public final class ControlTable extends InstanceFactory {
     try {
       final var loc = painter.getLocation();
       g.translate(loc.getX(), loc.getY());
-      final boolean live = painter.getShowState();
-      paintBody(g, painter.getAttributeSet(), live ? painter.getPortValue(0) : Value.UNKNOWN, live,
+      final var attrs = painter.getAttributeSet();
+      final boolean debug = attrs.getValue(DEBUG_ENABLED);
+      final boolean live = painter.getShowState() || debug;
+      final var ctrl = debug ? effectiveInput(attrs, painter.getPortValue(0))
+          : live ? painter.getPortValue(0) : Value.UNKNOWN;
+      paintBody(g, attrs, ctrl, live,
           !painter.isPrintView() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get()),
           new Color(AppPreferences.COMPONENT_COLOR.get()));
     } finally {
@@ -1040,6 +1125,9 @@ public final class ControlTable extends InstanceFactory {
     private boolean previewAction = false;
     private int debugAction = -1;
     private int typeAction = -1;
+    private int debugHeader = 0;
+    private boolean instructionEditing = false;
+    private boolean instructionFresh = true;
 
     private boolean valid(AttributeSet attrs) {
       return row >= 0 && row < rows(attrs) && col >= 0 && col < columns(attrs).size()
@@ -1047,7 +1135,8 @@ public final class ControlTable extends InstanceFactory {
     }
 
     private static int activeRow(InstanceState state) {
-      return selected(state.getAttributeSet(), state.getPortValue(0));
+      final var attrs = state.getAttributeSet();
+      return selected(attrs, effectiveInput(attrs, state.getPortValue(0)));
     }
 
     private boolean visible(InstanceState state) {
@@ -1100,6 +1189,7 @@ public final class ControlTable extends InstanceFactory {
       final int y = e.getY() - loc.getY();
       final var attrs = state.getAttributeSet();
       final var order = controlOrder(attrs);
+      debugHeader = debugHeaderAction(attrs, x, y);
       debugAction = debugAction(attrs, x, y);
       typeAction = typeAt(attrs, x, y);
       pageAction = headerAction(attrs, x, y);
@@ -1108,7 +1198,9 @@ public final class ControlTable extends InstanceFactory {
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       col = slot < 0 || slot >= order.size() ? -1 : order.get(slot);
       fresh = true;
-      return typeAction >= 0 || debugAction >= 0 || pageAction != 0 || previewAction || valid(attrs);
+      if (debugHeader != 2) instructionEditing = false;
+      return debugHeader != 0 || typeAction >= 0 || debugAction >= 0
+          || pageAction != 0 || previewAction || valid(attrs);
     }
 
     @Override
@@ -1127,6 +1219,36 @@ public final class ControlTable extends InstanceFactory {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
+      if (debugHeader != 0) {
+        final int action = debugHeader;
+        debugHeader = 0;
+        if (debugHeaderAction(attrs, x, y) == action) {
+          if (action == 1) {
+            final boolean enable = !attrs.getValue(DEBUG_ENABLED);
+            final var live = state.getPortValue(0);
+            final long current = live.isFullyDefined() ? live.toLongValue() : attrs.getValue(DEBUG_WORD);
+            setDebugOverride(state, enable, current);
+            instructionEditing = enable;
+            instructionFresh = true;
+          } else if (action == 2) {
+            if (!attrs.getValue(DEBUG_ENABLED)) {
+              final var live = state.getPortValue(0);
+              final long current = live.isFullyDefined() ? live.toLongValue() : attrs.getValue(DEBUG_WORD);
+              setDebugOverride(state, true, current);
+            }
+            instructionEditing = true;
+            instructionFresh = true;
+          } else if (action == 3) {
+            final var live = state.getPortValue(0);
+            if (live.isFullyDefined()) setDebugOverride(state, true, live.toLongValue());
+            else if (!attrs.getValue(DEBUG_ENABLED)) setDebugOverride(state, true, attrs.getValue(DEBUG_WORD));
+            instructionEditing = true;
+            instructionFresh = true;
+          }
+        }
+        e.getComponent().requestFocusInWindow();
+        return;
+      }
       if (typeAction >= 0) {
         final int action = typeAction;
         typeAction = -1;
@@ -1177,6 +1299,34 @@ public final class ControlTable extends InstanceFactory {
       return -1;
     }
 
+    private static void setDebugOverride(InstanceState state, boolean enabled, long word) {
+      final var project = state.getProject();
+      if (project == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var attrs = state.getAttributeSet();
+      final int width = attrs.getValue(CTRL_WIDTH).getWidth();
+      final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
+      final var comp = state.getInstance().getComponent();
+      mutation.set(comp, DEBUG_ENABLED, enabled);
+      mutation.set(comp, DEBUG_WORD, word & mask(width));
+      project.doAction(mutation.toAction(label("Toggle instruction debug", "切换指令调试模式")));
+      state.fireInvalidated();
+      project.repaintCanvas();
+    }
+
+    private static void setDebugWord(InstanceState state, long word) {
+      final var project = state.getProject();
+      if (project == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var attrs = state.getAttributeSet();
+      final int width = attrs.getValue(CTRL_WIDTH).getWidth();
+      final long value = word & mask(width);
+      if (attrs.getValue(DEBUG_WORD) == value) return;
+      final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
+      mutation.set(state.getInstance().getComponent(), DEBUG_WORD, value);
+      project.doAction(mutation.toAction(label("Edit debug instruction", "编辑调试指令")));
+      state.fireInvalidated();
+      project.repaintCanvas();
+    }
+
     private static void doDebug(InstanceState state, int action) {
       final var project = state.getProject();
       if (project == null) return;
@@ -1193,46 +1343,31 @@ public final class ControlTable extends InstanceFactory {
       } else {
         final var attrs = state.getAttributeSet();
         final int width = attrs.getValue(CTRL_WIDTH).getWidth();
-        final var live = state.getPortValue(0);
-        final var answer = javax.swing.JOptionPane.showInputDialog(project.getFrame(),
-            "Hex instruction (isolated test; does not change live outputs)",
-            live.isFullyDefined() ? hex(live.toLongValue(), width) : "0");
-        if (answer == null) return;
-        try {
-          final var text = answer.trim().replace("_", "").replace(" ", "")
-              .replaceFirst("(?i)^0x", "");
-          if (!text.matches("[0-9a-fA-F]+")) throw new NumberFormatException();
-          final long word = Long.parseUnsignedLong(text, 16);
-          if (Long.compareUnsigned(word, mask(width)) > 0) throw new NumberFormatException();
-          final var value = Value.createKnown(BitWidth.create(width), word);
-          final int op = selected(attrs, value);
-          final var result = new StringBuilder("IR = ").append(hex(word, width));
-          if (isaView(attrs)) {
-            final var ins = ISA.get(op);
-            result.append("\n").append(ins == null ? "UNDEFINED" : ins.name() + " / " + ins.format());
-            result.append("\n").append(semantics(op)).append("\n");
-            for (final var f : isaFields(op)) {
-              final int n = f.high() - f.low() + 1;
-              result.append("\n").append(f.name()).append(" [").append(f.range()).append("] = ")
-                  .append(displayValue(slice(value, f.low(), n, width), n));
-            }
+        final var value = effectiveInput(attrs, state.getPortValue(0));
+        final int op = selected(attrs, value);
+        final var result = new StringBuilder("IR = ").append(displayInstruction(value, width));
+        if (isaView(attrs)) {
+          final var ins = ISA.get(op);
+          result.append("\\n").append(ins == null ? "UNDEFINED" : ins.name() + " / " + ins.format());
+          result.append("\\n").append(semantics(op)).append("\\n");
+          for (final var f : isaFields(op)) {
+            final int n = f.high() - f.low() + 1;
+            result.append("\\n").append(f.name()).append(" [").append(f.range()).append("] = ")
+                .append(displayValue(slice(value, f.low(), n, width), n));
           }
-          result.append("\n\nControl outputs:");
-          for (final int col : displayOrder(attrs)) {
-            final var f = columns(attrs).get(col);
-            result.append("\n").append(f.name()).append(" = ")
-                .append(displayValue(output(attrs, value, col), f.bits()));
-            if (isaView(attrs) && f.direct() && !fieldActive(op, f)) result.append(" (unused)");
-          }
-          final var area = new javax.swing.JTextArea(result.toString(), 18, 36);
-          area.setEditable(false);
-          area.setFont(new Font("Monospaced", Font.PLAIN, 12));
-          javax.swing.JOptionPane.showMessageDialog(project.getFrame(),
-              new javax.swing.JScrollPane(area), "Decoder test", javax.swing.JOptionPane.INFORMATION_MESSAGE);
-        } catch (NumberFormatException ex) {
-          javax.swing.JOptionPane.showMessageDialog(project.getFrame(), "Invalid hex instruction",
-              "Decoder test", javax.swing.JOptionPane.ERROR_MESSAGE);
         }
+        result.append("\\n\\nControl outputs:");
+        for (final int col : displayOrder(attrs)) {
+          final var f = columns(attrs).get(col);
+          result.append("\\n").append(f.name()).append(" = ")
+              .append(displayValue(output(attrs, value, col), f.bits()));
+          if (isaView(attrs) && f.direct() && !fieldActive(op, f)) result.append(" (unused)");
+        }
+        final var area = new javax.swing.JTextArea(result.toString(), 18, 36);
+        area.setEditable(false);
+        area.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        javax.swing.JOptionPane.showMessageDialog(project.getFrame(),
+            new javax.swing.JScrollPane(area), "Decoder details", javax.swing.JOptionPane.INFORMATION_MESSAGE);
       }
       project.repaintCanvas();
     }
@@ -1258,6 +1393,16 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void keyTyped(InstanceState state, KeyEvent e) {
       final var attrs = state.getAttributeSet();
+      if (instructionEditing && attrs.getValue(DEBUG_ENABLED)) {
+        final int digit = Character.digit(e.getKeyChar(), 16);
+        if (digit >= 0) {
+          final long old = instructionFresh ? 0 : attrs.getValue(DEBUG_WORD);
+          setDebugWord(state, (old << 4) | digit);
+          instructionFresh = false;
+          e.consume();
+        }
+        return;
+      }
       if (!visible(state)) return;
       final int digit = Character.digit(e.getKeyChar(), 16);
       if (digit < 0) return;
@@ -1269,6 +1414,23 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void keyPressed(InstanceState state, KeyEvent e) {
       final var attrs = state.getAttributeSet();
+      if (instructionEditing && attrs.getValue(DEBUG_ENABLED)) {
+        switch (e.getKeyCode()) {
+          case KeyEvent.VK_BACK_SPACE -> {
+            setDebugWord(state, instructionFresh ? 0 : attrs.getValue(DEBUG_WORD) >>> 4);
+            instructionFresh = false;
+          }
+          case KeyEvent.VK_DELETE -> {
+            setDebugWord(state, 0);
+            instructionFresh = true;
+          }
+          case KeyEvent.VK_ENTER, KeyEvent.VK_ESCAPE -> instructionEditing = false;
+          default -> { return; }
+        }
+        state.fireInvalidated();
+        e.consume();
+        return;
+      }
       if (!visible(state)) return;
       final long old = cell(attrs, row, col);
       switch (e.getKeyCode()) {
@@ -1301,7 +1463,9 @@ public final class ControlTable extends InstanceFactory {
     @Override
     public void paint(InstancePainter painter) {
       final var attrs = painter.getAttributeSet();
-      final int active = painter.getShowState() ? selected(attrs, painter.getPortValue(0)) : -1;
+      final boolean debug = attrs.getValue(DEBUG_ENABLED);
+      final int active = (painter.getShowState() || debug)
+          ? selected(attrs, effectiveInput(attrs, painter.getPortValue(0))) : -1;
       final int first = firstVisibleRow(attrs, active);
       if (!valid(attrs) || row < first || row >= first + visibleRows(attrs)) return;
       final var loc = painter.getLocation();
