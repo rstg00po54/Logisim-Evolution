@@ -1172,25 +1172,25 @@ public class Canvas extends JPanel
         }
       }
       final var tool = proj.getTool();
+      // While a text/value caret is active, 1 and 2 remain ordinary editing input.
+      final boolean editingText =
+          tool instanceof TextTool textTool && textTool.hasActiveCaret();
+      final boolean editingValue =
+          tool instanceof PokeTool pokeTool && pokeTool.hasActiveCaret();
+      if (!editingText && !editingValue) {
+        final var shortcutToolId =
+            KeyboardToolSelection.getFixedToolIdForKey(e.getKeyCode(), e.getModifiersEx());
+        if (shortcutToolId != null) {
+          final var shortcutTool = findToolForShortcut(shortcutToolId);
+          if (shortcutTool != null) {
+            proj.setTool(shortcutTool);
+            e.consume();
+            return;
+          }
+        }
+      }
       if (tool != null) {
         tool.keyPressed(Canvas.this, e);
-      }
-
-      // Text and poke editing must keep receiving numeric input instead of switching tools.
-      if (e.isConsumed()
-          || tool instanceof TextTool
-          || (tool instanceof PokeTool pokeTool && pokeTool.hasActiveCaret())) {
-        return;
-      }
-      final var shortcutToolId =
-          KeyboardToolSelection.getFixedToolIdForKey(e.getKeyCode(), e.getModifiersEx());
-      if (shortcutToolId != null) {
-        final var shortcutTool = findToolForShortcut(shortcutToolId);
-        if (shortcutTool != null) {
-          proj.setTool(shortcutTool);
-          e.consume();
-          return;
-        }
       }
     }
 

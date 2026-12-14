@@ -206,6 +206,11 @@ public class TextTool extends Tool implements PropertyChangeListener {
     return caret == null ? "" : caret.getText();
   }
 
+  /** Returns whether the text tool is actively editing text on the canvas. */
+  public boolean hasActiveCaret() {
+    return caret != null;
+  }
+
   public int getInsertPositionOffset() {
     return caret == null ? 0 : caret.getInsertPositionOffset();
   }
