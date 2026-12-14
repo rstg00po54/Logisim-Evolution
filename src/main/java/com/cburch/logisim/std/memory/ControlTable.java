@@ -954,7 +954,8 @@ public final class ControlTable extends InstanceFactory {
     // Preview heading and proportionally sized bit fields, including a distinct live value row.
     final int previewY = top + 35;
     final String detail = !isa ? "CTRL" : ins == null ? "UNDEF" : ins.name() + " / " + ins.format();
-    text(g, label("Current / preview: ", "当前 / 预览：").toString() + detail,
+    text(g, label("Current / preview: ", "当前 / 预览：").toString() + detail
+        + (debugOn && isa ? "  ·  点击字段修改 HEX" : ""),
         tx, previewY + 4, tw, 11, fg, true);
     final var fields = isa ? isaFields(preview) : formatFields(attrs);
     final int fw = attrs.getValue(CTRL_WIDTH).getWidth();
@@ -1322,6 +1323,9 @@ public final class ControlTable extends InstanceFactory {
           fieldEditing = true;
           fieldFresh = true;
           instructionEditing = false;
+          state.fireInvalidated();
+          final var project = state.getProject();
+          if (project != null) project.repaintCanvas();
         }
         e.getComponent().requestFocusInWindow();
         return;
