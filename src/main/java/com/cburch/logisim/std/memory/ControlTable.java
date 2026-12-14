@@ -460,7 +460,7 @@ public final class ControlTable extends InstanceFactory {
   }
 
   private static int width(AttributeSet attrs) {
-    // Keep every existing port at its old coordinate. Extra UI grows to the right only.
+    // Keep every existing port at its old coordinate; the descriptive area grows left.
     return Math.max(LEFT + CELL * columns(attrs).size(), tableEnd(attrs) + DEBUG_W + PAD * 2);
   }
 
@@ -1206,7 +1206,7 @@ public final class ControlTable extends InstanceFactory {
     text(g, (isa ? category(first / PAGE_ROWS) : "Control Table") + "  " + range
         + (attrs.getValue(DISPLAY_PAGE) < 0 ? "  AUTO" : "  PREVIEW"),
         tx + 18, py, tw - 36, 9, fg, true);
-    // OP / NAME / TYPE / OPERATION first; editable control columns after them.
+    // OP / NAME / TYPE / OPERATION occupy the prefix; output columns follow in pin order.
     final int opX = tx, typeX = tx + OP_COL, semX = typeX + TYPE_COL, cx0 = controlX();
     g.setColor(header);
     g.fillRect(tx, rowsY - 17, tw, 17);
