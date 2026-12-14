@@ -12,6 +12,7 @@ import com.cburch.logisim.gui.hex.HexFile;
 import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.proj.Project;
+import com.cburch.logisim.std.wiring.Pin;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -30,7 +31,8 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 
 /** Register and memory data snapshots; not a complete simulator checkpoint. */
 public final class MemorySnapshot {
-  private static final String VERSION = "logisim-data-state-1";
+  private static final String VERSION = "logisim-data-state-2";
+  private static final String LEGACY_VERSION = "logisim-data-state-1";
   private static final String EXTENSION = ".lstate";
 
   private MemorySnapshot() {}
@@ -40,7 +42,20 @@ public final class MemorySnapshot {
       return instance.getFactory() instanceof Register;
     }
 
+    boolean inputPin() {
+      return instance.getFactory() instanceof Pin;
+    }
+
+    Value inputValue() {
+      return ((Pin) instance.getFactory()).getValue(state.getInstanceState(instance));
+    }
+
+    void setInputValue(Value value) {
+      ((Pin) instance.getFactory()).driveInputPin(state.getInstanceState(instance), value);
+    }
+
     String dimensions() {
+      if (inputPin()) return "pin:" + instance.getAttributeValue(StdAttr.WIDTH).getWidth();
       if (register()) return "reg:" + instance.getAttributeValue(StdAttr.WIDTH).getWidth();
       return (instance.getFactory() instanceof Rom ? "rom:" : "ram:")
           + instance.getAttributeValue(Mem.ADDR_ATTR).getWidth() + ":"
@@ -76,7 +91,9 @@ public final class MemorySnapshot {
       if (factory instanceof SubcircuitFactory sub) {
         collect(sub.getSubstate(state, component),
             prefix + "/sub@" + location(component) + ":" + sub.getSubcircuit().getName(), targets);
-      } else if (factory instanceof Register || factory instanceof Ram || factory instanceof Rom) {
+      } else if (factory instanceof Register || factory instanceof Ram || factory instanceof Rom
+          || (state.getParentState() == null && factory instanceof Pin pin
+              && pin.isInputPin(Instance.getInstanceFor(component)))) {
         final var target = new Target(state, Instance.getInstanceFor(component));
         final var key = prefix + "/" + location(component) + ":" + target.dimensions();
         if (targets.putIfAbsent(key, target) != null) {
@@ -135,7 +152,9 @@ public final class MemorySnapshot {
     for (final var entry : targets.entrySet()) {
       final var target = entry.getValue();
       final String data;
-      if (target.register()) {
+      if (target.inputPin()) {
+        data = encodeRegister(target.inputValue());
+      } else if (target.register()) {
         data = encodeRegister(target.registerData().getValue());
       } else {
         data = HexFile.saveToString(target.memory());
@@ -152,7 +171,7 @@ public final class MemorySnapshot {
     final var temp = Files.createTempFile(destination.getParent(), ".logisim-state-", ".tmp");
     try {
       try (var out = Files.newOutputStream(temp)) {
-        properties.storeToXML(out, "Logisim register, RAM and ROM data");
+        properties.storeToXML(out, "Logisim register, RAM, ROM and input pin data");
       }
       try {
         Files.move(temp, destination, StandardCopyOption.ATOMIC_MOVE,
@@ -176,11 +195,15 @@ public final class MemorySnapshot {
 
   private static int restore(CircuitState root, Properties properties, boolean includeRom)
       throws IOException {
-    if (!VERSION.equals(properties.remove("format"))
+    final var version = properties.remove("format");
+    final var legacy = LEGACY_VERSION.equals(version);
+    if ((!VERSION.equals(version) && !legacy)
         || !root.getCircuit().getName().equals(properties.remove("root"))) {
       throw new IOException("State format or root circuit does not match");
     }
     final var targets = targets(root, includeRom);
+    // Version 1 snapshots did not record input pins. Keep those snapshots loadable.
+    if (legacy) targets.values().removeIf(Target::inputPin);
     if (!targets.keySet().equals(properties.stringPropertyNames())) {
       throw new IOException("Component locations, hierarchy or bit widths do not match");
     }
@@ -190,7 +213,7 @@ public final class MemorySnapshot {
     for (final var entry : targets.entrySet()) {
       final var target = entry.getValue();
       final var data = properties.getProperty(entry.getKey());
-      if (target.register()) {
+      if (target.register() || target.inputPin()) {
         final var width = target.instance().getAttributeValue(StdAttr.WIDTH).getWidth();
         restores.add(new Restore(target, decodeRegister(data, width), null));
       } else {
@@ -202,7 +225,9 @@ public final class MemorySnapshot {
 
     for (final var restore : restores) {
       final var target = restore.target();
-      if (target.register()) {
+      if (target.inputPin()) {
+        target.setInputValue(restore.register());
+      } else if (target.register()) {
         final var data = target.registerData();
         final var instState = target.state().getInstanceState(target.instance());
         data.updateClock(instState.getPortValue(Register.CK),
@@ -295,7 +320,7 @@ public final class MemorySnapshot {
       }
       simulator.nudge();
       if (!failures.isEmpty()) {
-        final var message = "Some saved register/RAM data could not be restored:\n"
+        final var message = "Some saved register/RAM/input pin data could not be restored:\n"
             + String.join("\n", failures);
         System.err.println(message);
         SwingUtilities.invokeLater(() -> {
@@ -330,8 +355,8 @@ public final class MemorySnapshot {
     if ((!saving || Files.exists(file))
         && JOptionPane.showConfirmDialog(project.getFrame(),
             saving ? (chinese ? "覆盖已有状态文件？" : "Overwrite existing state file?")
-                : (chinese ? "覆盖当前寄存器、RAM 和 ROM 数据？自动时钟将暂停。"
-                    : "Replace current register, RAM and ROM data? Automatic ticks will pause."),
+                : (chinese ? "覆盖当前寄存器、RAM、ROM 和输入引脚数据？自动时钟将暂停。"
+                    : "Replace current register, RAM, ROM and input pin data? Automatic ticks will pause."),
             title, JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
 
     final var path = file;
@@ -360,7 +385,7 @@ public final class MemorySnapshot {
             if (!saving) project.setFileAsDirty();
             project.getFrame().repaint();
             JOptionPane.showMessageDialog(project.getFrame(),
-                (chinese ? "处理的存储元件数：" : "Memory components processed: ") + result, title,
+                (chinese ? "处理的元件数：" : "Components processed: ") + result, title,
                 JOptionPane.INFORMATION_MESSAGE);
           } else {
             JOptionPane.showMessageDialog(project.getFrame(), error.getMessage(), title,
