@@ -309,8 +309,8 @@ public class TextTool extends Tool implements PropertyChangeListener {
     // Otherwise search for a new caret.
     int x = e.getX();
     int y = e.getY();
-    final var loc = Location.create(x, y, false);
-    final var event = new ComponentUserEvent(canvas, x, y);
+    var loc = Location.create(x, y, false);
+    var event = new ComponentUserEvent(canvas, x, y);
 
     // First search in selection.
     for (final var comp : proj.getSelection().getComponentsContaining(loc, g)) {
@@ -342,9 +342,14 @@ public class TextTool extends Tool implements PropertyChangeListener {
       }
     }
 
-    // if nothing found, create a new label
+    // if nothing found, create a new label at the active canvas grid point
     if (caret == null) {
+      Canvas.snapToGrid(e);
+      x = e.getX();
+      y = e.getY();
+      loc = Location.create(x, y, false);
       if (loc.getX() < 0 || loc.getY() < 0) return;
+      event = new ComponentUserEvent(canvas, x, y);
       final var copy = (AttributeSet) attrs.clone();
       caretComponent = Text.FACTORY.createComponent(loc, copy);
       caretCreatingText = true;
