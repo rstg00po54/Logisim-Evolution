@@ -92,6 +92,23 @@ class ControlTablePagingTest {
   }
 
   @Test
+  void marksOnlyConfiguredKnownOpcodesAsImplemented() {
+    final var attrs = new ControlTable().createAttributeSet();
+    assertEquals(true, ControlTable.isImplemented(attrs, 0x80));
+    assertEquals(false, ControlTable.isImplemented(attrs, 0x81));
+    assertEquals(false, ControlTable.isImplemented(attrs, 0x8e));
+
+    attrs.setValue(ControlTable.IMPLEMENTED_OPCODES, "80, 81, 0x8D, invalid");
+    assertEquals(true, ControlTable.isImplemented(attrs, 0x80));
+    assertEquals(true, ControlTable.isImplemented(attrs, 0x81));
+    assertEquals(true, ControlTable.isImplemented(attrs, 0x8d));
+    assertEquals(false, ControlTable.isImplemented(attrs, 0x8e));
+
+    attrs.setValue(ControlTable.ISA_VIEW, false);
+    assertEquals(false, ControlTable.isImplemented(attrs, 0x80));
+  }
+
+  @Test
   void manualPreviewIsIndependentOfLiveOpcode() {
     final var attrs = attrs(8);
     attrs.setValue(ControlTable.DISPLAY_PAGE, 8);
