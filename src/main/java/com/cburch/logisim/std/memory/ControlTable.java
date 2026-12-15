@@ -1366,7 +1366,7 @@ public final class ControlTable extends InstanceFactory {
       text(g, label("Core control", "核心控制输出").toString(),
           0, footerY + 11, coreW, 9, fg, true);
       panel(g, coreW, footerY + 4, rawW, 35, surface, grid);
-      text(g, label("Raw instruction fields", "指令原始字段").toString(),
+      text(g, label("Instruction field outputs", "指令字段输出").toString(),
           coreW, footerY + 11, rawW, 9, accent, true);
       panel(g, coreW + rawW, footerY + 4, extraW, 35, surface, grid);
       text(g, label("Extended control", "扩展控制信号").toString(),
@@ -1391,7 +1391,7 @@ public final class ControlTable extends InstanceFactory {
       final int cellX = slot * CELL;
       final int cx = outputCenterX(slot);
       final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
-      final String outputLabel = f.name().startsWith("IR_")
+      final String outputLabel = isRawInstructionField(f)
           ? columnDisplayName(f) : columnDisplayName(f) + ":" + f.bits();
       text(g, outputLabel, cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
       final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
