@@ -1804,7 +1804,11 @@ public final class ControlTable extends InstanceFactory {
         }
         return;
       }
-      if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) {
+        lastClickRow = -1;
+        lastClickCol = -1;
+        return;
+      }
       final var order = displayOrder(attrs);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       if (slot >= 0 && slot < order.size()
@@ -1823,6 +1827,9 @@ public final class ControlTable extends InstanceFactory {
         }
         fresh = true;
         e.getComponent().requestFocusInWindow();
+      } else {
+        lastClickRow = -1;
+        lastClickCol = -1;
       }
     }
 
