@@ -371,6 +371,7 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
       data = new RegisterData(dataWidth);
       state.setData(data);
     }
+    data.resize(dataWidth);
 
     final var triggered = data.updateClock(state.getPortValue(CK), triggerType);
 
