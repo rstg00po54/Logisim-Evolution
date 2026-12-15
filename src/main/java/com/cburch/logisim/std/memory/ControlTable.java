@@ -422,6 +422,20 @@ public final class ControlTable extends InstanceFactory {
     return true;
   }
 
+  // Order overlapping raw instruction slices by their covered bit range, not
+  // merely by the least-significant source bit. Wider fields win when the
+  // most-significant bit is equal; the original column order breaks remaining ties.
+  private static int compareDirectFields(List<Column> cols, int a, int b) {
+    final var first = cols.get(a);
+    final var second = cols.get(b);
+    final int firstHigh = first.sourceLsb() + first.bits() - 1;
+    final int secondHigh = second.sourceLsb() + second.bits() - 1;
+    final int byHigh = Integer.compare(secondHigh, firstHigh);
+    if (byHigh != 0) return byHigh;
+    final int byWidth = Integer.compare(second.bits(), first.bits());
+    return byWidth != 0 ? byWidth : Integer.compare(a, b);
+  }
+
   // CPU V1 keeps the six legacy output slots in place, then appends new controls.
   // Generic tables retain the original controls-first ordering.
   static List<Integer> displayOrder(AttributeSet attrs) {
@@ -436,10 +450,7 @@ public final class ControlTable extends InstanceFactory {
       for (int i = 0; i < cols.size(); i++) {
         if (cols.get(i).name().startsWith("IR_")) raw.add(i);
       }
-      raw.sort((a, b) -> {
-        final int byBit = Integer.compare(cols.get(b).sourceLsb(), cols.get(a).sourceLsb());
-        return byBit == 0 ? Integer.compare(a, b) : byBit;
-      });
+      raw.sort((a, b) -> compareDirectFields(cols, a, b));
       order.addAll(raw);
       for (int i = 0; i < cols.size(); i++) {
         final var col = cols.get(i);
@@ -458,8 +469,7 @@ public final class ControlTable extends InstanceFactory {
       final var second = cols.get(b);
       if (first.direct() != second.direct()) return first.direct() ? 1 : -1;
       if (!first.direct()) return Integer.compare(a, b);
-      final int byBit = Integer.compare(second.sourceLsb(), first.sourceLsb());
-      return byBit == 0 ? Integer.compare(a, b) : byBit;
+      return compareDirectFields(cols, a, b);
     });
     return order;
   }
