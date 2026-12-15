@@ -967,6 +967,14 @@ public final class ControlTable extends InstanceFactory {
     return attrs.getValue(CONTENTS).get(row, col) & mask(columns(attrs).get(col).bits());
   }
 
+  static boolean shouldIncrementOnClick(int previousRow, int previousCol, int row, int col) {
+    return row >= 0 && col >= 0 && previousRow == row && previousCol == col;
+  }
+
+  static long incrementCellValue(long value, int bits) {
+    return (value + 1) & mask(bits);
+  }
+
   @Override
   public Bounds getOffsetBounds(AttributeSet attrs) {
     final int top = formatTop(attrs);
@@ -1573,10 +1581,12 @@ public final class ControlTable extends InstanceFactory {
     g.drawLine(12, 3, 12, 15);
   }
 
-  /** Click to increment any cell; type hexadecimal to replace its value. */
+  /** Click once to select a cell, click it again to increment; type hex to replace it. */
   public static final class Poker extends InstancePoker {
     private int row = -1;
     private int col = -1;
+    private int lastClickRow = -1;
+    private int lastClickCol = -1;
     private boolean fresh = true;
     private int pageAction = 0;
     private boolean previewAction = false;
@@ -1665,6 +1675,10 @@ public final class ControlTable extends InstanceFactory {
       fieldAction = formatFieldAt(attrs, activeRow(state), x, y);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       col = slot < 0 || slot >= order.size() ? -1 : order.get(slot);
+      if (!valid(attrs) || !attrs.getValue(EDIT_ENABLED) || isRowLocked(attrs, row)) {
+        lastClickRow = -1;
+        lastClickCol = -1;
+      }
       fresh = true;
       if (debugHeader != 2) instructionEditing = false;
       if (fieldAction == null) {
@@ -1795,11 +1809,19 @@ public final class ControlTable extends InstanceFactory {
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       if (slot >= 0 && slot < order.size()
           && order.get(slot) == col && uiRowAt(attrs, activeRow(state), y) == row) {
-        // Every cell is directly editable with the mouse, including multi-bit
-        // control fields. The width mask in set() provides wraparound.
-        set(state, cell(attrs, row, col) + 1);
+        if (shouldIncrementOnClick(lastClickRow, lastClickCol, row, col)) {
+          final int bits = columns(attrs).get(col).bits();
+          set(state, incrementCellValue(cell(attrs, row, col), bits));
+        } else {
+          // First click only selects the cell. Keep the highlight visible without
+          // changing the control word; the next click on this same cell increments it.
+          lastClickRow = row;
+          lastClickCol = col;
+          state.fireInvalidated();
+          final var project = state.getProject();
+          if (project != null) project.repaintCanvas();
+        }
         fresh = true;
-        // The attribute panel may have taken focus on the first poke.
         e.getComponent().requestFocusInWindow();
       }
     }
@@ -1998,6 +2020,8 @@ public final class ControlTable extends InstanceFactory {
       final long old = fresh ? 0 : cell(attrs, row, col);
       set(state, (old << 4) | digit);
       fresh = false;
+      lastClickRow = -1;
+      lastClickCol = -1;
     }
 
     @Override
@@ -2045,6 +2069,8 @@ public final class ControlTable extends InstanceFactory {
         return;
       }
       if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) return;
+      lastClickRow = -1;
+      lastClickCol = -1;
       final long old = cell(attrs, row, col);
       switch (e.getKeyCode()) {
         case KeyEvent.VK_UP -> set(state, old + 1);
