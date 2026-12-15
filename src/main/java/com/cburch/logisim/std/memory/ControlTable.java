@@ -107,6 +107,9 @@ public final class ControlTable extends InstanceFactory {
       "debugInstruction", label("Debug instruction (hex)", "调试指令（十六进制）"));
   static final Attribute<Boolean> EDIT_ENABLED = Attributes.forBoolean(
       "editEnabled", label("Edit control table", "允许修改控制字表"));
+  static final Attribute<String> IMPLEMENTED_OPCODES = Attributes.forString(
+      "implementedOpcodes",
+      label("Implemented opcodes (hex, comma separated)", "已实现指令（十六进制，逗号分隔）"));
 
   // A nonnegative source bit means this column is wired directly to CTRL.
   record Column(String name, int bits, int sourceLsb) {
@@ -345,9 +348,10 @@ public final class ControlTable extends InstanceFactory {
     final var cpuColumns = cpuV1Columns();
     setAttributes(new Attribute<?>[] {CTRL_WIDTH, OPCODE_WIDTH, OPCODE_LSB,
         COLUMNS, ROW_NAMES, SHOW_WIDTH, HIGHLIGHT, CONTENTS, DISPLAY_PAGE, ISA_VIEW, PREVIEW_OPCODE,
-        DEBUG_ENABLED, DEBUG_WORD, EDIT_ENABLED},
+        DEBUG_ENABLED, DEBUG_WORD, EDIT_ENABLED, IMPLEMENTED_OPCODES},
         new Object[] {BitWidth.create(32), BitWidth.create(8), 0,
-            cpuColumns, "", true, true, initialCpuContents(), -1, true, -1, false, 0x00642111L, false});
+            cpuColumns, "", true, true, initialCpuContents(), -1, true, -1, false,
+            0x00642111L, false, "80"});
     setInstancePoker(Poker.class);
   }
 
@@ -707,6 +711,23 @@ public final class ControlTable extends InstanceFactory {
   static String isaName(int opcode) {
     final var instruction = ISA.get(opcode);
     return instruction == null ? "" : instruction.name();
+  }
+
+  /** Presentation-only completion marker; it never changes decoding or control outputs. */
+  static boolean isImplemented(AttributeSet attrs, int opcode) {
+    if (!isaView(attrs) || !ISA.containsKey(opcode)) return false;
+    final String configured = attrs.getValue(IMPLEMENTED_OPCODES);
+    if (configured == null || configured.isBlank()) return false;
+    for (final var item : configured.split("[,;\\s]+")) {
+      var token = item.trim();
+      if (token.regionMatches(true, 0, "0x", 0, 2)) token = token.substring(2);
+      try {
+        if (Integer.parseInt(token, 16) == opcode) return true;
+      } catch (NumberFormatException ignored) {
+        // Ignore malformed entries so a typo cannot break the circuit display.
+      }
+    }
+    return false;
   }
 
   static String category(int page) {
@@ -1127,10 +1148,11 @@ public final class ControlTable extends InstanceFactory {
     g.drawString(value, x, baseline);
   }
 
-  // ISA rows use a fixed opcode/name split instead of centering the combined
-  // string. This keeps opcode digits and mnemonics vertically aligned by column.
+  // ISA rows use fixed opcode/name columns; completed rows reserve a small
+  // status slot at the right edge without changing the component's geometry.
   private static void alignedOpcodeName(Graphics g, String opcode, String name,
-      int x, int centerY, int width, int size, Color color, boolean bold) {
+      int x, int centerY, int width, int size, Color color, boolean bold,
+      boolean implemented) {
     final var base = new Font("SansSerif", bold ? Font.BOLD : Font.PLAIN, size);
     g.setFont(base);
     g.setColor(color);
@@ -1138,7 +1160,8 @@ public final class ControlTable extends InstanceFactory {
     final int baseline = centerY + (metrics.getAscent() - metrics.getDescent()) / 2;
     final int opcodeRight = x + 18;
     final int nameX = x + 22;
-    final int nameMaxWidth = x + width - 3 - nameX;
+    final int markerX = x + width - 9;
+    final int nameMaxWidth = (implemented ? markerX - 3 : x + width - 3) - nameX;
 
     g.drawString(opcode, opcodeRight - metrics.stringWidth(opcode), baseline);
 
@@ -1150,6 +1173,15 @@ public final class ControlTable extends InstanceFactory {
     }
     final int nameBaseline = centerY + (metrics.getAscent() - metrics.getDescent()) / 2;
     g.drawString(name, nameX, nameBaseline);
+    if (implemented) drawImplementedMark(g, markerX, centerY);
+  }
+
+  private static void drawImplementedMark(Graphics g, int x, int centerY) {
+    g.setColor(new Color(0x20a66a));
+    g.fillOval(x, centerY - 4, 8, 8);
+    g.setColor(Color.WHITE);
+    g.drawLine(x + 2, centerY, x + 3, centerY + 2);
+    g.drawLine(x + 3, centerY + 2, x + 6, centerY - 2);
   }
 
   private static void paintBugIcon(Graphics g, int x, int y, Color color) {
@@ -1328,7 +1360,7 @@ public final class ControlTable extends InstanceFactory {
       final var rowColor = on ? accent : fg;
       if (isa) {
         alignedOpcodeName(g, hex(op, bits), name, opX, y + UI_ROW / 2,
-            OP_COL, 8, rowColor, on);
+            OP_COL, 8, rowColor, on, isImplemented(attrs, op));
       } else {
         text(g, hex(op, bits) + " " + name, opX, y + UI_ROW / 2, OP_COL, 8, rowColor, on);
       }
