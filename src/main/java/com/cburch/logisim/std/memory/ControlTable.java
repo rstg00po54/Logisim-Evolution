@@ -731,6 +731,36 @@ public final class ControlTable extends InstanceFactory {
     return false;
   }
 
+  static boolean isRowLocked(AttributeSet attrs, int opcode) {
+    return isImplemented(attrs, opcode);
+  }
+
+  /** Toggle one known instruction in the comma-separated implementation list. */
+  static String toggleImplementedOpcode(String configured, int opcode) {
+    final var instruction = ISA.get(opcode);
+    if (instruction == null || instruction.reserved()) return configured == null ? "" : configured;
+    final var opcodes = new java.util.TreeSet<Integer>();
+    if (configured != null && !configured.isBlank()) {
+      for (final var item : configured.split("[,;\\s]+")) {
+        var token = item.trim();
+        if (token.regionMatches(true, 0, "0x", 0, 2)) token = token.substring(2);
+        try {
+          final int value = Integer.parseInt(token, 16);
+          if (value >= 0 && value <= 0xff) opcodes.add(value);
+        } catch (NumberFormatException ignored) {
+          // Ignore malformed entries so a typo cannot break the circuit display.
+        }
+      }
+    }
+    if (!opcodes.remove(opcode)) opcodes.add(opcode);
+    final var result = new StringBuilder();
+    for (final int value : opcodes) {
+      if (!result.isEmpty()) result.append(',');
+      result.append(String.format(Locale.ROOT, "%02X", value));
+    }
+    return result.toString();
+  }
+
   static String category(int page) {
     return switch (page) {
       case 0 -> label("Data transfer", "数据传送").toString();
@@ -1149,11 +1179,11 @@ public final class ControlTable extends InstanceFactory {
     g.drawString(value, x, baseline);
   }
 
-  // ISA rows use fixed opcode/name columns; completed rows reserve a small
-  // status slot at the right edge without changing the component's geometry.
+  // ISA rows reserve a fixed status slot for every implemented-capable instruction.
+  // A hollow circle means editable/not yet implemented; a green check means locked.
   private static void alignedOpcodeName(Graphics g, String opcode, String name,
       int x, int centerY, int width, int size, Color color, boolean bold,
-      boolean implemented) {
+      boolean markerAvailable, boolean implemented) {
     final var base = new Font("SansSerif", bold ? Font.BOLD : Font.PLAIN, size);
     g.setFont(base);
     g.setColor(color);
@@ -1162,7 +1192,7 @@ public final class ControlTable extends InstanceFactory {
     final int opcodeRight = x + 18;
     final int nameX = x + 22;
     final int markerX = x + width - 9;
-    final int nameMaxWidth = (implemented ? markerX - 3 : x + width - 3) - nameX;
+    final int nameMaxWidth = (markerAvailable ? markerX - 3 : x + width - 3) - nameX;
 
     g.drawString(opcode, opcodeRight - metrics.stringWidth(opcode), baseline);
 
@@ -1174,10 +1204,15 @@ public final class ControlTable extends InstanceFactory {
     }
     final int nameBaseline = centerY + (metrics.getAscent() - metrics.getDescent()) / 2;
     g.drawString(name, nameX, nameBaseline);
-    if (implemented) drawImplementedMark(g, markerX, centerY);
+    if (markerAvailable) drawImplementedMark(g, markerX, centerY, implemented);
   }
 
-  private static void drawImplementedMark(Graphics g, int x, int centerY) {
+  private static void drawImplementedMark(Graphics g, int x, int centerY, boolean implemented) {
+    if (!implemented) {
+      g.setColor(new Color(0x718096));
+      g.drawOval(x + 1, centerY - 3, 6, 6);
+      return;
+    }
     g.setColor(new Color(0x20a66a));
     g.fillOval(x, centerY - 4, 8, 8);
     g.setColor(Color.WHITE);
@@ -1358,10 +1393,12 @@ public final class ControlTable extends InstanceFactory {
       final var custom = op < names.length ? names[op].trim() : "";
       final String name = !custom.isEmpty() ? custom : inst == null ? "" : inst.name()
           + (inst.reserved() ? "*" : "");
-      final var rowColor = on ? accent : fg;
+      final boolean rowLocked = isa && isRowLocked(attrs, op);
+      final var rowColor = rowLocked ? muted : on ? accent : fg;
       if (isa) {
+        final boolean markerAvailable = inst != null && !inst.reserved();
         alignedOpcodeName(g, hex(op, bits), name, opX, y + UI_ROW / 2,
-            OP_COL, 8, rowColor, on, isImplemented(attrs, op));
+            OP_COL, 8, rowColor, on, markerAvailable, rowLocked);
       } else {
         text(g, hex(op, bits) + " " + name, opX, y + UI_ROW / 2, OP_COL, 8, rowColor, on);
       }
@@ -1544,6 +1581,7 @@ public final class ControlTable extends InstanceFactory {
     private int pageAction = 0;
     private boolean previewAction = false;
     private boolean editTogglePressed = false;
+    private int implementedToggleRow = -1;
     private int debugAction = -1;
     private int typeAction = -1;
     private int debugHeader = 0;
@@ -1621,7 +1659,9 @@ public final class ControlTable extends InstanceFactory {
       typeAction = typeAt(attrs, x, y);
       pageAction = headerAction(attrs, x, y);
       row = uiRowAt(attrs, activeRow(state), y);
-      previewAction = isaView(attrs) && row >= 0 && x >= tableX() && x < controlX();
+      implementedToggleRow = row >= 0 && implementedMarkerAt(attrs, row, x) ? row : -1;
+      previewAction = isaView(attrs) && row >= 0 && x >= tableX() && x < controlX()
+          && implementedToggleRow < 0;
       fieldAction = formatFieldAt(attrs, activeRow(state), x, y);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       col = slot < 0 || slot >= order.size() ? -1 : order.get(slot);
@@ -1631,8 +1671,9 @@ public final class ControlTable extends InstanceFactory {
         fieldEditing = false;
         editingField = null;
       }
-      return debugHeader != 0 || editTogglePressed || fieldAction != null
-          || typeAction >= 0 || debugAction >= 0 || pageAction != 0 || previewAction || valid(attrs);
+      return debugHeader != 0 || editTogglePressed || implementedToggleRow >= 0
+          || fieldAction != null || typeAction >= 0 || debugAction >= 0
+          || pageAction != 0 || previewAction || valid(attrs);
     }
 
     @Override
@@ -1651,6 +1692,16 @@ public final class ControlTable extends InstanceFactory {
       final var loc = state.getInstance().getLocation();
       final int x = e.getX() - loc.getX();
       final int y = e.getY() - loc.getY();
+      if (implementedToggleRow >= 0) {
+        final int opcode = implementedToggleRow;
+        implementedToggleRow = -1;
+        if (uiRowAt(attrs, activeRow(state), y) == opcode
+            && implementedMarkerAt(attrs, opcode, x)) {
+          toggleImplemented(state, opcode);
+        }
+        e.getComponent().requestFocusInWindow();
+        return;
+      }
       if (editTogglePressed) {
         editTogglePressed = false;
         if (editToggleAt(attrs, x, y)) {
@@ -1739,7 +1790,7 @@ public final class ControlTable extends InstanceFactory {
         }
         return;
       }
-      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) return;
       final var order = displayOrder(attrs);
       final int slot = x < controlX() ? -1 : (x - controlX()) / CELL;
       if (slot >= 0 && slot < order.size()
@@ -1751,6 +1802,28 @@ public final class ControlTable extends InstanceFactory {
         // The attribute panel may have taken focus on the first poke.
         e.getComponent().requestFocusInWindow();
       }
+    }
+
+    private static boolean implementedMarkerAt(AttributeSet attrs, int opcode, int x) {
+      final var instruction = ISA.get(opcode);
+      if (!isaView(attrs) || instruction == null || instruction.reserved()) return false;
+      final int markerX = tableX() + OP_COL - 9;
+      return x >= markerX - 3 && x < markerX + 9;
+    }
+
+    private static void toggleImplemented(InstanceState state, int opcode) {
+      final var project = state.getProject();
+      if (project == null || !(state instanceof InstanceStateImpl impl)) return;
+      final var attrs = state.getAttributeSet();
+      final String oldValue = attrs.getValue(IMPLEMENTED_OPCODES);
+      final String nextValue = toggleImplementedOpcode(oldValue, opcode);
+      if (oldValue.equals(nextValue)) return;
+      final var mutation = new CircuitMutation(impl.getCircuitState().getCircuit());
+      mutation.set(state.getInstance().getComponent(), IMPLEMENTED_OPCODES, nextValue);
+      project.doAction(mutation.toAction(label(
+          "Toggle implemented instruction", "切换指令实现状态")));
+      state.fireInvalidated();
+      project.repaintCanvas();
     }
 
     private static int debugAction(AttributeSet attrs, int x, int y) {
@@ -1876,7 +1949,7 @@ public final class ControlTable extends InstanceFactory {
 
     private void set(InstanceState state, long value) {
       final var attrs = state.getAttributeSet();
-      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) return;
       final var proj = state.getProject();
       if (proj == null || !(state instanceof InstanceStateImpl impl)) return;
       final var circ = impl.getCircuitState().getCircuit();
@@ -1919,7 +1992,7 @@ public final class ControlTable extends InstanceFactory {
         }
         return;
       }
-      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) return;
       final int digit = Character.digit(e.getKeyChar(), 16);
       if (digit < 0) return;
       final long old = fresh ? 0 : cell(attrs, row, col);
@@ -1971,7 +2044,7 @@ public final class ControlTable extends InstanceFactory {
         e.consume();
         return;
       }
-      if (!attrs.getValue(EDIT_ENABLED) || !visible(state)) return;
+      if (!attrs.getValue(EDIT_ENABLED) || !visible(state) || isRowLocked(attrs, row)) return;
       final long old = cell(attrs, row, col);
       switch (e.getKeyCode()) {
         case KeyEvent.VK_UP -> set(state, old + 1);
