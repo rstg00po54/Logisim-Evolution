@@ -188,6 +188,7 @@ public class SelectTool extends Tool {
 
   private static void drawTextAlignmentGuides(
       Canvas canvas, ComponentDrawContext context, int dx, int dy) {
+    if (dx == 0 && dy == 0) return;
     final var circuit = canvas.getCircuit();
     if (circuit == null) return;
 
