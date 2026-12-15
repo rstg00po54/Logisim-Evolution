@@ -186,6 +186,24 @@ class ControlTablePagingTest {
   }
 
   @Test
+  void offset24RemainsAVisibleRawSliceForNonJumpInstructions() {
+    final var attrs = new ControlTable().createAttributeSet();
+    attrs.setValue(ControlTable.COLUMNS, ControlTable.Columns.parse(
+        "OFFSET24:24@8,IR_31_16:16@16,IR_19_16:4@16,IR_15_12:4@12,IR_11_8:4@8,"
+            + "ALU_OP:5,REG_WE:1,RF_A_ADDR_SEL:2,RF_B_ADDR_SEL:2,ALU_A_SEL:2,"
+            + "ALU_B_SEL:2,C_IN_EN:1,IMM_MODE:2,REG_DST:1,WB_SEL:3,FLAGS_WE:1,"
+            + "MEM_CMD:2,MEM_SIZE:2,LOAD_UNSIGNED:1,BRANCH_COND:4,PC_SEL:2,"
+            + "SYS_CMD:3,SPECIAL:3,VALID:1"));
+    final var columns = attrs.getValue(ControlTable.COLUMNS).items();
+    final int offset24 = java.util.stream.IntStream.range(0, columns.size())
+        .filter(i -> columns.get(i).name().equals("OFFSET24")).findFirst().orElseThrow();
+    final var instruction = Value.createKnown(BitWidth.create(32), 0x00051501L);
+
+    assertEquals(0x000515L, ControlTable.output(attrs, instruction, offset24).toLongValue());
+    assertEquals(true, ControlTable.fieldActive(0x01, columns.get(offset24)));
+  }
+
+  @Test
   void legacyCpuColumnsUpgradeWithoutChangingExistingPortOrder() {
     final var legacy = ControlTable.Columns.parse(
         "ALU:3,WE:1,IMM:16@16,RB:4@16,RA:4@12,WA:4@8");
