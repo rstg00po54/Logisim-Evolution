@@ -98,11 +98,12 @@ class ControlTablePagingTest {
     assertEquals(false, ControlTable.isImplemented(attrs, 0x81));
     assertEquals(false, ControlTable.isImplemented(attrs, 0x8e));
 
-    attrs.setValue(ControlTable.IMPLEMENTED_OPCODES, "80, 81, 0x8D, invalid");
+    attrs.setValue(ControlTable.IMPLEMENTED_OPCODES, "80, 81, 0x8D, A0, invalid");
     assertEquals(true, ControlTable.isImplemented(attrs, 0x80));
     assertEquals(true, ControlTable.isImplemented(attrs, 0x81));
     assertEquals(true, ControlTable.isImplemented(attrs, 0x8d));
     assertEquals(false, ControlTable.isImplemented(attrs, 0x8e));
+    assertEquals(false, ControlTable.isImplemented(attrs, 0xa0));
 
     attrs.setValue(ControlTable.ISA_VIEW, false);
     assertEquals(false, ControlTable.isImplemented(attrs, 0x80));
