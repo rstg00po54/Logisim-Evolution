@@ -133,6 +133,20 @@ class ControlTablePagingTest {
   }
 
   @Test
+  void controlCellRequiresSelectionBeforeClickToIncrement() {
+    assertEquals(false, ControlTable.shouldIncrementOnClick(-1, -1, 2, 3));
+    assertEquals(false, ControlTable.shouldIncrementOnClick(2, 3, 2, 4));
+    assertEquals(false, ControlTable.shouldIncrementOnClick(2, 3, 3, 3));
+    assertEquals(true, ControlTable.shouldIncrementOnClick(2, 3, 2, 3));
+
+    assertEquals(1L, ControlTable.incrementCellValue(0, 1));
+    assertEquals(0L, ControlTable.incrementCellValue(1, 1));
+    assertEquals(3L, ControlTable.incrementCellValue(2, 2));
+    assertEquals(0L, ControlTable.incrementCellValue(3, 2));
+    assertEquals(16L, ControlTable.incrementCellValue(15, 4));
+  }
+
+  @Test
   void manualPreviewIsIndependentOfLiveOpcode() {
     final var attrs = attrs(8);
     attrs.setValue(ControlTable.DISPLAY_PAGE, 8);
