@@ -42,6 +42,20 @@ class RegisterDataTest {
   }
 
   @Test
+  void snapshotDecodeZeroExtendsValuesSavedAtAnOlderWidth() throws Exception {
+    final var restored = MemorySnapshot.decodeRegister("1011", 8);
+    assertEquals(8, restored.getWidth());
+    assertEquals(0x0bL, restored.toLongValue());
+  }
+
+  @Test
+  void snapshotDecodeTruncatesValuesSavedAtAWiderWidth() throws Exception {
+    final var restored = MemorySnapshot.decodeRegister("10100101", 4);
+    assertEquals(4, restored.getWidth());
+    assertEquals(0x5L, restored.toLongValue());
+  }
+
+  @Test
   void resizedRegisterValueRoundTripsThroughSnapshotEncoding() throws Exception {
     final var data = new RegisterData(BitWidth.create(4));
     data.setValue(Value.createKnown(BitWidth.create(4), 0xb));
