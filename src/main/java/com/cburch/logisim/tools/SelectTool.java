@@ -214,7 +214,7 @@ public class SelectTool extends Tool {
         // Compare visible left edges, not component origins. This also works
         // for older labels whose horizontal alignment was center or right.
         if (Math.abs((long) movingBounds.getX() - otherBounds.getX()) <= 2) {
-          alignedX.add(movingBounds.getX());
+          alignedX.add(movingBounds.getX() + Text.TEXT_BOUNDS_PADDING);
         }
       }
     }
