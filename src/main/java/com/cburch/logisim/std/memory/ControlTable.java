@@ -715,7 +715,8 @@ public final class ControlTable extends InstanceFactory {
 
   /** Presentation-only completion marker; it never changes decoding or control outputs. */
   static boolean isImplemented(AttributeSet attrs, int opcode) {
-    if (!isaView(attrs) || !ISA.containsKey(opcode)) return false;
+    final var instruction = ISA.get(opcode);
+    if (!isaView(attrs) || instruction == null || instruction.reserved()) return false;
     final String configured = attrs.getValue(IMPLEMENTED_OPCODES);
     if (configured == null || configured.isBlank()) return false;
     for (final var item : configured.split("[,;\\s]+")) {
