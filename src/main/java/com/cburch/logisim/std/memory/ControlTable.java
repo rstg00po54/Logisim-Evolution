@@ -1127,6 +1127,31 @@ public final class ControlTable extends InstanceFactory {
     g.drawString(value, x, baseline);
   }
 
+  // ISA rows use a fixed opcode/name split instead of centering the combined
+  // string. This keeps opcode digits and mnemonics vertically aligned by column.
+  private static void alignedOpcodeName(Graphics g, String opcode, String name,
+      int x, int centerY, int width, int size, Color color, boolean bold) {
+    final var base = new Font("SansSerif", bold ? Font.BOLD : Font.PLAIN, size);
+    g.setFont(base);
+    g.setColor(color);
+    var metrics = g.getFontMetrics();
+    final int baseline = centerY + (metrics.getAscent() - metrics.getDescent()) / 2;
+    final int opcodeRight = x + 18;
+    final int nameX = x + 22;
+    final int nameMaxWidth = x + width - 3 - nameX;
+
+    g.drawString(opcode, opcodeRight - metrics.stringWidth(opcode), baseline);
+
+    final int nameWidth = metrics.stringWidth(name);
+    if (nameWidth > nameMaxWidth) {
+      final float scale = (float) nameMaxWidth / nameWidth;
+      g.setFont(base.deriveFont(Math.max(6.0f, base.getSize2D() * scale)));
+      metrics = g.getFontMetrics();
+    }
+    final int nameBaseline = centerY + (metrics.getAscent() - metrics.getDescent()) / 2;
+    g.drawString(name, nameX, nameBaseline);
+  }
+
   private static void paintBugIcon(Graphics g, int x, int y, Color color) {
     g.setColor(color);
     GraphicsUtil.switchToWidth(g, 2);
@@ -1301,7 +1326,12 @@ public final class ControlTable extends InstanceFactory {
       final String name = !custom.isEmpty() ? custom : inst == null ? "" : inst.name()
           + (inst.reserved() ? "*" : "");
       final var rowColor = on ? accent : fg;
-      text(g, hex(op, bits) + " " + name, opX, y + UI_ROW / 2, OP_COL, 8, rowColor, on);
+      if (isa) {
+        alignedOpcodeName(g, hex(op, bits), name, opX, y + UI_ROW / 2,
+            OP_COL, 8, rowColor, on);
+      } else {
+        text(g, hex(op, bits) + " " + name, opX, y + UI_ROW / 2, OP_COL, 8, rowColor, on);
+      }
       text(g, inst == null ? "-" : inst.format(), typeX, y + UI_ROW / 2, TYPE_COL, 8, rowColor, false);
       g.setFont(new Font("Monospaced", Font.PLAIN, 8));
       g.setColor(rowColor);
