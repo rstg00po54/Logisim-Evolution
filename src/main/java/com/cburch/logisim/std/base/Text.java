@@ -75,6 +75,12 @@ public class Text extends InstanceFactory {
     setShouldSnap(true);
   }
 
+  // Keep the location on the grid but lift baseline-aligned annotations
+  // slightly above it. Use the same offset for drawing, bounds and editing.
+  static int textOffsetY(int valign) {
+    return valign == TextField.V_BASELINE ? -2 : 0;
+  }
+
   private void configureLabel(Instance instance) {
     TextAttributes attrs = (TextAttributes) instance.getAttributeSet();
     Location loc = instance.getLocation();
@@ -82,7 +88,7 @@ public class Text extends InstanceFactory {
         ATTR_TEXT,
         ATTR_FONT,
         loc.getX(),
-        loc.getY(),
+        loc.getY() + textOffsetY(attrs.getVerticalAlign()),
         attrs.getHorizontalAlign(),
         attrs.getVerticalAlign(),
         true);
@@ -117,6 +123,7 @@ public class Text extends InstanceFactory {
             FormulaText.containsFormula(text)
                 ? FormulaText.estimateBounds(text, attrs.getFont(), halign, valign)
                 : StringUtil.estimateBounds(text, attrs.getFont(), halign, valign);
+        if (bds != null) bds = bds.translate(0, textOffsetY(valign));
         attrs.setOffsetBounds(bds);
       }
       return bds == null ? Bounds.EMPTY_BOUNDS : bds;
@@ -146,13 +153,14 @@ public class Text extends InstanceFactory {
 
     int halign = attrs.getHorizontalAlign();
     int valign = attrs.getVerticalAlign();
+    final int offsetY = textOffsetY(valign);
     Graphics g = painter.getGraphics();
     Font old = g.getFont();
     g.setFont(attrs.getFont());
     if (FormulaText.containsFormula(text)) {
-      FormulaText.draw(g, text, 0, 0, halign, valign);
+      FormulaText.draw(g, text, 0, offsetY, halign, valign);
     } else {
-      GraphicsUtil.drawText(g, text, 0, 0, halign, valign);
+      GraphicsUtil.drawText(g, text, 0, offsetY, halign, valign);
     }
 
     String textTrim = text.endsWith(" ") ? text.substring(0, text.length() - 1) : text;
@@ -162,8 +170,8 @@ public class Text extends InstanceFactory {
     } else {
       Rectangle bdsOut =
           FormulaText.containsFormula(textTrim)
-              ? FormulaText.getBounds(g, textTrim, 0, 0, halign, valign)
-              : GraphicsUtil.getTextBounds(g, textTrim, 0, 0, halign, valign);
+              ? FormulaText.getBounds(g, textTrim, 0, offsetY, halign, valign)
+              : GraphicsUtil.getTextBounds(g, textTrim, 0, offsetY, halign, valign);
       newBds = Bounds.create(bdsOut).expand(4);
     }
     if (attrs.setOffsetBounds(newBds)) {
