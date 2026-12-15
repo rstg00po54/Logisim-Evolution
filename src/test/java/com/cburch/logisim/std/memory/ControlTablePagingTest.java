@@ -172,10 +172,12 @@ class ControlTablePagingTest {
             + "SYS_CMD:3,SPECIAL:3,VALID:1"));
 
     final var columns = attrs.getValue(ControlTable.COLUMNS).items();
+    assertEquals(true, ControlTable.isCpuV1Interface(attrs));
     final var names = ControlTable.displayOrder(attrs).stream()
         .map(i -> columns.get(i).name()).toList();
-    assertEquals(java.util.List.of("OFFSET24", "IR_31_16", "IR_19_16",
-        "IR_15_12", "IR_11_8"), names.subList(names.size() - 5, names.size()));
+    assertEquals(java.util.List.of("ALU_OP", "REG_WE", "OFFSET24", "IR_31_16",
+        "IR_19_16", "IR_15_12", "IR_11_8"), names.subList(0, 7));
+    assertEquals("C_IN_EN", names.get(12));
 
     final int offset24 = java.util.stream.IntStream.range(0, columns.size())
         .filter(i -> columns.get(i).name().equals("OFFSET24")).findFirst().orElseThrow();
