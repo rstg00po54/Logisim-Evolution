@@ -1696,6 +1696,12 @@ public final class ControlTable extends InstanceFactory {
     }
 
     @Override
+    public void stopEditing(InstanceState state) {
+      lastClickRow = -1;
+      lastClickCol = -1;
+    }
+
+    @Override
     public void mousePressed(InstanceState state, MouseEvent e) {
       select(state, e);
     }
