@@ -75,6 +75,11 @@ public final class MemorySnapshot {
       }
       return data;
     }
+
+    Value registerValue() {
+      final int width = instance.getAttributeValue(StdAttr.WIDTH).getWidth();
+      return registerData().getValue().extendWidth(width, Value.FALSE);
+    }
   }
 
   private record Restore(Target target, Value register, MemContents memory) {}
@@ -155,7 +160,7 @@ public final class MemorySnapshot {
       if (target.inputPin()) {
         data = encodeRegister(target.inputValue());
       } else if (target.register()) {
-        data = encodeRegister(target.registerData().getValue());
+        data = encodeRegister(target.registerValue());
       } else {
         data = HexFile.saveToString(target.memory());
       }
