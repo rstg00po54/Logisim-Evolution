@@ -126,10 +126,17 @@ public final class MemorySnapshot {
   }
 
   static Value decodeRegister(String text, int width) throws IOException {
-    if (text.length() != width) throw new IOException("Register width mismatch");
-    final var bits = new Value[width];
-    for (var i = 0; i < width; i++) {
-      bits[i] = switch (text.charAt(width - 1 - i)) {
+    // A register's configured width may have changed since its saved runtime
+    // value was captured. Preserve the low bits, zero-extend or truncate, and
+    // reject only malformed data rather than discarding the entire circuit state.
+    if (text.isEmpty() || text.length() > Value.MAX_WIDTH
+        || width < 1 || width > Value.MAX_WIDTH) {
+      throw new IOException("Invalid register width");
+    }
+    final int savedWidth = text.length();
+    final var bits = new Value[savedWidth];
+    for (var i = 0; i < savedWidth; i++) {
+      bits[i] = switch (text.charAt(savedWidth - 1 - i)) {
         case '1' -> Value.TRUE;
         case '0' -> Value.FALSE;
         case 'X' -> Value.UNKNOWN;
@@ -137,7 +144,7 @@ public final class MemorySnapshot {
         default -> throw new IOException("Invalid register bit");
       };
     }
-    return Value.create(bits);
+    return Value.create(bits).extendWidth(width, Value.FALSE);
   }
 
   private static Map<String, Target> targets(CircuitState root, boolean includeRom)
