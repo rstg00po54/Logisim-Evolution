@@ -28,6 +28,7 @@ import com.cburch.logisim.gui.main.SelectionActions;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.proj.Project;
+import com.cburch.logisim.std.base.Text;
 import com.cburch.logisim.std.gates.GateKeyboardModifier;
 import com.cburch.logisim.std.plexers.PlexersLibrary;
 import com.cburch.logisim.std.wiring.Pin;
@@ -40,9 +41,11 @@ import com.cburch.logisim.tools.move.MoveRequestListener;
 import com.cburch.logisim.util.AutoLabel;
 import com.cburch.logisim.util.GraphicsUtil;
 import com.cburch.logisim.util.StringGetter;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -183,6 +186,56 @@ public class SelectTool extends Tool {
         && b.getY() <= area.getY() + area.getHeight() - 1;
   }
 
+  private static void drawTextAlignmentGuides(
+      Canvas canvas, ComponentDrawContext context, int dx, int dy) {
+    final var circuit = canvas.getCircuit();
+    if (circuit == null) return;
+
+    final var movingComponents = canvas.getSelection().getComponents();
+    final var movingTextBounds = new ArrayList<Bounds>();
+    final var graphics = context.getGraphics();
+    for (final var component : movingComponents) {
+      if (!(component.getFactory() instanceof Text)) continue;
+      final var bounds = component.getBounds(graphics);
+      if (bounds != Bounds.EMPTY_BOUNDS && bounds.getWidth() > 0 && bounds.getHeight() > 0) {
+        movingTextBounds.add(bounds.translate(dx, dy));
+      }
+    }
+    if (movingTextBounds.isEmpty()) return;
+
+    final var alignedX = new HashSet<Integer>();
+    for (final var movingBounds : movingTextBounds) {
+      for (final var other : circuit.getNonWires()) {
+        if (movingComponents.contains(other) || !(other.getFactory() instanceof Text)) continue;
+        final var otherBounds = other.getBounds(graphics);
+        if (otherBounds == Bounds.EMPTY_BOUNDS || otherBounds.getWidth() <= 0
+            || otherBounds.getHeight() <= 0) continue;
+        // Compare visible left edges, not component origins. This also works
+        // for older labels whose horizontal alignment was center or right.
+        if (Math.abs((long) movingBounds.getX() - otherBounds.getX()) <= 2) {
+          alignedX.add(movingBounds.getX());
+        }
+      }
+    }
+    if (alignedX.isEmpty()) return;
+
+    final var view = canvas.getViewableRect();
+    final double zoom = canvas.getZoomFactor();
+    if (!Double.isFinite(zoom) || zoom <= 0) return;
+    final var guide = (Graphics2D) graphics.create();
+    try {
+      guide.setColor(new Color(0x159DBB));
+      guide.setStroke(new BasicStroke(
+          (float) (1.25 / zoom), BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND,
+          10f, new float[] {(float) (6 / zoom), (float) (4 / zoom)}, 0));
+      for (final int x : alignedX) {
+        guide.drawLine(x, view.y, x, view.y + view.height);
+      }
+    } finally {
+      guide.dispose();
+    }
+  }
+
   @Override
   public void draw(Canvas canvas, ComponentDrawContext context) {
     final var proj = canvas.getProject();
@@ -190,6 +243,7 @@ public class SelectTool extends Tool {
     var dy = curDy;
     if (state == MOVING) {
       proj.getSelection().drawGhostsShifted(context, dx, dy);
+      drawTextAlignmentGuides(canvas, context, dx, dy);
 
       final var gesture = moveGesture;
       if (gesture != null && drawConnections && (dx != 0 || dy != 0)) {
