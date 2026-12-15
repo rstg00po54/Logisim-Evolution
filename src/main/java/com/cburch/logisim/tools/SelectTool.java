@@ -221,7 +221,9 @@ public class SelectTool extends Tool {
     if (alignedX.isEmpty()) return;
 
     final var view = canvas.getViewableRect();
-    final double zoom = canvas.getZoomFactor();
+    // The drawing context already carries the canvas zoom transform.
+    // Read it here instead of reaching into Canvas' package-private API.
+    final double zoom = ((Graphics2D) graphics).getTransform().getScaleX();
     if (!Double.isFinite(zoom) || zoom <= 0) return;
     final var guide = (Graphics2D) graphics.create();
     try {
