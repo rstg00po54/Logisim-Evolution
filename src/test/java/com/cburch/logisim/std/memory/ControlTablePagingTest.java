@@ -177,7 +177,7 @@ class ControlTablePagingTest {
         .map(i -> columns.get(i).name()).toList();
     assertEquals(java.util.List.of("ALU_OP", "REG_WE", "OFFSET24", "IR_31_16",
         "IR_19_16", "IR_15_12", "IR_11_8"), names.subList(0, 7));
-    assertEquals("C_IN_EN", names.get(12));
+    assertEquals("C_IN_EN", names.get(11));
 
     final int offset24 = java.util.stream.IntStream.range(0, columns.size())
         .filter(i -> columns.get(i).name().equals("OFFSET24")).findFirst().orElseThrow();
