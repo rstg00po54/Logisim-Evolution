@@ -143,7 +143,7 @@ class ControlTablePagingTest {
     assertEquals(0L, ControlTable.incrementCellValue(1, 1));
     assertEquals(3L, ControlTable.incrementCellValue(2, 2));
     assertEquals(0L, ControlTable.incrementCellValue(3, 2));
-    assertEquals(16L, ControlTable.incrementCellValue(15, 4));
+    assertEquals(0L, ControlTable.incrementCellValue(15, 4));
   }
 
   @Test
