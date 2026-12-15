@@ -31,4 +31,9 @@ class RegisterData extends ClockState implements InstanceData {
   public void setValue(Value value) {
     this.value = value;
   }
+
+  /** Keep the stored value aligned with the register's current configured width. */
+  public void resize(BitWidth width) {
+    value = value.extendWidth(width.getWidth(), Value.FALSE);
+  }
 }
