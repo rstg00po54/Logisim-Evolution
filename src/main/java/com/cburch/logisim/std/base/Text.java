@@ -72,7 +72,7 @@ public class Text extends InstanceFactory {
 
   private Text() {
     super(_ID, S.getter("textComponent"));
-    setShouldSnap(false);
+    setShouldSnap(true);
   }
 
   private void configureLabel(Instance instance) {
