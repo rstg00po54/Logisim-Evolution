@@ -162,6 +162,28 @@ class ControlTablePagingTest {
   }
 
   @Test
+  void rawInstructionFieldsSortByHighestBitThenWidth() {
+    final var attrs = new ControlTable().createAttributeSet();
+    attrs.setValue(ControlTable.COLUMNS, ControlTable.Columns.parse(
+        "OFFSET24:24@8,IR_31_16:16@16,IR_15_12:4@12,IR_19_16:4@16,IR_11_8:4@8,"
+            + "ALU_OP:5,REG_WE:1,RF_A_ADDR_SEL:2,RF_B_ADDR_SEL:2,ALU_A_SEL:2,"
+            + "ALU_B_SEL:2,C_IN_EN:1,IMM_MODE:2,REG_DST:1,WB_SEL:3,FLAGS_WE:1,"
+            + "MEM_CMD:2,MEM_SIZE:2,LOAD_UNSIGNED:1,BRANCH_COND:4,PC_SEL:2,"
+            + "SYS_CMD:3,SPECIAL:3,VALID:1"));
+
+    final var columns = attrs.getValue(ControlTable.COLUMNS).items();
+    final var names = ControlTable.displayOrder(attrs).stream()
+        .map(i -> columns.get(i).name()).toList();
+    assertEquals(java.util.List.of("OFFSET24", "IR_31_16", "IR_19_16",
+        "IR_15_12", "IR_11_8"), names.subList(names.size() - 5, names.size()));
+
+    final int offset24 = java.util.stream.IntStream.range(0, columns.size())
+        .filter(i -> columns.get(i).name().equals("OFFSET24")).findFirst().orElseThrow();
+    final var jmp = Value.createKnown(BitWidth.create(32), 0x00000380L);
+    assertEquals(3L, ControlTable.output(attrs, jmp, offset24).toLongValue());
+  }
+
+  @Test
   void legacyCpuColumnsUpgradeWithoutChangingExistingPortOrder() {
     final var legacy = ControlTable.Columns.parse(
         "ALU:3,WE:1,IMM:16@16,RB:4@16,RA:4@12,WA:4@8");
