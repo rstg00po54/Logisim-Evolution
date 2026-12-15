@@ -37,7 +37,7 @@ public class TextAttributes extends AbstractAttributeSet {
     text = "";
     font = StdAttr.DEFAULT_LABEL_FONT;
     color = Color.BLACK;
-    halign = Text.ATTR_HALIGN.parse("center");
+    halign = Text.ATTR_HALIGN.parse("left");
     valign = Text.ATTR_VALIGN.parse("base");
     offsetBounds = null;
   }
