@@ -414,12 +414,18 @@ public final class ControlTable extends InstanceFactory {
       if (actual.bits() != field.bits() || actual.sourceLsb() != field.sourceLsb()) return false;
     }
 
-    // Extra non-direct columns are control outputs and belong in the extended
-    // control group. Additional direct slices are accepted only when named IR_*.
+    // OFFSET24 is the J-format raw field (IR[31:8]); it is part of the
+    // CPU V1 raw-field group, not a generic control output.
     for (final var field : cols) {
-      if (field.direct() && !field.name().startsWith("IR_")) return false;
+      if (field.name().equals("OFFSET24")
+          && (!field.direct() || field.bits() != 24 || field.sourceLsb() != 8)) return false;
+      if (field.direct() && !isRawInstructionField(field)) return false;
     }
     return true;
+  }
+
+  private static boolean isRawInstructionField(Column field) {
+    return field.name().startsWith("IR_") || field.name().equals("OFFSET24");
   }
 
   // Order overlapping raw instruction slices by their covered bit range, not
@@ -448,7 +454,7 @@ public final class ControlTable extends InstanceFactory {
       }
       final var raw = new ArrayList<Integer>();
       for (int i = 0; i < cols.size(); i++) {
-        if (cols.get(i).name().startsWith("IR_")) raw.add(i);
+        if (isRawInstructionField(cols.get(i))) raw.add(i);
       }
       raw.sort((a, b) -> compareDirectFields(cols, a, b));
       order.addAll(raw);
@@ -459,7 +465,7 @@ public final class ControlTable extends InstanceFactory {
         }
       }
       for (int i = 0; i < cols.size(); i++) {
-        if (cols.get(i).direct() && !cols.get(i).name().startsWith("IR_")) order.add(i);
+        if (cols.get(i).direct() && !isRawInstructionField(cols.get(i))) order.add(i);
       }
       return order;
     }
@@ -1352,7 +1358,10 @@ public final class ControlTable extends InstanceFactory {
     // two control pins and four raw-field pins in slots 0..5; new controls follow them.
     final int n = order.size(), nCtrl = controls.size();
     if (isCpuV1Interface(attrs)) {
-      final int coreW = 2 * CELL, rawW = 4 * CELL, extraW = (n - 6) * CELL;
+      final int rawCount = (int) order.stream()
+          .filter(i -> isRawInstructionField(cols.get(i))).count();
+      final int coreW = 2 * CELL, rawW = rawCount * CELL;
+      final int extraW = (n - 2 - rawCount) * CELL;
       panel(g, 0, footerY + 4, coreW, 35, surface, grid);
       text(g, label("Core control", "核心控制输出").toString(),
           0, footerY + 11, coreW, 9, fg, true);
