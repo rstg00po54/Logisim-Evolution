@@ -990,7 +990,7 @@ public final class ControlTable extends InstanceFactory {
   static boolean fieldActive(int op, Column column) {
     final var name = column.name().toUpperCase(Locale.ROOT);
     // These are literal instruction slices, not format-dependent semantic operands.
-    if (name.startsWith("IR_")) return true;
+    if (name.startsWith("IR_") || name.equals("OFFSET24")) return true;
     for (final var f : isaFields(op)) {
       if (f.name().equals("RSV") || f.name().equals("UNDEF")
           || column.sourceLsb() < f.low()
@@ -1019,7 +1019,7 @@ public final class ControlTable extends InstanceFactory {
           attrs.getValue(CTRL_WIDTH).getWidth());
       // Literal instruction slices remain observable even when the opcode is unknown
       // or the active format assigns those bits a reserved/unused semantic role.
-      if (!isaView(attrs) || field.name().startsWith("IR_")
+      if (!isaView(attrs) || isRawInstructionField(field)
           || field.name().equalsIgnoreCase("OP")) return value;
       final var op = opcode(attrs, ctrl);
       final var bits = BitWidth.create(field.bits());
@@ -1054,6 +1054,7 @@ public final class ControlTable extends InstanceFactory {
 
   private static String columnDisplayName(Column column) {
     return switch (column.name()) {
+      case "OFFSET24" -> "IR[31:8]";
       case "IR_31_16" -> "IR[31:16]";
       case "IR_19_16" -> "IR[19:16]";
       case "IR_15_12" -> "IR[15:12]";
@@ -1076,6 +1077,22 @@ public final class ControlTable extends InstanceFactory {
       case "VALID" -> "VALID";
       default -> column.name();
     };
+  }
+
+  // All raw instruction-field labels share one font size. Per-label auto-shrinking
+  // made OFFSET24 visibly smaller than neighboring IR[x:y] labels.
+  private static Font rawFieldLabelFont(Graphics g, List<Column> cols) {
+    final var base = new Font("SansSerif", Font.PLAIN, 8);
+    final var metrics = g.getFontMetrics(base);
+    int maxWidth = 0;
+    for (final var column : cols) {
+      if (isRawInstructionField(column)) {
+        maxWidth = Math.max(maxWidth, metrics.stringWidth(columnDisplayName(column)));
+      }
+    }
+    final float scale = maxWidth <= 0 ? 1.0f
+        : Math.min(1.0f, (CELL - 4.0f) / maxWidth);
+    return base.deriveFont(Math.max(4.0f, base.getSize2D() * scale));
   }
 
   private static void centered(Graphics g, String text, int x, int y, int maxWidth) {
@@ -1150,6 +1167,7 @@ public final class ControlTable extends InstanceFactory {
     final int dx = debugX(attrs), dw = w - dx - PAD;
     final int first = firstVisibleRow(attrs, active), count = visibleRows(attrs);
     final var cols = columns(attrs);
+    final var rawLabelFont = rawFieldLabelFont(g, cols);
     final var controls = controlOrder(attrs);
     final var order = displayOrder(attrs);
     final var fg = dark ? new Color(0xe2e9f3) : new Color(0x182b43);
@@ -1393,7 +1411,13 @@ public final class ControlTable extends InstanceFactory {
       final boolean used = !f.direct() || !isa || active < 0 || fieldActive(active, f);
       final String outputLabel = isRawInstructionField(f)
           ? columnDisplayName(f) : columnDisplayName(f) + ":" + f.bits();
-      text(g, outputLabel, cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
+      if (isRawInstructionField(f)) {
+        g.setFont(rawLabelFont);
+        g.setColor(used ? fg : muted);
+        GraphicsUtil.drawVisualCenteredText(g, outputLabel, cx, footerY + 23);
+      } else {
+        text(g, outputLabel, cellX, footerY + 23, CELL, 8, used ? fg : muted, false);
+      }
       final var out = live ? output(attrs, ctrl, col) : Value.createUnknown(BitWidth.create(f.bits()));
       g.setFont(new Font("Monospaced", Font.PLAIN, 9));
       g.setColor(used ? accent : muted);
