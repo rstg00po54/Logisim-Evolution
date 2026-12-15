@@ -34,6 +34,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 
 public class Text extends InstanceFactory {
+  public static final int TEXT_BOUNDS_PADDING = 4;
   /**
    * Unique identifier of the tool, used as reference in project files. Do NOT change as it will
    * prevent project files from loading.
@@ -172,7 +173,7 @@ public class Text extends InstanceFactory {
           FormulaText.containsFormula(textTrim)
               ? FormulaText.getBounds(g, textTrim, 0, offsetY, halign, valign)
               : GraphicsUtil.getTextBounds(g, textTrim, 0, offsetY, halign, valign);
-      newBds = Bounds.create(bdsOut).expand(4);
+      newBds = Bounds.create(bdsOut).expand(TEXT_BOUNDS_PADDING);
     }
     if (attrs.setOffsetBounds(newBds)) {
       Instance instance = painter.getInstance();
