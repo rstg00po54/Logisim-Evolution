@@ -136,7 +136,10 @@ class ControlTablePagingTest {
     assertEquals(32, attrs.getValue(ControlTable.CTRL_WIDTH).getWidth());
     assertEquals(8, attrs.getValue(ControlTable.OPCODE_WIDTH).getWidth());
     assertEquals(22, attrs.getValue(ControlTable.COLUMNS).items().size());
-    assertEquals(18, ControlTable.controlOrder(attrs).size());
+    final var configuredColumns = attrs.getValue(ControlTable.COLUMNS).items();
+    final long controlCount = ControlTable.displayOrder(attrs).stream()
+        .filter(i -> !configuredColumns.get(i).direct()).count();
+    assertEquals(18L, controlCount);
     assertEquals(42, ControlTable.controlWordWidth(attrs));
 
     final var names = ControlTable.displayOrder(attrs).stream()
