@@ -110,6 +110,29 @@ class ControlTablePagingTest {
   }
 
   @Test
+  void implementationMarkerTogglesAndLocksOnlyItsInstructionRow() {
+    final var attrs = new ControlTable().createAttributeSet();
+    assertEquals(true, ControlTable.isRowLocked(attrs, 0x80));
+    assertEquals(false, ControlTable.isRowLocked(attrs, 0x81));
+
+    final String withoutJmp = ControlTable.toggleImplementedOpcode(
+        attrs.getValue(ControlTable.IMPLEMENTED_OPCODES), 0x80);
+    assertEquals("", withoutJmp);
+    attrs.setValue(ControlTable.IMPLEMENTED_OPCODES, withoutJmp);
+    assertEquals(false, ControlTable.isRowLocked(attrs, 0x80));
+
+    final String withJmpr = ControlTable.toggleImplementedOpcode(withoutJmp, 0x81);
+    assertEquals("81", withJmpr);
+    attrs.setValue(ControlTable.IMPLEMENTED_OPCODES, withJmpr);
+    assertEquals(false, ControlTable.isRowLocked(attrs, 0x80));
+    assertEquals(true, ControlTable.isRowLocked(attrs, 0x81));
+
+    final String both = ControlTable.toggleImplementedOpcode(withJmpr, 0x80);
+    assertEquals("80,81", both);
+    assertEquals("80,81", ControlTable.toggleImplementedOpcode(both, 0x8e));
+  }
+
+  @Test
   void manualPreviewIsIndependentOfLiveOpcode() {
     final var attrs = attrs(8);
     attrs.setValue(ControlTable.DISPLAY_PAGE, 8);
