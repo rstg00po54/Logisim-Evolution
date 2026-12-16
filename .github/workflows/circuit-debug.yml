@@ -1,0 +1,42 @@
+name: Circuit debugger smoke test
+on:
+  push:
+    branches: [custom-ui, 'ai/headless-circuit-debug-v1']
+    paths:
+      - 'src/**'
+      - 'build.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/circuit-debug.yml'
+  pull_request:
+    branches: [custom-ui]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build debugger
+        run: bash gradlew --no-daemon shadowJar
+      - name: Exercise headless debugger
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          test -n "$JAR"
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/passthrough.circ src/test/resources/debug/passthrough.txt | tee circuit-debug-report.tsv
+          test "$(grep -c '^PASS' circuit-debug-report.tsv)" -eq 4
+          grep -q 'failed=0' circuit-debug-report.tsv
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circuit-debug-report
+          path: circuit-debug-report.tsv
+          if-no-files-found: ignore
