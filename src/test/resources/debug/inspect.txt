@@ -1,0 +1,2 @@
+NET A 0 0 10
+PNG / 70 45 220 80 circuit-debug-passthrough.png

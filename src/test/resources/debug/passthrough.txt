@@ -1,0 +1,13 @@
+# All data values are hexadecimal.
+LIST Pin 10
+SET A 00
+EXPECT Y 0 00
+SET A A5
+EXPECT Y 0 A5
+WIRE / 100 80
+SET A FF
+EXPECT Y 0 FF
+RESET
+SET A 01
+EXPECT Y 0 01
+PORTS Y

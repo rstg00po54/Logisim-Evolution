@@ -1,0 +1,14 @@
+# Inspect real nets and render the PC and register-bank regions.
+NET /570,620 0 0 100
+NET /570,620 2 0 100
+NET /1515,830 7 0 100
+NET /850,1230/-570,-200/-1130,-630 0 0 100
+PNG / 230 530 800 460 circuit-debug-pc.png
+PNG /850,1230/-570,-200 -1560 -940 1150 940 circuit-debug-regs8.png
+
+PNG_AUTO /850,1230/-570,-200 circuit-debug-regs8-full.png
+PNG_AUTO /850,1230 circuit-debug-regs16-full.png
+PNG_AUTO /1280,1310 circuit-debug-alu-full.png
+
+TRACE /1515,830 7 0 100
+TRACE /850,1230/-680,-30 0 0 100

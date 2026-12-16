@@ -1,0 +1,167 @@
+name: Circuit debugger smoke test
+on:
+  push:
+    branches: [custom-ui, 'ai/headless-circuit-debug-v1']
+    paths:
+      - 'src/**'
+      - 'cpu/**'
+      - 'build.gradle.kts'
+      - 'gradle/**'
+      - '.github/workflows/circuit-debug.yml'
+  pull_request:
+    branches: [custom-ui]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build debugger
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew --no-daemon shadowJar; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Exercise headless debugger
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          test -n "$JAR"
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/passthrough.circ src/test/resources/debug/passthrough.txt | tee circuit-debug-report.tsv
+          test "$(grep -c '^PASS' circuit-debug-report.tsv)" -eq 4
+          grep -q 'failed=0' circuit-debug-report.tsv
+      - name: Validate electrical inspection and PNG rendering
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/passthrough.circ src/test/resources/debug/inspect.txt | tee circuit-debug-inspect.tsv
+          grep -q 'NET_TOTAL' circuit-debug-inspect.tsv
+          grep -q 'Pin.*A' circuit-debug-inspect.tsv
+          grep -q 'Pin.*Y' circuit-debug-inspect.tsv
+          test -s circuit-debug-passthrough.png
+      - name: Exercise sequential circuit and memories
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/sequential.circ src/test/resources/debug/sequential.txt | tee circuit-debug-sequential.tsv
+          test "$(grep -c '^PASS' circuit-debug-sequential.tsv)" -eq 14
+          grep -q 'failed=0' circuit-debug-sequential.tsv
+      - name: Check failing assertion exit code
+        shell: bash
+        run: |
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          printf 'SET A 01\nEXPECT Y 0 02\n' > negative.txt
+          set +e
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/passthrough.circ negative.txt > circuit-debug-negative.tsv 2>&1
+          code=$?
+          set -e
+          cat circuit-debug-negative.tsv
+          test "$code" -eq 1
+          grep -q 'failed=1' circuit-debug-negative.tsv
+      - name: Discover actual CPU without dumping XML
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          printf '%s\n' 'LIST Register 80' 'LIST ROM 20' 'LIST RAM 20' 'LIST Clock 20' 'LIST Pin 60' 'LIST Button 20' 'LIST ControlTable 20' 'LIST PC 20' 'LIST FLAGS 20' > cpu-discovery.txt
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu-discovery.txt | tee circuit-debug-cpu-discovery.tsv
+      - name: Inspect actual CPU electrical connections and circuit regions
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/inspect.txt | tee circuit-debug-cpu-inspect.tsv
+          grep -q 
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/forward-jump.txt | tee circuit-debug-cpu-forward-jump.tsv
+      - name: Run actual CPU conditional loop
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/conditional-loop.txt | tee circuit-debug-cpu-loop.tsv
+      - name: Run architectural reference-model regression
+        shell: bash
+        run: |
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          python3 cpu/tests/regression.py "$JAR"
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circuit-debug-report
+          path: |
+            circuit-debug-*.tsv
+            circuit-debug-*.png
+            cpu-regression/
+          if-no-files-found: ignore
+^BRIDGE\t/850,1230\t2\t0\t/850,1230/-680,-30\t0\t0' circuit-debug-cpu-inspect.tsv
+          grep -q 
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/forward-jump.txt | tee circuit-debug-cpu-forward-jump.tsv
+      - name: Run actual CPU conditional loop
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/conditional-loop.txt | tee circuit-debug-cpu-loop.tsv
+      - name: Run architectural reference-model regression
+        shell: bash
+        run: |
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          python3 cpu/tests/regression.py "$JAR"
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circuit-debug-report
+          path: |
+            circuit-debug-*.tsv
+            circuit-debug-*.png
+            cpu-regression/
+          if-no-files-found: ignore
+^BRIDGE\t/850,1230/-680,-30\t0\t0\t/850,1230\t2\t0' circuit-debug-cpu-inspect.tsv
+      - name: Run actual CPU forward-jump program
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/forward-jump.txt | tee circuit-debug-cpu-forward-jump.tsv
+      - name: Run actual CPU conditional loop
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/conditional-loop.txt | tee circuit-debug-cpu-loop.tsv
+      - name: Run architectural reference-model regression
+        shell: bash
+        run: |
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          python3 cpu/tests/regression.py "$JAR"
+      - name: Publish report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circuit-debug-report
+          path: |
+            circuit-debug-*.tsv
+            circuit-debug-*.png
+            cpu-regression/
+          if-no-files-found: ignore
