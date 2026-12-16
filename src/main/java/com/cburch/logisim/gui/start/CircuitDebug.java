@@ -145,12 +145,23 @@ public final class CircuitDebug {
         if (bits == null) continue;
         if (count++ >= limit) continue;
         var direction = e.isInput() ? (e.isOutput() ? "IO" : "IN") : "OUT";
-        System.out.printf("NET\\t%s\\t%d\\t%s\\t%s\\t%s\\t%s\\t%s%n",
+        System.out.printf("NET\t%s\t%d\t%s\t%s\t%s\t%s\t%s%n",
             n.id(), i, bits, direction, clean(n.component().getFactory().getName()),
             clean(n.label()), port(n, i).toHexString());
       }
     }
-    System.out.printf("NET_TOTAL\\t%d%n", count);
+    System.out.printf("NET_TOTAL\t%d%n", count);
+  }
+
+  private java.awt.Rectangle imageBounds(CircuitState state) {
+    var probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB);
+    var g = probe.createGraphics();
+    try {
+      var bounds = state.getCircuit().getBounds(g).expand(40);
+      return new java.awt.Rectangle(bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight());
+    } finally {
+      g.dispose();
+    }
   }
 
   private void render(CircuitState state, java.awt.Rectangle region, String filename) throws java.io.IOException {
@@ -175,7 +186,7 @@ public final class CircuitDebug {
     }
     if (!javax.imageio.ImageIO.write(image, "PNG", new File(filename)))
       throw new java.io.IOException("PNG writer unavailable");
-    System.out.printf("PNG\\t%s\\t%d\\t%d%n", filename, region.width, region.height);
+    System.out.printf("PNG\t%s\t%d\t%d%n", filename, region.width, region.height);
   }
 
   private void command(String line) {
@@ -219,6 +230,13 @@ public final class CircuitDebug {
         if (a.length < 4 || a.length > 5) throw new IllegalArgumentException("NET selector port bit [limit]");
         inspectNet(node(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]),
             a.length == 5 ? Integer.parseInt(a[4]) : 100);
+      }
+      case "PNG_AUTO" -> {
+        arity(a, 3);
+        var state = scope(a[1]);
+        try {
+          render(state, imageBounds(state), a[2]);
+        } catch (java.io.IOException ex) { throw new IllegalArgumentException(ex); }
       }
       case "PNG" -> {
         arity(a, 7);
