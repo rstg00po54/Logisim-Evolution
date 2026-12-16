@@ -184,6 +184,7 @@ public final class CircuitDebug {
         long value = hex(a[2]);
         checkFits(value, width.getWidth());
         pin.driveInputPin(state, Value.createKnown(width, value));
+        root.markComponentAsDirty(n.component());
         settle();
       }
       case "TICK" -> {
