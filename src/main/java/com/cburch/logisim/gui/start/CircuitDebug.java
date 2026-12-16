@@ -153,6 +153,88 @@ public final class CircuitDebug {
     System.out.printf("NET_TOTAL\t%d%n", count);
   }
 
+  private record BitPort(Node node, int port, int bit) {}
+
+  // Follow electrically connected bits within each circuit, and exact pin mappings
+  // across subcircuit boundaries. Do not traverse combinational or sequential logic.
+  private void traceBit(Node start, int portIndex, int bit, int limit) {
+    if (limit < 1 || limit > 500) throw new IllegalArgumentException("TRACE limit 1..500");
+    var startEnd = start.component().getEnd(portIndex);
+    if (bit < 0 || bit >= startEnd.getWidth().getWidth())
+      throw new IllegalArgumentException("TRACE bit outside port width");
+    var queue = new java.util.ArrayDeque<BitPort>();
+    var seen = new java.util.HashSet<BitPort>();
+    queue.add(new BitPort(start, portIndex, bit));
+    seen.add(queue.peek());
+    int visited = 0;
+    while (!queue.isEmpty() && visited < limit) {
+      var current = queue.remove();
+      var n = current.node();
+      var end = n.component().getEnd(current.port());
+      var direction = end.isInput() ? (end.isOutput() ? "IO" : "IN") : "OUT";
+      System.out.printf("TRACE\t%s\t%d\t%d\t%s\t%s\t%s\t%s%n",
+          n.id(), current.port(), current.bit(), direction,
+          clean(n.component().getFactory().getName()), clean(n.label()),
+          port(n, current.port()).toHexString());
+      visited++;
+      // Follow the real simulator's net, including splitter bit remapping.
+      java.util.Map<Location, List<Integer>> matches;
+      try {
+        matches = com.cburch.logisim.circuit.DebugConnectivity.connectedBit(
+            n.state().getCircuit(), end.getLocation(), current.bit());
+      } catch (IllegalArgumentException ex) {
+        System.out.printf("TRACE_STOP\t%s\t%d\t%s%n", n.id(), current.port(), clean(ex.getMessage()));
+        matches = java.util.Map.of();
+      }
+      for (var other : nodes) {
+        if (other.state() != n.state()) continue;
+        for (int p = 0; p < other.component().getEnds().size(); p++) {
+          var e = other.component().getEnd(p);
+          var mappedBits = matches.get(e.getLocation());
+          if (mappedBits == null) continue;
+          for (int mapped : mappedBits) {
+            if (mapped >= e.getWidth().getWidth()) continue;
+            var next = new BitPort(other, p, mapped);
+            if (seen.size() >= 10000) throw new IllegalArgumentException("TRACE traversal limit");
+            if (seen.add(next)) queue.add(next);
+          }
+        }
+      }
+      // Parent component port -> child circuit pin, or the reverse.
+      if (n.component().getFactory() instanceof SubcircuitFactory
+          && n.component().getAttributeSet() instanceof com.cburch.logisim.circuit.CircuitAttributes attrs
+          && n.state().getData(n.component()) instanceof CircuitState child) {
+        var pin = attrs.getPinInstances()[current.port()].getComponent();
+        for (var other : nodes) {
+          if (other.state() == child && other.component() == pin) {
+            addBoundary(current, new BitPort(other, 0, current.bit()), queue, seen);
+          }
+        }
+      } else if (n.component().getFactory() instanceof Pin && n.state() != root) {
+        for (var parent : nodes) {
+          if (!(parent.component().getAttributeSet() instanceof com.cburch.logisim.circuit.CircuitAttributes attrs)
+              || parent.state().getData(parent.component()) != n.state()) continue;
+          var pins = attrs.getPinInstances();
+          for (int p = 0; p < pins.length; p++) {
+            if (pins[p].getComponent() == n.component())
+              addBoundary(current, new BitPort(parent, p, current.bit()), queue, seen);
+          }
+        }
+      }
+    }
+    System.out.printf("TRACE_TOTAL\t%d\ttruncated=%s%n", visited, !queue.isEmpty());
+  }
+
+  private static void addBoundary(BitPort from, BitPort to,
+      java.util.ArrayDeque<BitPort> queue, java.util.Set<BitPort> seen) {
+    if (seen.size() >= 10000) throw new IllegalArgumentException("TRACE traversal limit");
+    if (seen.add(to)) {
+      queue.add(to);
+      System.out.printf("BRIDGE\t%s\t%d\t%d\t%s\t%d\t%d%n",
+          from.node().id(), from.port(), from.bit(), to.node().id(), to.port(), to.bit());
+    }
+  }
+
   private java.awt.Rectangle imageBounds(CircuitState state) {
     var probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB);
     var g = probe.createGraphics();
@@ -225,6 +307,11 @@ public final class CircuitDebug {
       case "EXPECT" -> {
         arity(a, 4);
         result(a[1] + ":" + a[2], port(node(a[1]), Integer.parseInt(a[2])), a[3]);
+      }
+      case "TRACE" -> {
+        if (a.length < 4 || a.length > 5) throw new IllegalArgumentException("TRACE selector port bit [limit]");
+        traceBit(node(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]),
+            a.length == 5 ? Integer.parseInt(a[4]) : 100);
       }
       case "NET" -> {
         if (a.length < 4 || a.length > 5) throw new IllegalArgumentException("NET selector port bit [limit]");
