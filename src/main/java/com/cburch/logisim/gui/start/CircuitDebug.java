@@ -124,6 +124,60 @@ public final class CircuitDebug {
         pass ? "PASS" : "FAIL", ticks, target, expected, actual.toHexString());
   }
 
+  private CircuitState scope(String selector) {
+    if (selector.equals("/")) return root;
+    var n = node(selector);
+    if (n.state().getData(n.component()) instanceof CircuitState sub) return sub;
+    throw new IllegalArgumentException("Not a subcircuit instance: " + selector);
+  }
+
+  private void inspectNet(Node source, int portIndex, int bit, int limit) {
+    if (limit < 1 || limit > 500) throw new IllegalArgumentException("NET limit 1..500");
+    var end = source.component().getEnd(portIndex);
+    var matches = com.cburch.logisim.circuit.DebugConnectivity.connectedBit(
+        source.state().getCircuit(), end.getLocation(), bit);
+    int count = 0;
+    for (var n : nodes) {
+      if (n.state() != source.state()) continue;
+      for (int i = 0; i < n.component().getEnds().size(); i++) {
+        var e = n.component().getEnd(i);
+        var bits = matches.get(e.getLocation());
+        if (bits == null) continue;
+        if (count++ >= limit) continue;
+        var direction = e.isInput() ? (e.isOutput() ? "IO" : "IN") : "OUT";
+        System.out.printf("NET\\t%s\\t%d\\t%s\\t%s\\t%s\\t%s\\t%s%n",
+            n.id(), i, bits, direction, clean(n.component().getFactory().getName()),
+            clean(n.label()), port(n, i).toHexString());
+      }
+    }
+    System.out.printf("NET_TOTAL\\t%d%n", count);
+  }
+
+  private void render(CircuitState state, java.awt.Rectangle region, String filename) throws java.io.IOException {
+    if (region.width < 1 || region.height < 1 || region.width > 4096 || region.height > 4096
+        || (long)region.width * region.height > 12000000)
+      throw new IllegalArgumentException("PNG region exceeds pixel limit");
+    var image = new java.awt.image.BufferedImage(region.width, region.height, java.awt.image.BufferedImage.TYPE_INT_RGB);
+    var g = image.createGraphics();
+    try {
+      g.setColor(java.awt.Color.WHITE);
+      g.fillRect(0, 0, region.width, region.height);
+      g.setColor(java.awt.Color.BLACK);
+      g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+      g.translate(-region.x, -region.y);
+      var panel = new javax.swing.JPanel();
+      var context = new com.cburch.logisim.comp.ComponentDrawContext(panel, state.getCircuit(), state, g, g, true);
+      context.setShowState(true);
+      context.configureScreenRendering(region, false);
+      state.getCircuit().draw(context, null);
+    } finally {
+      g.dispose();
+    }
+    if (!javax.imageio.ImageIO.write(image, "PNG", new File(filename)))
+      throw new java.io.IOException("PNG writer unavailable");
+    System.out.printf("PNG\\t%s\\t%d\\t%d%n", filename, region.width, region.height);
+  }
+
   private void command(String line) {
     var a = line.strip().split("\\s+");
     switch (a[0]) {
@@ -160,6 +214,18 @@ public final class CircuitDebug {
       case "EXPECT" -> {
         arity(a, 4);
         result(a[1] + ":" + a[2], port(node(a[1]), Integer.parseInt(a[2])), a[3]);
+      }
+      case "NET" -> {
+        if (a.length < 4 || a.length > 5) throw new IllegalArgumentException("NET selector port bit [limit]");
+        inspectNet(node(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]),
+            a.length == 5 ? Integer.parseInt(a[4]) : 100);
+      }
+      case "PNG" -> {
+        arity(a, 7);
+        try {
+          render(scope(a[1]), new java.awt.Rectangle(Integer.parseInt(a[2]), Integer.parseInt(a[3]),
+              Integer.parseInt(a[4]), Integer.parseInt(a[5])), a[6]);
+        } catch (java.io.IOException ex) { throw new IllegalArgumentException(ex); }
       }
       case "WIRE" -> {
         arity(a, 4);
