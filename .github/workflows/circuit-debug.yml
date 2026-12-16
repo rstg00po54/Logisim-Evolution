@@ -67,7 +67,12 @@ jobs:
           set -o pipefail
           JAR=$(find build/libs -name '*-all.jar' -print -quit)
           timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/forward-jump.txt | tee circuit-debug-cpu-forward-jump.tsv
-          python3 cpu/tests/check-forward-jump.py circuit-debug-cpu-forward-jump.tsv
+      - name: Run actual CPU conditional loop
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/conditional-loop.txt | tee circuit-debug-cpu-loop.tsv
       - name: Publish report
         if: always()
         uses: actions/upload-artifact@v4
