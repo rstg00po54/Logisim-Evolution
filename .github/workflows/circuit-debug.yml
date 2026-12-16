@@ -33,10 +33,30 @@ jobs:
           timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/passthrough.circ src/test/resources/debug/passthrough.txt | tee circuit-debug-report.tsv
           test "$(grep -c '^PASS' circuit-debug-report.tsv)" -eq 4
           grep -q 'failed=0' circuit-debug-report.tsv
+      - name: Exercise sequential circuit and memories
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/sequential.circ src/test/resources/debug/sequential.txt | tee circuit-debug-sequential.tsv
+          test "$(grep -c '^PASS' circuit-debug-sequential.tsv)" -eq 14
+          grep -q 'failed=0' circuit-debug-sequential.tsv
+      - name: Check failing assertion exit code
+        shell: bash
+        run: |
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          printf 'SET A 01\nEXPECT Y 0 02\n' > negative.txt
+          set +e
+          timeout 60s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug src/test/resources/debug/passthrough.circ negative.txt > circuit-debug-negative.tsv 2>&1
+          code=$?
+          set -e
+          cat circuit-debug-negative.tsv
+          test "$code" -eq 1
+          grep -q 'failed=1' circuit-debug-negative.tsv
       - name: Publish report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: circuit-debug-report
-          path: circuit-debug-report.tsv
+          path: circuit-debug-*.tsv
           if-no-files-found: ignore
