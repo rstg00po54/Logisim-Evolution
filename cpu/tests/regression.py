@@ -113,6 +113,32 @@ def commands(words, cycles):
         check(pc, regs, flags)
     return "\n".join(out) + "\n"
 
+def diagnose(words, cycles, lines):
+    """Describe the earliest failed observation in architectural terms."""
+    snapshots = [(0, tuple([0]*16), 0), *model(words, cycles)]
+    names = {PC: "PC", FLAGS: "FLAGS", **{r: f"R{i}" for i,r in enumerate(REGS)}}
+    failures = []
+    for line in lines:
+        parts = line.split("\t")
+        if len(parts) != 5 or parts[0] != "FAIL":
+            continue
+        tick = int(parts[1])
+        target = parts[2]
+        name = names.get(target.rsplit(":", 1)[0], target)
+        failures.append((tick, name, parts[3], parts[4], target))
+    if not failures:
+        return
+    tick = min(f[0] for f in failures)
+    cycle = (tick + 1) // 2
+    if cycle and cycle <= cycles:
+        pc = snapshots[cycle-1][0]
+        word = words[pc//4] if pc % 4 == 0 and pc//4 < len(words) else None
+        print(f"FIRST_MISMATCH tick={tick} cycle={cycle} edge={'rising' if tick%2 else 'falling'} prior_expected_pc={pc:08x} instruction={word:08x}" if word is not None else f"FIRST_MISMATCH tick={tick} cycle={cycle} prior_expected_pc={pc:08x}", flush=True)
+    else:
+        print(f"FIRST_MISMATCH tick={tick} before instruction execution", flush=True)
+    for _, name, expected, actual, target in [f for f in failures if f[0] == tick][:8]:
+        print(f"  {name}: expected={expected} actual={actual} selector={target}", flush=True)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("jar")
@@ -142,6 +168,7 @@ def main():
         print(f"{'PASS' if ok else 'FAIL'} {name}: {passes}/{expected} assertions, exit={code}", flush=True)
         if not ok:
             failed += 1
+            diagnose(words, cycles, lines)
             errors = [x for x in lines if x.startswith(("FAIL\t", "ERROR\t"))]
             print("\n".join(errors[:4] or lines[-4:]), flush=True)
     print(f"REGRESSION_SUMMARY cases={total} failed={failed} passed_assertions={passed_asserts}")
