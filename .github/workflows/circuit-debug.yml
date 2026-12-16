@@ -4,6 +4,7 @@ on:
     branches: [custom-ui, 'ai/headless-circuit-debug-v1']
     paths:
       - 'src/**'
+      - 'cpu/**'
       - 'build.gradle.kts'
       - 'gradle/**'
       - '.github/workflows/circuit-debug.yml'
@@ -53,6 +54,13 @@ jobs:
           cat circuit-debug-negative.tsv
           test "$code" -eq 1
           grep -q 'failed=1' circuit-debug-negative.tsv
+      - name: Discover actual CPU without dumping XML
+        shell: bash
+        run: |
+          set -o pipefail
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          printf '%s\n' 'LIST Register 80' 'LIST ROM 20' 'LIST RAM 20' 'LIST Clock 20' 'LIST Pin 60' 'LIST Button 20' 'LIST ControlTable 20' 'LIST PC 20' 'LIST FLAGS 20' > cpu-discovery.txt
+          timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu-discovery.txt | tee circuit-debug-cpu-discovery.tsv
       - name: Publish report
         if: always()
         uses: actions/upload-artifact@v4
