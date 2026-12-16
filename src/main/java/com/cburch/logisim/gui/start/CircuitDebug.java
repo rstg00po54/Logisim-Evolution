@@ -1,0 +1,257 @@
+/*
+ * Logisim-evolution - digital logic design tool and simulator
+ * Released under GNU GPLv3.
+ */
+package com.cburch.logisim.gui.start;
+
+import com.cburch.logisim.Main;
+import com.cburch.logisim.circuit.CircuitState;
+import com.cburch.logisim.circuit.SubcircuitFactory;
+import com.cburch.logisim.comp.Component;
+import com.cburch.logisim.data.Location;
+import com.cburch.logisim.data.Value;
+import com.cburch.logisim.file.Loader;
+import com.cburch.logisim.file.LogisimFile;
+import com.cburch.logisim.instance.Instance;
+import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.proj.Project;
+import com.cburch.logisim.std.memory.Mem;
+import com.cburch.logisim.std.memory.MemContents;
+import com.cburch.logisim.std.wiring.Pin;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Bounded, read-mostly, headless circuit debugger. Never saves the input circuit. */
+public final class CircuitDebug {
+  private record Node(String id, CircuitState state, Component component) {
+    String label() {
+      var attrs = component.getAttributeSet();
+      return attrs.containsAttribute(StdAttr.LABEL) ? attrs.getValue(StdAttr.LABEL) : "";
+    }
+  }
+
+  private final Project project;
+  private final com.cburch.logisim.circuit.Circuit circuit;
+  private CircuitState root;
+  private List<Node> nodes;
+  private int failures;
+  private long ticks;
+
+  private CircuitDebug(LogisimFile file, String circuitName) {
+    project = new Project(file);
+    circuit = circuitName == null ? file.getMainCircuit() : file.getCircuit(circuitName);
+    if (circuit == null) {
+      project.getSimulator().shutDown();
+      throw new IllegalArgumentException("Unknown circuit: " + circuitName);
+    }
+  }
+
+  private void reset() {
+    root = CircuitState.createRootState(project, circuit, Thread.currentThread());
+    ticks = 0;
+    settle();
+    nodes = new ArrayList<>();
+    collect(root, "/", 0);
+    nodes.sort(Comparator.comparing(Node::id));
+  }
+
+  private void settle() {
+    var prop = root.getPropagator();
+    prop.propagate();
+    if (prop.isOscillating()) throw new IllegalStateException("Circuit oscillation");
+  }
+
+  private void collect(CircuitState state, String prefix, int depth) {
+    if (depth > 128) throw new IllegalStateException("Subcircuit depth limit");
+    for (var c : state.getCircuit().getNonWires()) {
+      if (nodes.size() >= 100000) throw new IllegalStateException("Component limit");
+      var loc = c.getLocation();
+      var id = prefix + loc.getX() + "," + loc.getY();
+      nodes.add(new Node(id, state, c));
+      if (c.getFactory() instanceof SubcircuitFactory && state.getData(c) instanceof CircuitState sub) {
+        collect(sub, id + "/", depth + 1);
+      }
+    }
+  }
+
+  private Node node(String name) {
+    Node match = null;
+    for (var n : nodes) {
+      if (n.id().equals(name) || (!name.isEmpty() && name.equals(n.label()))) {
+        if (match != null) throw new IllegalArgumentException("Ambiguous selector: " + name);
+        match = n;
+      }
+    }
+    if (match == null) throw new IllegalArgumentException("Unknown selector: " + name);
+    return match;
+  }
+
+  private static String clean(String value) {
+    return value == null ? "" : value.replace('\t', ' ').replace('\r', ' ').replace('\n', ' ');
+  }
+
+  private static long hex(String value) {
+    return Long.parseUnsignedLong(value.replaceFirst("^(0x|0X)", ""), 16);
+  }
+
+  private static Value port(Node n, int index) {
+    return n.state().getValue(n.component().getEnd(index).getLocation());
+  }
+
+  private static MemContents memory(Node n) {
+    if (!(n.component().getFactory() instanceof Mem m)) {
+      throw new IllegalArgumentException("Not a memory: " + n.id());
+    }
+    return m.getContents(n.state().getInstanceState(n.component()));
+  }
+
+  private static void checkFits(long value, int bits) {
+    if (bits < 1 || bits > 64 || (bits < 64 && (value >>> bits) != 0)) {
+      throw new IllegalArgumentException("Value exceeds width " + bits);
+    }
+  }
+
+  private void result(String target, Value actual, String expected) {
+    long value = hex(expected);
+    checkFits(value, actual.getWidth());
+    boolean pass = actual.isFullyDefined() && actual.toLongValue() == value;
+    if (!pass) failures++;
+    System.out.printf("%s\t%d\t%s\t%s\t%s%n",
+        pass ? "PASS" : "FAIL", ticks, target, expected, actual.toHexString());
+  }
+
+  private void command(String line) {
+    var a = line.strip().split("\\s+");
+    switch (a[0]) {
+      case "RESET" -> { arity(a, 1); reset(); }
+      case "LIST" -> {
+        if (a.length > 3) throw new IllegalArgumentException("LIST [filter] [limit]");
+        String filter = a.length >= 2 ? a[1].toLowerCase(java.util.Locale.ROOT) : "";
+        int limit = a.length == 3 ? Integer.parseInt(a[2]) : 100;
+        if (limit < 1 || limit > 1000) throw new IllegalArgumentException("LIST limit 1..1000");
+        int count = 0;
+        for (var n : nodes) {
+          String type = n.component().getFactory().getName();
+          if (!(n.id() + " " + n.label() + " " + type).toLowerCase(java.util.Locale.ROOT).contains(filter)) continue;
+          if (count++ < limit) System.out.printf("NODE\t%s\t%s\t%s\t%d%n",
+              n.id(), clean(type), clean(n.label()), n.component().getEnds().size());
+        }
+        System.out.printf("LIST_TOTAL\t%d%n", count);
+      }
+      case "PORTS" -> {
+        arity(a, 2);
+        var n = node(a[1]);
+        for (int i = 0; i < n.component().getEnds().size(); i++) {
+          var end = n.component().getEnd(i);
+          var value = port(n, i);
+          System.out.printf("PORT\t%s\t%d\t%s\t%d\t%s%n",
+              n.id(), i, end.getLocation(), end.getWidth().getWidth(), value.toHexString());
+        }
+      }
+      case "READ" -> {
+        arity(a, 3);
+        var value = port(node(a[1]), Integer.parseInt(a[2]));
+        System.out.printf("READ\t%d\t%s\t%s\t%s%n", ticks, a[1], a[2], value.toHexString());
+      }
+      case "EXPECT" -> {
+        arity(a, 4);
+        result(a[1] + ":" + a[2], port(node(a[1]), Integer.parseInt(a[2])), a[3]);
+      }
+      case "WIRE" -> {
+        arity(a, 4);
+        CircuitState state = root;
+        if (!a[1].equals("/")) {
+          var n = node(a[1]);
+          if (!(n.state().getData(n.component()) instanceof CircuitState sub))
+            throw new IllegalArgumentException("Not a subcircuit: " + a[1]);
+          state = sub;
+        }
+        var v = state.getValue(Location.create(Integer.parseInt(a[2]), Integer.parseInt(a[3]), false));
+        System.out.printf("WIRE\t%d\t%s\t%s,%s\t%s%n", ticks, a[1], a[2], a[3], v.toHexString());
+      }
+      case "SET" -> {
+        arity(a, 3);
+        var n = node(a[1]);
+        if (n.state() != root || !(n.component().getFactory() instanceof Pin pin)
+            || !pin.isInputPin(Instance.getInstanceFor(n.component())))
+          throw new IllegalArgumentException("SET requires a root input pin");
+        var state = root.getInstanceState(n.component());
+        var width = state.getAttributeValue(StdAttr.WIDTH);
+        long value = hex(a[2]);
+        checkFits(value, width.getWidth());
+        pin.driveInputPin(state, Value.createKnown(width, value));
+        settle();
+      }
+      case "TICK" -> {
+        arity(a, 2);
+        int count = Integer.parseInt(a[1]);
+        if (count < 1 || count > 100000 || ticks + count > 1000000)
+          throw new IllegalArgumentException("Tick limit exceeded");
+        for (int i = 0; i < count; i++) {
+          root.getPropagator().toggleClocks();
+          ticks++;
+          settle();
+        }
+        System.out.printf("TICK\t%d%n", ticks);
+      }
+      case "MEM_READ", "MEM_WRITE", "MEM_EXPECT" -> {
+        arity(a, a[0].equals("MEM_READ") ? 3 : 4);
+        var n = node(a[1]);
+        var mem = memory(n);
+        long addr = hex(a[2]);
+        checkFits(addr, mem.getLogLength());
+        if (a[0].equals("MEM_WRITE")) {
+          long value = hex(a[3]);
+          checkFits(value, mem.getWidth());
+          mem.set(addr, value);
+          n.state().markComponentAsDirty(n.component());
+          settle();
+        } else if (a[0].equals("MEM_EXPECT")) {
+          result(a[1] + "[" + a[2] + "]", Value.createKnown(mem.getWidth(), mem.get(addr)), a[3]);
+        } else {
+          System.out.printf("MEM_READ\t%d\t%s\t%s\t%x%n", ticks, a[1], a[2], mem.get(addr));
+        }
+      }
+      default -> throw new IllegalArgumentException("Unknown command: " + a[0]);
+    }
+  }
+
+  private static void arity(String[] args, int count) {
+    if (args.length != count) throw new IllegalArgumentException("Wrong argument count: " + args[0]);
+  }
+
+  public static void main(String[] args) {
+    Main.headless = true;
+    int exit = 2;
+    CircuitDebug debug = null;
+    try {
+      if (args.length < 2 || args.length > 3)
+        throw new IllegalArgumentException("Usage: CircuitDebug circuit.circ commands.txt [circuitName]");
+      var file = new Loader(null).openLogisimFile(new File(args[0]));
+      debug = new CircuitDebug(file, args.length == 3 ? args[2] : null);
+      debug.reset();
+      try (var lines = Files.lines(Path.of(args[1]))) {
+        var iterator = lines.iterator();
+        int lineNo = 0;
+        while (iterator.hasNext()) {
+          String line = iterator.next().strip();
+          if (++lineNo > 10000) throw new IllegalArgumentException("Command limit exceeded");
+          if (line.isEmpty() || line.startsWith("#")) continue;
+          try { debug.command(line); }
+          catch (Exception ex) { throw new IllegalArgumentException("Line " + lineNo + ": " + ex.getMessage(), ex); }
+        }
+      }
+      System.out.printf("SUMMARY\tfailed=%d\tticks=%d%n", debug.failures, debug.ticks);
+      exit = debug.failures == 0 ? 0 : 1;
+    } catch (Exception ex) {
+      System.err.println("ERROR\t" + clean(ex.toString()));
+    } finally {
+      if (debug != null) debug.project.getSimulator().shutDown();
+    }
+    System.exit(exit);
+  }
+}
