@@ -73,10 +73,17 @@ jobs:
           set -o pipefail
           JAR=$(find build/libs -name '*-all.jar' -print -quit)
           timeout 120s java -Djava.awt.headless=true -cp "$JAR" com.cburch.logisim.gui.start.CircuitDebug cpu/cpu.circ cpu/tests/conditional-loop.txt | tee circuit-debug-cpu-loop.tsv
+      - name: Run architectural reference-model regression
+        shell: bash
+        run: |
+          JAR=$(find build/libs -name '*-all.jar' -print -quit)
+          python3 cpu/tests/regression.py "$JAR"
       - name: Publish report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: circuit-debug-report
-          path: circuit-debug-*.tsv
+          path: |
+            circuit-debug-*.tsv
+            cpu-regression/
           if-no-files-found: ignore
