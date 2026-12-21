@@ -14,7 +14,7 @@ import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
 
 /** Single-channel waveform generator with an explicitly clocked phase accumulator. */
-public final class DspWaveSource extends DspComponent {
+public final class DspWaveSource extends DspComponent implements com.cburch.logisim.circuit.TickAware {
   public static final String _ID = "DspWaveSource";
   static final Attribute<Double> FREQUENCY =
       Attributes.forDouble("frequency", constantGetter("频率 (Hz)"));
@@ -23,11 +23,11 @@ public final class DspWaveSource extends DspComponent {
   static final Attribute<DspMath.Wave> WAVE = Attributes.forOption("wave",
       constantGetter("波形"), DspMath.Wave.values());
 
-  private static final int CLK = 0;
-  private static final int RST = 1;
-  private static final int I = 2;
+  private static final int RST = 0;
+  private static final int I = 1;
 
   private static final class Data extends ClockedData {
+    boolean pendingSample;
     double phase;
   }
 
@@ -36,10 +36,20 @@ public final class DspWaveSource extends DspComponent {
     setAttributes(new Attribute<?>[] {WAVE, FREQUENCY, AMPLITUDE, PHASE, OFFSET},
         new Object[] {DspMath.Wave.SINE, 8000.0, 1.0, 0.0, 0.0});
     setPorts(new Port[] {
-        control(0, 10, "Sample clock (rising edge)"),
         control(0, 30, "Active-high reset (optional)"),
         output(60, 20, "输出 (float32)")
     });
+  }
+
+  @Override
+  public boolean tick(com.cburch.logisim.circuit.CircuitState circuit, int ticks,
+      com.cburch.logisim.comp.Component component) {
+    if ((ticks & 1) == 0) return false;
+    var state = circuit.getReusableInstanceState(component);
+    var data = (Data) state.getData();
+    if (data == null) { data = new Data(); state.setData(data); }
+    data.pendingSample = true;
+    return true;
   }
 
   @Override
@@ -49,9 +59,9 @@ public final class DspWaveSource extends DspComponent {
       data = new Data();
       state.setData(data);
     }
-    var clk = state.getPortValue(CLK);
     var rst = reset(state, RST);
-    boolean edge = data.rising(clk);
+    boolean edge = data.pendingSample;
+    data.pendingSample = false;
     double step = DspMath.phaseStep(state.getAttributeValue(FREQUENCY),
         sampleRate(state));
     double phase = state.getAttributeValue(PHASE);
@@ -78,8 +88,7 @@ public final class DspWaveSource extends DspComponent {
   public void paintInstance(InstancePainter painter) {
     symbol(painter, "WAVE");
     parameter(painter, compactHz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
-    labelPort(painter, 0, "CLK", com.cburch.logisim.data.Direction.EAST);
-    labelPort(painter, 1, "RST", com.cburch.logisim.data.Direction.EAST);
-    labelPort(painter, 2, "OUT", com.cburch.logisim.data.Direction.WEST);
+    labelPort(painter, 0, "RST", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 1, "OUT", com.cburch.logisim.data.Direction.WEST);
   }
 }
