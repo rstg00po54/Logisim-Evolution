@@ -387,22 +387,20 @@ public final class DspInstrument extends DspComponent {
     try {
       trace.clipRect(x, y, w + 1, h + 1);
       trace.setColor(color);
-      int previousX = 0;
-      int previousY = 0;
+      var path = new java.awt.geom.Path2D.Double();
       boolean havePrevious = false;
+      var transform = trace.getTransform();
+      double scale = Math.max(0.01, Math.max(Math.hypot(transform.getScaleX(),transform.getShearY()),Math.hypot(transform.getScaleY(),transform.getShearX())));
+      trace.setStroke(new java.awt.BasicStroke((float)(1.25/scale),java.awt.BasicStroke.CAP_ROUND,java.awt.BasicStroke.JOIN_ROUND));
       for (int k = Math.max(0, values.length - samples); k < values.length; k++) {
-        if (!Double.isFinite(values[k])) {
-          havePrevious = false;
-          continue;
-        }
-        int xx = x + (samples - values.length + k) * w / (samples - 1);
-        int yy = py(values[k], range, y, h);
-        if (havePrevious) trace.drawLine(previousX, previousY, xx, yy);
-        else trace.fillOval(xx - 1, yy - 1, 3, 3);
-        previousX = xx;
-        previousY = yy;
-        havePrevious = true;
+        if (!Double.isFinite(values[k])) { havePrevious=false; continue; }
+        double xx = x + (samples - values.length + k) * (double)w / (samples - 1);
+        double yy = y + (1 - Math.max(-1,Math.min(1,values[k]/range))) * h / 2.0;
+        if (havePrevious) path.lineTo(xx,yy);
+        else path.moveTo(xx,yy);
+        havePrevious=true;
       }
+      trace.draw(path);
     } finally {
       trace.dispose();
     }
