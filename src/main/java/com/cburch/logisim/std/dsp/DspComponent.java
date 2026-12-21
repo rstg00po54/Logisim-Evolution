@@ -12,7 +12,6 @@ import com.cburch.logisim.data.BitWidth;
 import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Value;
-import com.cburch.logisim.gui.icons.ArithmeticIcon;
 import com.cburch.logisim.instance.Instance;
 import com.cburch.logisim.instance.InstanceData;
 import com.cburch.logisim.instance.InstanceFactory;
@@ -23,6 +22,9 @@ import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.util.GraphicsUtil;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Component;
+import javax.swing.Icon;
 
 /** Shared conventions for explicitly clocked IEEE-754 single precision sample buses. */
 abstract class DspComponent extends InstanceFactory {
@@ -40,7 +42,49 @@ abstract class DspComponent extends InstanceFactory {
   DspComponent(String id, String name, String icon, int width, int height) {
     super(id, constantGetter(name));
     setOffsetBounds(Bounds.create(0, 0, width, height));
-    setIcon(new ArithmeticIcon(icon));
+    setIcon(new Icon() {
+      public int getIconWidth() { return AppPreferences.getScaled(20); }
+      public int getIconHeight() { return AppPreferences.getScaled(20); }
+      public void paintIcon(Component component, Graphics graphics, int x, int y) {
+        var g = graphics.create();
+        try {
+          g.setColor(component == null ? Color.BLACK : component.getForeground());
+          drawSymbol(g, icon, x, y, getIconWidth() - 1, getIconHeight() - 1);
+        } finally { g.dispose(); }
+      }
+    });
+  }
+
+  private static void drawSymbol(Graphics g, String kind, int x, int y, int w, int h) {
+    g.drawRect(x, y, w, h);
+    int left = x + w / 5, right = x + w * 4 / 5;
+    int top = y + h / 5, bottom = y + h * 4 / 5, mid = y + h / 2;
+    switch (kind) {
+      case "×" -> {
+        g.drawLine(left, top, right, bottom);
+        g.drawLine(left, bottom, right, top);
+      }
+      case "LP" -> {
+        g.drawLine(left, top, x + w / 2, top);
+        g.drawLine(x + w / 2, top, right, bottom);
+      }
+      default -> {
+        for (int i = left; i < right; i++) {
+          int a = mid - (int) Math.round(h * .28 * Math.sin(2 * Math.PI * (i-left)/(right-left)));
+          int b = mid - (int) Math.round(h * .28 * Math.sin(2 * Math.PI * (i+1-left)/(right-left)));
+          g.drawLine(i, a, i+1, b);
+        }
+      }
+    }
+  }
+
+  void symbol(InstancePainter painter, String kind) {
+    var b = painter.getBounds();
+    var g = painter.getGraphics().create();
+    try {
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      drawSymbol(g, kind, b.getX(), b.getY(), b.getWidth(), b.getHeight());
+    } finally { g.dispose(); }
   }
 
   static Port port(int x, int y, String type, BitWidth width, String tip) {
