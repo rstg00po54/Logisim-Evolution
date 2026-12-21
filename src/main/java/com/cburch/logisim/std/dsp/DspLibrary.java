@@ -23,7 +23,8 @@ public final class DspLibrary extends Library {
   @Override
   public List<Tool> getTools() {
     if (tools == null) {
-      tools = List.of(new AddTool(new DspSource()), new AddTool(new DspMixer()),
+      tools = List.of(new AddTool(new DspWaveSource()), new AddTool(new DspSource()),
+          new AddTool(new DspMixer()), new AddTool(new DspAdd()), new AddTool(new DspSubtract()),
           new AddTool(new DspLowPass()), new AddTool(new DspInstrument()));
     }
     return tools;
