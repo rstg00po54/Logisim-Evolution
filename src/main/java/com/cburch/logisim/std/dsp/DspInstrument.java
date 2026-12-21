@@ -22,6 +22,14 @@ import java.util.Locale;
 public final class DspInstrument extends DspComponent {
   public static final String _ID = "DspInstrument";
   enum Mode { SCOPE, FFT, XY }
+  enum Trigger { AUTO, NORMAL, SINGLE }
+  enum TriggerSource { A, B }
+  enum Edge { RISING, FALLING }
+  static final Attribute<Trigger> TRIGGER = Attributes.forOption("trigger", constantGetter("触发模式"), Trigger.values());
+  static final Attribute<TriggerSource> SOURCE = Attributes.forOption("triggerSource", constantGetter("触发源"), TriggerSource.values());
+  static final Attribute<Edge> EDGE = Attributes.forOption("triggerEdge", constantGetter("触发边沿"), Edge.values());
+  static final Attribute<Double> LEVEL = Attributes.forDouble("triggerLevel", constantGetter("触发电平"));
+  static final Attribute<Integer> POSITION = Attributes.forIntegerRange("triggerPosition", constantGetter("触发位置 (%)"), 0, 100);
   enum Window { HANN, RECTANGULAR }
 
   static final Attribute<Mode> MODE =
@@ -29,11 +37,11 @@ public final class DspInstrument extends DspComponent {
   static final Attribute<Window> WINDOW =
       Attributes.forOption("window", constantGetter("FFT 窗函数"), Window.values());
   static final Attribute<Integer> TIMEBASE = Attributes.forIntegerRange(
-      "timebase", constantGetter("屏幕采样点数"), 16, DspMath.FRAME_SIZE);
+      "timebase", constantGetter("屏幕采样点数"), 16, 65536);
   static final Attribute<Double> RANGE =
       Attributes.forDouble("range", constantGetter("垂直 / XY 量程 (±)"));
 
-  private static final int N = DspMath.FRAME_SIZE;
+  private static final int N = 65536;
   private static final int WIDTH = 360;
   private static final int HEIGHT = 230;
   private static final Color SCREEN = new Color(11, 23, 29);
@@ -50,6 +58,10 @@ public final class DspInstrument extends DspComponent {
     double[] b = new double[N];
     double[] spectrum;
     int next;
+    Capture triggered;
+    int pending = -1;
+    double previous = Double.NaN;
+    String triggerConfig = "";
     int count;
     boolean dual;
     double rate = Double.NaN;
@@ -59,6 +71,9 @@ public final class DspInstrument extends DspComponent {
       next = 0;
       count = 0;
       spectrum = null;
+      triggered = null;
+      pending = -1;
+      previous = Double.NaN;
     }
 
     synchronized void configure(boolean connected, double sampleRate, Window selected) {
@@ -70,21 +85,41 @@ public final class DspInstrument extends DspComponent {
       }
     }
 
-    synchronized void add(double x, double y) {
+    synchronized void add(double x, double y, boolean fft) {
       a[next] = Double.isFinite(x) ? x : Double.NaN;
       b[next] = Double.isFinite(y) ? y : Double.NaN;
       next = (next + 1) % N;
       count = Math.min(N, count + 1);
-      if (next == 0) {
-        spectrum = DspMath.spectrum(a, b, window == Window.HANN);
+      if (fft && next % DspMath.FRAME_SIZE == 0) {
+        spectrum = DspMath.spectrum(java.util.Arrays.copyOfRange(a, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), java.util.Arrays.copyOfRange(b, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), window == Window.HANN);
       }
     }
 
-    synchronized Capture snapshot() {
-      double[] sa = new double[count];
-      double[] sb = new double[count];
-      int start = (next - count + N) % N;
-      for (int j = 0; j < count; j++) {
+    synchronized void trigger(Trigger mode, TriggerSource source, Edge edge, double level, int position, int samples, double x, double y) {
+      String config = mode + ":" + source + ":" + edge + ":" + level + ":" + position + ":" + samples;
+      if (!config.equals(triggerConfig)) {
+        triggerConfig = config; triggered = null; pending = -1; previous = Double.NaN;
+      }
+      double v = source == TriggerSource.A ? x : dual ? y : Double.NaN;
+      int pre = (samples - 1) * position / 100;
+      boolean crossing = Double.isFinite(previous) && Double.isFinite(v) &&
+          (edge == Edge.RISING ? previous < level && v >= level : previous > level && v <= level);
+      previous = v;
+      if (mode == Trigger.SINGLE && triggered != null) return;
+      if (pending < 0 && crossing && count >= pre + 1) pending = samples - 1 - pre;
+      else if (pending > 0) pending--;
+      if (pending == 0 && count >= samples) {
+        triggered = snapshot(samples);
+        pending = -1;
+      }
+    }
+
+    synchronized Capture snapshot(int limit) {
+      int length = Math.min(count, limit);
+      double[] sa = new double[length];
+      double[] sb = new double[length];
+      int start = (next - length + N) % N;
+      for (int j = 0; j < length; j++) {
         int index = (start + j) % N;
         sa[j] = a[index];
         sb[j] = b[index];
@@ -105,8 +140,8 @@ public final class DspInstrument extends DspComponent {
 
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
-    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE},
-        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128});
+    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION},
+        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50});
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
@@ -131,7 +166,12 @@ public final class DspInstrument extends DspComponent {
       data.clear();
       state.fireInvalidated();
     } else if (rst == Value.FALSE && edge) {
-      data.add(number(state.getPortValue(0)), dual ? number(state.getPortValue(1)) : 0);
+      double x = number(state.getPortValue(0)), y = dual ? number(state.getPortValue(1)) : 0;
+      Mode mode = state.getAttributeValue(MODE);
+      data.add(x, y, mode == Mode.FFT);
+      if (mode == Mode.SCOPE) data.trigger(state.getAttributeValue(TRIGGER), state.getAttributeValue(SOURCE),
+          state.getAttributeValue(EDGE), state.getAttributeValue(LEVEL), state.getAttributeValue(POSITION),
+          state.getAttributeValue(TIMEBASE), x, y);
       // The buffer remains independent of UI repaint rate.
       if (data.next % 8 == 0 || data.count == 1) state.fireInvalidated();
     }
@@ -154,7 +194,11 @@ public final class DspInstrument extends DspComponent {
       Capture capture = null;
       if (painter.getShowState() && painter.getCircuitState() != null
           && painter.getInstance() != null && painter.getData() instanceof Data data) {
-        capture = data.snapshot();
+        synchronized (data) {
+          capture = mode == Mode.SCOPE ? (data.triggered != null ? data.triggered :
+              painter.getAttributeValue(TRIGGER) == Trigger.AUTO ? data.snapshot(painter.getAttributeValue(TIMEBASE)) : null)
+              : data.snapshot(DspMath.FRAME_SIZE);
+        }
       }
       if (capture != null && (Double.compare(capture.rate, rate) != 0
           || capture.window != painter.getAttributeValue(WINDOW))) capture = null;
@@ -175,6 +219,12 @@ public final class DspInstrument extends DspComponent {
         paintFft(g, capture, rate);
       } else {
         paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE));
+        g.setColor(Color.YELLOW);
+        int tx = 52 + 292 * painter.getAttributeValue(POSITION) / 100;
+        int ty = py(painter.getAttributeValue(LEVEL), range, 38, 144);
+        g.drawLine(tx, 33, tx, 38);
+        g.drawLine(47, ty, 52, ty);
+        g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
       }
       g.setColor(INK);
       g.drawString("A", 7, 63);
@@ -323,7 +373,7 @@ public final class DspInstrument extends DspComponent {
     g.drawString("0 Hz", x + w / 2 - 12, 209);
     rightText(g, hz(rate / 2), x + w, 209);
     if (spectrum == null) {
-      g.drawString(c != null && c.a.length == N
+      g.drawString(c != null && c.a.length == DspMath.FRAME_SIZE
           ? "Invalid sample in frame" : "Waiting for 512 samples", 51, 223);
       return;
     }
@@ -336,8 +386,8 @@ public final class DspInstrument extends DspComponent {
     }
     g.setColor(INK);
     // On a real input, show distinct positive-frequency peaks (the plot remains two-sided).
-    int first = dominantPeak(spectrum, c.dual ? 0 : N / 2, -1);
-    int second = dominantPeak(spectrum, c.dual ? 0 : N / 2, first);
+    int first = dominantPeak(spectrum, c.dual ? 0 : spectrum.length / 2, -1);
+    int second = dominantPeak(spectrum, c.dual ? 0 : spectrum.length / 2, first);
     String status = first < 0 ? "No signal above -80 dBFS" : peakText(spectrum, first, rate);
     if (second >= 0) status += "  |  " + peakText(spectrum, second, rate);
     g.drawString(status, 52, 223);
@@ -357,7 +407,7 @@ public final class DspInstrument extends DspComponent {
   }
 
   private static String peakText(double[] spectrum, int k, double rate) {
-    return hz(DspMath.binFrequency(k, N, rate)) + " "
+    return hz(DspMath.binFrequency(k, spectrum.length, rate)) + " "
         + String.format(Locale.ROOT, "%.1f dBFS", DspMath.dbfs(spectrum[k]));
   }
 }
