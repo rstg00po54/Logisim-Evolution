@@ -77,6 +77,17 @@ class LayoutToolbarModel extends AbstractToolbarModel {
   // would leave already saved projects without the new shortcuts.
   private static void ensureWiringShortcuts(LogisimFile file) {
     if (file == null) return;
+    final var base = file.getLibrary(com.cburch.logisim.std.base.BaseLibrary._ID);
+    final var toolbar = file.getOptions().getToolbarData();
+    final var baseTools = base == null ? new com.cburch.logisim.std.base.BaseLibrary() : base;
+    int index = 0;
+    for (String id : new String[] {PokeTool._ID, EditTool._ID}) {
+      final var candidate = baseTools.getTool(id);
+      if (candidate != null && toolbar.getContents().stream().noneMatch(t -> t != null && id.equals(t.getName()))) {
+        toolbar.addTool(index, candidate.cloneTool());
+      }
+      index++;
+    }
     final var library = file.getLibrary(WiringLibrary._ID);
     if (library == null) return;
     final var data = file.getOptions().getToolbarData();
