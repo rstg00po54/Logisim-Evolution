@@ -70,7 +70,7 @@ public final class DspLowPass extends DspComponent {
   @Override
   public void paintInstance(InstancePainter painter) {
     symbol(painter, "LP");
-    parameter(painter, "fc " + hz(painter.getAttributeValue(CUTOFF)), 35);
+    parameter(painter, "fc " + compactHz(painter.getAttributeValue(CUTOFF)), 35);
     labelPort(painter, 0, "IN", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 1, "CLK", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 2, "RST", com.cburch.logisim.data.Direction.EAST);
