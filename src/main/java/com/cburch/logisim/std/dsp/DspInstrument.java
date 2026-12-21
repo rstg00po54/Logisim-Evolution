@@ -105,8 +105,8 @@ public final class DspInstrument extends DspComponent {
 
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
-    setAttributes(new Attribute<?>[] {MODE, SAMPLE_RATE, RANGE, WINDOW, TIMEBASE},
-        new Object[] {Mode.SCOPE, 128000.0, 1.25, Window.HANN, 128});
+    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE},
+        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128});
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
@@ -124,7 +124,7 @@ public final class DspInstrument extends DspComponent {
     }
     boolean edge = data.rising(state.getPortValue(2));
     boolean dual = state.isPortConnected(1);
-    double rate = state.getAttributeValue(SAMPLE_RATE);
+    double rate = sampleRate(state);
     data.configure(dual, rate, state.getAttributeValue(WINDOW));
     var rst = reset(state, 3);
     if (rst == Value.TRUE || !DspMath.validRate(rate)) {
@@ -149,7 +149,7 @@ public final class DspInstrument extends DspComponent {
       g.setColor(GRID);
       g.drawRect(0, 0, WIDTH, HEIGHT);
       Mode mode = painter.getAttributeValue(MODE);
-      double rate = painter.getAttributeValue(SAMPLE_RATE);
+      double rate = sampleRate(painter);
       double range = painter.getAttributeValue(RANGE);
       Capture capture = null;
       if (painter.getShowState() && painter.getCircuitState() != null
