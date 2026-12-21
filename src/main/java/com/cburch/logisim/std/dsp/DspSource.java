@@ -82,7 +82,7 @@ public final class DspSource extends DspComponent {
   @Override
   public void paintInstance(InstancePainter painter) {
     symbol(painter, "IQ");
-    parameter(painter, hz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
+    parameter(painter, compactHz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
     labelPort(painter, 0, "CLK", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 1, "RST", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 2, "I", com.cburch.logisim.data.Direction.WEST);
