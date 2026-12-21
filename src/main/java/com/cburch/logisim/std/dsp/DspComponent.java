@@ -87,7 +87,7 @@ abstract class DspComponent extends InstanceFactory {
     } finally { g.dispose(); }
   }
 
-  static String hz(double f) {
+  static String compactHz(double f) {
     double a = Math.abs(f);
     return String.format(java.util.Locale.ROOT, "%.4g%s",
         a >= 1e6 ? f/1e6 : a >= 1e3 ? f/1e3 : f,
