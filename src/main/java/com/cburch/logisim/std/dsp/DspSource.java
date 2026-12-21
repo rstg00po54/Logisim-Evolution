@@ -17,11 +17,11 @@ import com.cburch.logisim.instance.Port;
 public final class DspSource extends DspComponent {
   public static final String _ID = "DspSource";
   static final Attribute<Double> FREQUENCY =
-      Attributes.forDouble("frequency", constantGetter("Frequency (Hz)"));
+      Attributes.forDouble("frequency", constantGetter("频率 (Hz)"));
   static final Attribute<Double> PHASE =
-      Attributes.forDouble("phase", constantGetter("Initial phase (degrees)"));
+      Attributes.forDouble("phase", constantGetter("初始相位 (°)"));
   static final Attribute<DspMath.Wave> WAVE = Attributes.forOption("wave",
-      constantGetter("Waveform"), DspMath.Wave.values());
+      constantGetter("波形"), DspMath.Wave.values());
 
   private static final int CLK = 0;
   private static final int RST = 1;
@@ -33,7 +33,7 @@ public final class DspSource extends DspComponent {
   }
 
   public DspSource() {
-    super(_ID, "Waveform / IQ Source", "IQ", 60, 40);
+    super(_ID, "波形 / IQ 信号源", "IQ", 60, 40);
     setAttributes(new Attribute<?>[] {WAVE, SAMPLE_RATE, FREQUENCY, AMPLITUDE, PHASE, OFFSET},
         new Object[] {DspMath.Wave.SINE, 128000.0, 8000.0, 1.0, 0.0, 0.0});
     setPorts(new Port[] {
@@ -82,6 +82,10 @@ public final class DspSource extends DspComponent {
   @Override
   public void paintInstance(InstancePainter painter) {
     symbol(painter, "IQ");
-    painter.drawPorts();
+    parameter(painter, hz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
+    labelPort(painter, 0, "CLK", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 1, "RST", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 2, "I", com.cburch.logisim.data.Direction.WEST);
+    labelPort(painter, 3, "Q", com.cburch.logisim.data.Direction.WEST);
   }
 }
