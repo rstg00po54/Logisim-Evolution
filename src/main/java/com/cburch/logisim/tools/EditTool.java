@@ -79,6 +79,7 @@ public class EditTool extends Tool {
   private final SelectTool select;
   private final WiringTool wiring;
   private Tool current;
+  private Component resizeScope;
   private final LinkedHashMap<Location, Boolean> cache;
   private Canvas lastCanvas;
   private int lastRawX;
@@ -147,6 +148,7 @@ public class EditTool extends Tool {
 
   @Override
   public void deselect(Canvas canvas) {
+    resizeScope = null;
     current = select;
     canvas.getSelection().setSuppressHandles(null);
     cache.clear();
@@ -347,6 +349,7 @@ public class EditTool extends Tool {
 
   @Override
   public void mouseDragged(Canvas canvas, Graphics g, MouseEvent e) {
+    if (resizeScope != null) { canvas.repaint(); return; }
     isClick(e);
     current.mouseDragged(canvas, g, e);
   }
@@ -372,6 +375,15 @@ public class EditTool extends Tool {
   @Override
   public void mousePressed(Canvas canvas, Graphics g, MouseEvent e) {
     canvas.requestFocusInWindow();
+    if (canvas.getProject().getLogisimFile().contains(canvas.getCircuit())) {
+      for (var comp : canvas.getCircuit().getNonWires()) {
+        if (!(comp.getFactory() instanceof com.cburch.logisim.std.dsp.DspInstrument)) continue;
+        var b=comp.getBounds();
+        if (Math.abs(e.getX()-b.getX()-b.getWidth())<=12 && Math.abs(e.getY()-b.getY()-b.getHeight())<=12) {
+          resizeScope=comp; wireLoc=NULL_LOCATION; return;
+        }
+      }
+    }
     var wire = updateLocation(canvas, e);
     final var oldWireLoc = wireLoc;
     wireLoc = NULL_LOCATION;
@@ -403,6 +415,15 @@ public class EditTool extends Tool {
 
   @Override
   public void mouseReleased(Canvas canvas, Graphics g, MouseEvent e) {
+    if (resizeScope != null) {
+      var comp=resizeScope; resizeScope=null;
+      var b=comp.getBounds();
+      var act=new SetAttributeAction(canvas.getCircuit(), com.cburch.logisim.util.StringUtil.constantGetter("Resize scope"));
+      act.set(comp,com.cburch.logisim.std.dsp.DspInstrument.W,Math.max(360,Math.min(1920,Canvas.snapXToGrid(e.getX())-b.getX())));
+      act.set(comp,com.cburch.logisim.std.dsp.DspInstrument.H,Math.max(230,Math.min(1080,Canvas.snapYToGrid(e.getY())-b.getY())));
+      canvas.getProject().doAction(act);
+      canvas.repaint(); return;
+    }
     final var click = isClick(e) && current == wiring;
     canvas.getSelection().setSuppressHandles(null);
     current.mouseReleased(canvas, g, e);
