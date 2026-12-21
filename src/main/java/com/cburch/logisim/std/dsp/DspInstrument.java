@@ -1,0 +1,363 @@
+/*
+ * Logisim-evolution - digital logic design tool and simulator
+ * Released under GNU GPLv3.
+ */
+package com.cburch.logisim.std.dsp;
+
+import static com.cburch.logisim.util.StringUtil.constantGetter;
+
+import com.cburch.logisim.data.Attribute;
+import com.cburch.logisim.data.Attributes;
+import com.cburch.logisim.data.Value;
+import com.cburch.logisim.instance.InstancePainter;
+import com.cburch.logisim.instance.InstanceState;
+import com.cburch.logisim.instance.Port;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.util.Locale;
+
+/** A bounded capture instrument. Scope/XY use the latest samples; FFT uses complete frames. */
+public final class DspInstrument extends DspComponent {
+  public static final String _ID = "DspInstrument";
+  enum Mode { SCOPE, FFT, XY }
+  enum Window { HANN, RECTANGULAR }
+
+  static final Attribute<Mode> MODE =
+      Attributes.forOption("mode", constantGetter("Display mode"), Mode.values());
+  static final Attribute<Window> WINDOW =
+      Attributes.forOption("window", constantGetter("FFT window"), Window.values());
+  static final Attribute<Integer> TIMEBASE = Attributes.forIntegerRange(
+      "timebase", constantGetter("Scope samples across screen"), 16, DspMath.FRAME_SIZE);
+  static final Attribute<Double> RANGE =
+      Attributes.forDouble("range", constantGetter("Vertical / XY range (+/-)"));
+
+  private static final int N = DspMath.FRAME_SIZE;
+  private static final int WIDTH = 360;
+  private static final int HEIGHT = 230;
+  private static final Color SCREEN = new Color(11, 23, 29);
+  private static final Color GRID = new Color(41, 65, 73);
+  private static final Color INK = new Color(211, 228, 232);
+  private static final Color A_COLOR = new Color(98, 230, 178);
+  private static final Color B_COLOR = new Color(111, 181, 255);
+
+  record Capture(double[] a, double[] b, boolean dual, double[] spectrum,
+                         double rate, Window window) {}
+
+  static final class Data extends ClockedData {
+    double[] a = new double[N];
+    double[] b = new double[N];
+    double[] spectrum;
+    int next;
+    int count;
+    boolean dual;
+    double rate = Double.NaN;
+    Window window;
+
+    synchronized void clear() {
+      next = 0;
+      count = 0;
+      spectrum = null;
+    }
+
+    synchronized void configure(boolean connected, double sampleRate, Window selected) {
+      if (dual != connected || Double.compare(rate, sampleRate) != 0 || window != selected) {
+        clear();
+        dual = connected;
+        rate = sampleRate;
+        window = selected;
+      }
+    }
+
+    synchronized void add(double x, double y) {
+      a[next] = Double.isFinite(x) ? x : Double.NaN;
+      b[next] = Double.isFinite(y) ? y : Double.NaN;
+      next = (next + 1) % N;
+      count = Math.min(N, count + 1);
+      if (next == 0) {
+        spectrum = DspMath.spectrum(a, b, window == Window.HANN);
+      }
+    }
+
+    synchronized Capture snapshot() {
+      double[] sa = new double[count];
+      double[] sb = new double[count];
+      int start = (next - count + N) % N;
+      for (int j = 0; j < count; j++) {
+        int index = (start + j) % N;
+        sa[j] = a[index];
+        sb[j] = b[index];
+      }
+      // FFT arrays are replaced rather than mutated after publication.
+      return new Capture(sa, sb, dual, spectrum, rate, window);
+    }
+
+    @Override
+    public synchronized Data clone() {
+      Data copy = (Data) super.clone();
+      copy.a = a.clone();
+      copy.b = b.clone();
+      copy.spectrum = spectrum == null ? null : spectrum.clone();
+      return copy;
+    }
+  }
+
+  public DspInstrument() {
+    super(_ID, "Scope / FFT / IQ", "FFT", WIDTH, HEIGHT);
+    setAttributes(new Attribute<?>[] {MODE, SAMPLE_RATE, RANGE, WINDOW, TIMEBASE},
+        new Object[] {Mode.SCOPE, 128000.0, 1.25, Window.HANN, 128});
+    setPorts(new Port[] {
+        input(0, 60, "Channel A / I (float32)"),
+        input(0, 100, "Channel B / Q (optional; float32)"),
+        control(0, 150, "Sample clock (rising edge)"),
+        control(0, 190, "Active-high clear (optional)")
+    });
+  }
+
+  @Override
+  public void propagate(InstanceState state) {
+    Data data = (Data) state.getData();
+    if (data == null) {
+      data = new Data();
+      state.setData(data);
+    }
+    boolean edge = data.rising(state.getPortValue(2));
+    boolean dual = state.isPortConnected(1);
+    double rate = state.getAttributeValue(SAMPLE_RATE);
+    data.configure(dual, rate, state.getAttributeValue(WINDOW));
+    var rst = reset(state, 3);
+    if (rst == Value.TRUE || !DspMath.validRate(rate)) {
+      data.clear();
+      state.fireInvalidated();
+    } else if (rst == Value.FALSE && edge) {
+      data.add(number(state.getPortValue(0)), dual ? number(state.getPortValue(1)) : 0);
+      // The buffer remains independent of UI repaint rate.
+      if (data.next % 8 == 0 || data.count == 1) state.fireInvalidated();
+    }
+  }
+
+  @Override
+  public void paintInstance(InstancePainter painter) {
+    var bounds = painter.getBounds();
+    var g = (Graphics2D) painter.getGraphics().create();
+    try {
+      g.translate(bounds.getX(), bounds.getY());
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      g.setColor(SCREEN);
+      g.fillRect(1, 1, WIDTH - 2, HEIGHT - 2);
+      g.setColor(GRID);
+      g.drawRect(0, 0, WIDTH, HEIGHT);
+      Mode mode = painter.getAttributeValue(MODE);
+      double rate = painter.getAttributeValue(SAMPLE_RATE);
+      double range = painter.getAttributeValue(RANGE);
+      Capture capture = null;
+      if (painter.getShowState() && painter.getCircuitState() != null
+          && painter.getInstance() != null && painter.getData() instanceof Data data) {
+        capture = data.snapshot();
+      }
+      if (capture != null && (Double.compare(capture.rate, rate) != 0
+          || capture.window != painter.getAttributeValue(WINDOW))) capture = null;
+      g.setFont(FONT.deriveFont(Font.BOLD, 13f));
+      g.setColor(INK);
+      g.drawString(switch (mode) {
+        case SCOPE -> "OSCILLOSCOPE";
+        case FFT -> "FFT / SPECTRUM";
+        case XY -> "I/Q CONSTELLATION";
+      }, 36, 19);
+      g.setFont(FONT.deriveFont(10f));
+      if (!DspMath.validRate(rate) || (mode != Mode.FFT
+          && (!Double.isFinite(range) || range <= 0))) {
+        g.drawString("Invalid sample rate or range", 36, 100);
+      } else if (mode == Mode.XY) {
+        paintXy(g, capture, range);
+      } else if (mode == Mode.FFT) {
+        paintFft(g, capture, rate);
+      } else {
+        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE));
+      }
+      g.setColor(INK);
+      g.drawString("A", 7, 63);
+      g.drawString("B", 7, 103);
+      g.drawString("CLK", 4, 153);
+      g.drawString("CLR", 4, 193);
+    } finally {
+      g.dispose();
+    }
+    painter.drawPorts();
+  }
+
+  private static void grid(Graphics2D g, int x, int y, int w, int h, int divisions) {
+    g.setColor(GRID);
+    for (int j = 0; j <= divisions; j++) {
+      int xx = x + j * w / divisions;
+      int yy = y + j * h / divisions;
+      g.drawLine(xx, y, xx, y + h);
+      g.drawLine(x, yy, x + w, yy);
+    }
+    g.setColor(INK);
+    g.drawRect(x, y, w, h);
+  }
+
+  private static String fmt(double value) {
+    if (Math.abs(value) >= 1e6 || (value != 0 && Math.abs(value) < 0.001)) {
+      return String.format(Locale.ROOT, "%.3g", value);
+    }
+    return String.format(Locale.ROOT, "%.3f", value).replaceAll("\\.?0+$", "");
+  }
+
+  private static String hz(double frequency) {
+    double abs = Math.abs(frequency);
+    if (abs >= 1e9) return fmt(frequency / 1e9) + " GHz";
+    if (abs >= 1e6) return fmt(frequency / 1e6) + " MHz";
+    if (abs >= 1e3) return fmt(frequency / 1e3) + " kHz";
+    return fmt(frequency) + " Hz";
+  }
+
+  private static void rightText(Graphics2D g, String value, int x, int y) {
+    g.drawString(value, x - g.getFontMetrics().stringWidth(value), y);
+  }
+
+  private static int py(double value, double range, int y, int h) {
+    double normalized = Math.max(-1, Math.min(1, value / range));
+    return y + (int) Math.round((1 - normalized) * h / 2);
+  }
+
+  private static void paintTrace(Graphics2D g, double[] values, double range,
+                                 int x, int y, int w, int h, int samples, Color color) {
+    var trace = (Graphics2D) g.create();
+    try {
+      trace.clipRect(x, y, w + 1, h + 1);
+      trace.setColor(color);
+      int previousX = 0;
+      int previousY = 0;
+      boolean havePrevious = false;
+      for (int k = Math.max(0, values.length - samples); k < values.length; k++) {
+        if (!Double.isFinite(values[k])) {
+          havePrevious = false;
+          continue;
+        }
+        int xx = x + (samples - values.length + k) * w / (samples - 1);
+        int yy = py(values[k], range, y, h);
+        if (havePrevious) trace.drawLine(previousX, previousY, xx, yy);
+        else trace.fillOval(xx - 1, yy - 1, 3, 3);
+        previousX = xx;
+        previousY = yy;
+        havePrevious = true;
+      }
+    } finally {
+      trace.dispose();
+    }
+  }
+
+  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples) {
+    int x = 52, y = 38, w = 292, h = 144;
+    grid(g, x, y, w, h, 4);
+    g.setColor(INK);
+    g.drawString(fmt(range), x, y - 4);
+    g.drawString("-" + fmt(range), x, y + h + 12);
+    g.drawString("-" + fmt(1000 * (samples - 1) / rate) + " ms", x, 209);
+    g.drawString("0 ms", x + w - 28, 209);
+    g.setColor(A_COLOR);
+    g.drawString("A", 310, 19);
+    if (c != null && c.dual) {
+      g.setColor(B_COLOR);
+      g.drawString("B", 328, 19);
+    }
+    if (c != null) {
+      paintTrace(g, c.a, range, x, y, w, h, samples, A_COLOR);
+      if (c.dual) paintTrace(g, c.b, range, x, y, w, h, samples, B_COLOR);
+    }
+    g.setColor(INK);
+    g.drawString("Samples " + (c == null ? 0 : c.a.length) + "/" + N, 52, 223);
+    rightText(g, "Fs " + hz(rate), 344, 223);
+  }
+
+  private static void paintXy(Graphics2D g, Capture c, double range) {
+    int x = 105, y = 30, size = 166;
+    grid(g, x, y, size, size, 4);
+    g.setColor(INK);
+    g.drawString("Q", x - 14, y + 8);
+    g.drawString("I", x + size + 6, y + size / 2);
+    g.drawString("-" + fmt(range), x, 209);
+    g.drawString("+" + fmt(range), x + size - 25, 209);
+    if (c == null || !c.dual) {
+      g.drawString("Connect I and Q, then tick clock", 83, 223);
+      return;
+    }
+    var plot = (Graphics2D) g.create();
+    try {
+      plot.clipRect(x, y, size + 1, size + 1);
+      plot.setColor(A_COLOR);
+      for (int k = 0; k < c.a.length; k++) {
+        double a = c.a[k], b = c.b[k];
+        if (!Double.isFinite(a) || !Double.isFinite(b)
+            || Math.abs(a) > range || Math.abs(b) > range) continue;
+        int xx = x + (int) Math.round((a / range + 1) * size / 2);
+        int yy = py(b, range, y, size);
+        plot.fillOval(xx - 2, yy - 2, 4, 4);
+      }
+    } finally {
+      plot.dispose();
+    }
+    g.drawString("Samples " + c.a.length + "/" + N, 122, 223);
+  }
+
+  private static void paintFft(Graphics2D g, Capture c, double rate) {
+    int x = 52, y = 38, w = 292, h = 144;
+    double top = 0;
+    double[] spectrum = c == null ? null : c.spectrum;
+    int peak = 0;
+    if (spectrum != null) {
+      for (int j = 1; j < spectrum.length; j++) {
+        if (spectrum[j] > spectrum[peak]) peak = j;
+      }
+      top = Math.max(0, 20 * Math.ceil(DspMath.dbfs(spectrum[peak]) / 20));
+    }
+    double bottom = top - 80;
+    grid(g, x, y, w, h, 4);
+    g.setColor(INK);
+    g.drawString(fmt(top) + " dBFS", x, y - 4);
+    g.drawString(fmt(bottom), x, y + h + 12);
+    g.drawString(hz(-rate / 2), x, 209);
+    g.drawString("0 Hz", x + w / 2 - 12, 209);
+    rightText(g, hz(rate / 2), x + w, 209);
+    if (spectrum == null) {
+      g.drawString(c != null && c.a.length == N
+          ? "Invalid sample in frame" : "Waiting for 512 samples", 51, 223);
+      return;
+    }
+    g.setColor(A_COLOR);
+    for (int j = 0; j < spectrum.length; j++) {
+      int xx = x + j * w / spectrum.length;
+      double db = Math.max(bottom, Math.min(top, DspMath.dbfs(spectrum[j])));
+      int yy = y + (int) Math.round((top - db) * h / (top - bottom));
+      g.drawLine(xx, y + h, xx, yy);
+    }
+    g.setColor(INK);
+    // On a real input, show distinct positive-frequency peaks (the plot remains two-sided).
+    int first = dominantPeak(spectrum, c.dual ? 0 : N / 2, -1);
+    int second = dominantPeak(spectrum, c.dual ? 0 : N / 2, first);
+    String status = first < 0 ? "No signal above -80 dBFS" : peakText(spectrum, first, rate);
+    if (second >= 0) status += "  |  " + peakText(spectrum, second, rate);
+    g.drawString(status, 52, 223);
+  }
+
+  private static int dominantPeak(double[] spectrum, int start, int exclude) {
+    int best = -1;
+    for (int k = start; k < spectrum.length; k++) {
+      if ((exclude >= 0 && Math.abs(k - exclude) <= 2)
+          || DspMath.dbfs(spectrum[k]) < -80) continue;
+      double prev = k == 0 ? 0 : spectrum[k - 1];
+      double next = k == spectrum.length - 1 ? 0 : spectrum[k + 1];
+      if (spectrum[k] >= prev && spectrum[k] >= next
+          && (best < 0 || spectrum[k] > spectrum[best])) best = k;
+    }
+    return best;
+  }
+
+  private static String peakText(double[] spectrum, int k, double rate) {
+    return hz(DspMath.binFrequency(k, N, rate)) + " "
+        + String.format(Locale.ROOT, "%.1f dBFS", DspMath.dbfs(spectrum[k]));
+  }
+}

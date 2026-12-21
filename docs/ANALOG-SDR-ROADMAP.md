@@ -5,6 +5,8 @@
 状态：研发规划（本文件记录设计目标和实验安排，不表示功能已实现、PCB 已投产或性能已验证）。  
 现有 CPU 项目继续遵循 [CPU-ROADMAP.md](CPU-ROADMAP.md) 和 [CPU-ISA-v0.1.md](CPU-ISA-v0.1.md)，本次不修改 ISA、CPU 电路或现有版本规划。
 
+> 2026-12-21 实施补充：新增 RF / DSP v0.1 采样级原型，使用现有 32 位 IEEE-754 总线作为明确编码的样本传输接口。包含四类波形源及正交输出、乘法混频、一阶低通与 SCOPE / FFT / XY 仪器；示例、参数与运行方法见 [RF-DSP-QUICKSTART.md](RF-DSP-QUICKSTART.md)。这不是完整独立模拟信号域，A1–A3 其余目标仍待实现。
+
 ## 1. 项目目标
 
 在现有 Logisim-evolution custom-ui（Java 21）基础上，建设数字逻辑 + 采样模拟信号 + 数学函数 + DSP + 通信实验平台。先仿真，后 FPGA 实物验证；同时保留自研 CPU 的开发能力。
