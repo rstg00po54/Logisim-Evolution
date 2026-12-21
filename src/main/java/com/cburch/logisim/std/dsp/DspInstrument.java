@@ -23,7 +23,15 @@ public final class DspInstrument extends DspComponent {
   public static final String _ID = "DspInstrument";
   enum Mode { SCOPE, FFT, XY }
   enum Trigger { AUTO, NORMAL, SINGLE }
-  enum TriggerSource { A, B }
+  enum TriggerSource { A, B, C, D, E, F, G, H }
+  enum Layout { OVERLAY, STACKED, SINGLE }
+  static final Attribute<Layout> LAYOUT = Attributes.forOption("layout", constantGetter("通道布局"), Layout.values());
+  static final Attribute<Integer> CHANNELS = Attributes.forIntegerRange("channels", constantGetter("通道数"), 1, 8);
+  static final Attribute<Integer> W = Attributes.forIntegerRange("width", constantGetter("宽度"), 360, 1920);
+  static final Attribute<Integer> H = Attributes.forIntegerRange("height", constantGetter("高度"), 230, 1080);
+  static final Attribute<Integer> SELECT = Attributes.forIntegerRange("selectedChannel", constantGetter("单独显示通道"), 1, 8);
+  static final Attribute<Integer> MASK = Attributes.forIntegerRange("channelMask", constantGetter("通道显示掩码"), 0, 255);
+  static final Color[] COLORS = {new Color(98,230,178),new Color(111,181,255),Color.YELLOW,Color.MAGENTA,Color.ORANGE,Color.CYAN,Color.PINK,Color.WHITE};
   enum Edge { RISING, FALLING }
   static final Attribute<Trigger> TRIGGER = Attributes.forOption("trigger", constantGetter("触发模式"), Trigger.values());
   static final Attribute<TriggerSource> SOURCE = Attributes.forOption("triggerSource", constantGetter("触发源"), TriggerSource.values());
@@ -51,11 +59,12 @@ public final class DspInstrument extends DspComponent {
   private static final Color B_COLOR = new Color(111, 181, 255);
 
   record Capture(double[] a, double[] b, boolean dual, double[] spectrum,
-                         double rate, Window window) {}
+                         double rate, Window window, double[][] extra) {}
 
   static final class Data extends ClockedData {
     double[] a = new double[N];
     double[] b = new double[N];
+    double[][] extra = new double[6][N];
     double[] spectrum;
     int next;
     Capture triggered;
@@ -85,9 +94,10 @@ public final class DspInstrument extends DspComponent {
       }
     }
 
-    synchronized void add(double x, double y, boolean fft) {
+    synchronized void add(double x, double y, double[] more, boolean fft) {
       a[next] = Double.isFinite(x) ? x : Double.NaN;
       b[next] = Double.isFinite(y) ? y : Double.NaN;
+      for(int i=0;i<6;i++) extra[i][next]=more[i];
       next = (next + 1) % N;
       count = Math.min(N, count + 1);
       if (fft && next % DspMath.FRAME_SIZE == 0) {
@@ -95,12 +105,12 @@ public final class DspInstrument extends DspComponent {
       }
     }
 
-    synchronized void trigger(Trigger mode, TriggerSource source, Edge edge, double level, int position, int samples, double x, double y) {
+    synchronized void trigger(Trigger mode, TriggerSource source, Edge edge, double level, int position, int samples, double x, double y, double[] more) {
       String config = mode + ":" + source + ":" + edge + ":" + level + ":" + position + ":" + samples;
       if (!config.equals(triggerConfig)) {
         triggerConfig = config; triggered = null; pending = -1; previous = Double.NaN;
       }
-      double v = source == TriggerSource.A ? x : dual ? y : Double.NaN;
+      double v = source == TriggerSource.A ? x : source == TriggerSource.B ? (dual ? y : Double.NaN) : more[source.ordinal()-2];
       int pre = (samples - 1) * position / 100;
       boolean crossing = Double.isFinite(previous) && Double.isFinite(v) &&
           (edge == Edge.RISING ? previous < level && v >= level : previous > level && v <= level);
@@ -118,14 +128,16 @@ public final class DspInstrument extends DspComponent {
       int length = Math.min(count, limit);
       double[] sa = new double[length];
       double[] sb = new double[length];
+      double[][] se = new double[6][length];
       int start = (next - length + N) % N;
       for (int j = 0; j < length; j++) {
         int index = (start + j) % N;
         sa[j] = a[index];
         sb[j] = b[index];
+        for(int i=0;i<6;i++) se[i][j]=extra[i][index];
       }
       // FFT arrays are replaced rather than mutated after publication.
-      return new Capture(sa, sb, dual, spectrum, rate, window);
+      return new Capture(sa, sb, dual, spectrum, rate, window, se);
     }
 
     @Override
@@ -133,16 +145,40 @@ public final class DspInstrument extends DspComponent {
       Data copy = (Data) super.clone();
       copy.a = a.clone();
       copy.b = b.clone();
+      copy.extra = extra.clone();
+      for(int i=0;i<6;i++) copy.extra[i]=extra[i].clone();
       copy.spectrum = spectrum == null ? null : spectrum.clone();
       return copy;
     }
   }
 
   public static class ScopePoker extends com.cburch.logisim.instance.InstancePoker {
+    private boolean resizing;
+    @Override public void mousePressed(InstanceState state, java.awt.event.MouseEvent e) {
+      var b=state.getInstance().getBounds();
+      resizing=e.getX()>=b.getX()+b.getWidth()-18 && e.getY()>=b.getY()+b.getHeight()-18;
+    }
+    @Override public void mouseDragged(InstanceState state, java.awt.event.MouseEvent e) {
+      if(!resizing) return;
+      var b=state.getInstance().getBounds();
+      state.getAttributeSet().setValue(W,Math.max(360,Math.min(1920,e.getX()-b.getX())));
+      state.getAttributeSet().setValue(H,Math.max(230,Math.min(1080,e.getY()-b.getY())));
+      state.fireInvalidated();
+    }
     @Override public void mouseReleased(InstanceState state, java.awt.event.MouseEvent e) {
+      if(resizing) { resizing=false; return; }
       if (state.getAttributeValue(MODE) != Mode.SCOPE) return;
       var bounds = state.getInstance().getBounds();
-      int x = e.getX() - bounds.getX(), y = e.getY() - bounds.getY();
+      int x = (e.getX() - bounds.getX())*360/bounds.getWidth(), y = (e.getY() - bounds.getY())*230/bounds.getHeight();
+      if(y>=22 && y<37 && x>=52 && x<344) {
+        int ch=(x-52)/36;
+        if(ch<state.getAttributeValue(CHANNELS)) {
+          if(state.getAttributeValue(LAYOUT)==Layout.SINGLE) state.getAttributeSet().setValue(SELECT,ch+1);
+          else state.getAttributeSet().setValue(MASK,state.getAttributeValue(MASK)^(1<<ch));
+        }
+        state.fireInvalidated(); return;
+      }
+      if(y<22 && x>=175 && x<235) { var l=state.getAttributeValue(LAYOUT); state.getAttributeSet().setValue(LAYOUT,Layout.values()[(l.ordinal()+1)%3]); state.fireInvalidated(); return; }
       if (x >= 52 && x <= 344 && y >= 38 && y <= 182) {
         state.getAttributeSet().setValue(LEVEL, state.getAttributeValue(RANGE) * (1 - 2.0 * (y-38)/144));
         state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
@@ -167,8 +203,8 @@ public final class DspInstrument extends DspComponent {
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
     setInstancePoker(ScopePoker.class);
-    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION},
-        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50});
+    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H},
+        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320});
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
@@ -177,6 +213,27 @@ public final class DspInstrument extends DspComponent {
     });
   }
 
+  @Override public com.cburch.logisim.data.Bounds getOffsetBounds(com.cburch.logisim.data.AttributeSet attrs) {
+    return com.cburch.logisim.data.Bounds.create(0,0,attrs.getValue(W),attrs.getValue(H));
+  }
+  private void updatePorts(com.cburch.logisim.instance.Instance instance) {
+    int n=instance.getAttributeValue(CHANNELS);
+    Port[] ports=new Port[4+Math.max(0,n-2)];
+    ports[0]=input(0,60,"CH1");
+    ports[1]=input(0,100,"CH2");
+    ports[2]=control(0,150,"CLK");
+    ports[3]=control(0,190,"CLR");
+    for(int i=2;i<n;i++) ports[i+2]=input(0,20+(i-2)*20+(i>=4?60:0),"CH"+(i+1));
+    instance.setPorts(ports);
+  }
+  @Override protected void configureNewInstance(com.cburch.logisim.instance.Instance instance) {
+    super.configureNewInstance(instance); updatePorts(instance);
+  }
+  @Override protected void instanceAttributeChanged(com.cburch.logisim.instance.Instance instance, Attribute<?> attr) {
+    if(attr==CHANNELS) updatePorts(instance);
+    if(attr==W || attr==H) instance.recomputeBounds();
+    super.instanceAttributeChanged(instance,attr);
+  }
   @Override
   public void propagate(InstanceState state) {
     Data data = (Data) state.getData();
@@ -195,10 +252,12 @@ public final class DspInstrument extends DspComponent {
     } else if (rst == Value.FALSE && edge) {
       double x = number(state.getPortValue(0)), y = dual ? number(state.getPortValue(1)) : 0;
       Mode mode = state.getAttributeValue(MODE);
-      data.add(x, y, mode == Mode.FFT);
+      double[] more=new double[6]; java.util.Arrays.fill(more,Double.NaN);
+      for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+2)) more[i-2]=number(state.getPortValue(i+2));
+      data.add(x, y, more, mode == Mode.FFT);
       if (mode == Mode.SCOPE) data.trigger(state.getAttributeValue(TRIGGER), state.getAttributeValue(SOURCE),
           state.getAttributeValue(EDGE), state.getAttributeValue(LEVEL), state.getAttributeValue(POSITION),
-          state.getAttributeValue(TIMEBASE), x, y);
+          state.getAttributeValue(TIMEBASE), x, y, more);
       // The buffer remains independent of UI repaint rate.
       if (data.next % 8 == 0 || data.count == 1) state.fireInvalidated();
     }
@@ -210,6 +269,7 @@ public final class DspInstrument extends DspComponent {
     var g = (Graphics2D) painter.getGraphics().create();
     try {
       g.translate(bounds.getX(), bounds.getY());
+      g.scale(bounds.getWidth()/360.0,bounds.getHeight()/230.0);
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       g.setColor(SCREEN);
       g.fillRect(1, 1, WIDTH - 2, HEIGHT - 2);
@@ -245,7 +305,8 @@ public final class DspInstrument extends DspComponent {
       } else if (mode == Mode.FFT) {
         paintFft(g, capture, rate);
       } else {
-        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE));
+        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE), painter.getAttributeValue(CHANNELS), painter.getAttributeValue(LAYOUT), painter.getAttributeValue(SELECT), painter.getAttributeValue(MASK));
+        g.drawString(painter.getAttributeValue(LAYOUT).toString(),175,19);
         g.setColor(Color.YELLOW);
         int tx = 52 + 292 * painter.getAttributeValue(POSITION) / 100;
         int ty = py(painter.getAttributeValue(LEVEL), range, 38, 144);
@@ -261,10 +322,12 @@ public final class DspInstrument extends DspComponent {
         }
       }
       g.setColor(INK);
-      g.drawString("A", 7, 63);
-      g.drawString("B", 7, 103);
-      g.drawString("CLK", 4, 153);
-      g.drawString("CLR", 4, 193);
+      g.drawLine(350,228,358,220);
+      g.drawLine(354,228,358,224);
+      g.scale(360.0/bounds.getWidth(),230.0/bounds.getHeight());
+      g.drawString("1",7,63); g.drawString("2",7,103);
+      g.drawString("CLK",4,153); g.drawString("CLR",4,193);
+      for(int i=2;i<painter.getAttributeValue(CHANNELS);i++) g.drawString(""+(i+1),7,23+(i-2)*20+(i>=4?60:0));
     } finally {
       g.dispose();
     }
@@ -334,27 +397,27 @@ public final class DspInstrument extends DspComponent {
     }
   }
 
-  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples) {
-    int x = 52, y = 38, w = 292, h = 144;
-    grid(g, x, y, w, h, 4);
-    g.setColor(INK);
-    g.drawString(fmt(range), x, y - 4);
-    g.drawString("-" + fmt(range), 27, y + h);
-    g.drawString("-" + fmt(1000 * (samples - 1) / rate) + " ms", x, 209);
-    g.drawString("0 ms", x + w - 28, 209);
-    g.setColor(A_COLOR);
-    g.drawString("A", 310, 19);
-    if (c != null && c.dual) {
-      g.setColor(B_COLOR);
-      g.drawString("B", 328, 19);
-    }
-    if (c != null) {
-      paintTrace(g, c.a, range, x, y, w, h, samples, A_COLOR);
-      if (c.dual) paintTrace(g, c.b, range, x, y, w, h, samples, B_COLOR);
+  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples, int channels, Layout layout, int selected, int mask) {
+    int x=52,y=38,w=292,h=144;
+    int visible=0;
+    for(int i=0;i<channels;i++) if(layout==Layout.SINGLE ? i==selected-1 : (mask&(1<<i))!=0) visible++;
+    int row=0;
+    if(layout!=Layout.STACKED || visible==0) grid(g,x,y,w,h,4);
+    for(int i=0;i<channels;i++) {
+      boolean show=layout==Layout.SINGLE ? i==selected-1 : (mask&(1<<i))!=0;
+      g.setColor(show?COLORS[i]:GRID); g.drawString("CH"+(i+1),52+i*36,33);
+      if(!show) continue;
+      int yy=layout==Layout.STACKED ? y+row*h/visible:y;
+      int hh=layout==Layout.STACKED ? (row+1)*h/visible-row*h/visible:h;
+      if(layout==Layout.STACKED) grid(g,x,yy,w,hh,2);
+      if(c!=null) paintTrace(g,i==0?c.a:i==1?c.b:c.extra[i-2],range,x,yy,w,hh,samples,COLORS[i]);
+      row++;
     }
     g.setColor(INK);
-    g.drawString("Samples " + (c == null ? 0 : c.a.length) + "/" + N, 52, 223);
-    rightText(g, "Fs " + hz(rate), 344, 223);
+    g.drawString("-"+fmt(1000*(samples-1)/rate)+" ms",x,209);
+    rightText(g,"0 ms",344,209);
+    g.drawString("Samples "+(c==null?0:c.a.length),52,223);
+    rightText(g,"Fs "+hz(rate),344,223);
   }
 
   private static void paintXy(Graphics2D g, Capture c, double range) {
