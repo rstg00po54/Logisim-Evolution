@@ -19,7 +19,7 @@ import java.awt.RenderingHints;
 import java.util.Locale;
 
 /** A bounded capture instrument. Scope/XY use the latest samples; FFT uses complete frames. */
-public final class DspInstrument extends DspComponent {
+public final class DspInstrument extends DspComponent implements com.cburch.logisim.circuit.TickAware {
   public static final String _ID = "DspInstrument";
   enum Mode { SCOPE, FFT, XY }
   enum Trigger { AUTO, NORMAL, SINGLE }
@@ -62,6 +62,7 @@ public final class DspInstrument extends DspComponent {
                          double rate, Window window, double[][] extra) {}
 
   static final class Data extends ClockedData {
+    boolean pendingSample;
     double[] a = new double[N];
     double[] b = new double[N];
     double[][] extra = new double[6][N];
@@ -222,7 +223,6 @@ public final class DspInstrument extends DspComponent {
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
-        control(0, 150, "Sample clock (rising edge)"),
         control(0, 190, "Active-high clear (optional)")
     });
   }
@@ -232,12 +232,11 @@ public final class DspInstrument extends DspComponent {
   }
   private void updatePorts(com.cburch.logisim.instance.Instance instance) {
     int n=instance.getAttributeValue(CHANNELS);
-    Port[] ports=new Port[4+Math.max(0,n-2)];
+    Port[] ports=new Port[3+Math.max(0,n-2)];
     ports[0]=input(0,20,"CH1");
     ports[1]=input(0,40,"CH2");
-    ports[2]=control(0,190,"CLK");
-    ports[3]=control(0,210,"CLR");
-    for(int i=2;i<n;i++) ports[i+2]=input(0,20+i*20,"CH"+(i+1));
+    ports[2]=control(0,210,"CLR");
+    for(int i=2;i<n;i++) ports[i+1]=input(0,20+i*20,"CH"+(i+1));
     instance.setPorts(ports);
   }
   @Override protected void configureNewInstance(com.cburch.logisim.instance.Instance instance) {
@@ -249,17 +248,29 @@ public final class DspInstrument extends DspComponent {
     super.instanceAttributeChanged(instance,attr);
   }
   @Override
+  public boolean tick(com.cburch.logisim.circuit.CircuitState circuit, int ticks,
+      com.cburch.logisim.comp.Component component) {
+    if ((ticks & 1) == 0) return false;
+    var state = circuit.getReusableInstanceState(component);
+    var data = (Data) state.getData();
+    if (data == null) { data = new Data(); state.setData(data); }
+    data.pendingSample = true;
+    return true;
+  }
+
+  @Override
   public void propagate(InstanceState state) {
     Data data = (Data) state.getData();
     if (data == null) {
       data = new Data();
       state.setData(data);
     }
-    boolean edge = data.rising(state.getPortValue(2));
+    boolean edge = data.pendingSample;
+    data.pendingSample = false;
     boolean dual = state.isPortConnected(1);
     int connectedMask = state.isPortConnected(0) ? 1 : 0;
     if (dual) connectedMask |= 2;
-    for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+2)) connectedMask |= 1<<i;
+    for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+1)) connectedMask |= 1<<i;
     synchronized(data) {
       if(data.connectedMask != connectedMask) {
         data.clear();
@@ -269,7 +280,7 @@ public final class DspInstrument extends DspComponent {
     }
     double rate = sampleRate(state);
     data.configure(dual, rate, state.getAttributeValue(WINDOW));
-    var rst = reset(state, 3);
+    var rst = reset(state, 2);
     if (rst == Value.TRUE || !DspMath.validRate(rate)) {
       data.clear();
       state.fireInvalidated();
@@ -277,7 +288,7 @@ public final class DspInstrument extends DspComponent {
       double x = state.isPortConnected(0) ? number(state.getPortValue(0)) : Double.NaN, y = dual ? number(state.getPortValue(1)) : Double.NaN;
       Mode mode = state.getAttributeValue(MODE);
       double[] more=new double[6]; java.util.Arrays.fill(more,Double.NaN);
-      for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+2)) more[i-2]=number(state.getPortValue(i+2));
+      for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+1)) more[i-2]=number(state.getPortValue(i+1));
       data.add(x, y, more, mode == Mode.FFT);
       if (mode == Mode.SCOPE) data.trigger(state.getAttributeValue(TRIGGER), state.getAttributeValue(SOURCE),
           state.getAttributeValue(EDGE), state.getAttributeValue(LEVEL), state.getAttributeValue(POSITION),
@@ -354,7 +365,7 @@ public final class DspInstrument extends DspComponent {
       g.drawLine(354,228,358,224);
       g.scale(360.0/bounds.getWidth(),230.0/bounds.getHeight());
       for(int i=0;i<painter.getAttributeValue(CHANNELS);i++) g.drawString(""+(i+1),7,23+i*20);
-      g.drawString("CLK",4,193); g.drawString("CLR",4,213);
+      g.drawString("CLR",4,213);
     } finally {
       g.dispose();
     }
@@ -491,7 +502,7 @@ public final class DspInstrument extends DspComponent {
     g.drawString("-" + fmt(range), x, 209);
     g.drawString("+" + fmt(range), x + size - 25, 209);
     if (c == null || !c.dual) {
-      g.drawString("Connect I and Q, then tick clock", 83, 223);
+      g.drawString("Connect I and Q, then run simulation", 83, 223);
       return;
     }
     var plot = (Graphics2D) g.create();
