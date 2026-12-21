@@ -233,11 +233,11 @@ public final class DspInstrument extends DspComponent {
   private void updatePorts(com.cburch.logisim.instance.Instance instance) {
     int n=instance.getAttributeValue(CHANNELS);
     Port[] ports=new Port[4+Math.max(0,n-2)];
-    ports[0]=input(0,60,"CH1");
-    ports[1]=input(0,100,"CH2");
-    ports[2]=control(0,150,"CLK");
-    ports[3]=control(0,190,"CLR");
-    for(int i=2;i<n;i++) ports[i+2]=input(0,20+(i-2)*20+(i>=4?60:0),"CH"+(i+1));
+    ports[0]=input(0,20,"CH1");
+    ports[1]=input(0,40,"CH2");
+    ports[2]=control(0,190,"CLK");
+    ports[3]=control(0,210,"CLR");
+    for(int i=2;i<n;i++) ports[i+2]=input(0,20+i*20,"CH"+(i+1));
     instance.setPorts(ports);
   }
   @Override protected void configureNewInstance(com.cburch.logisim.instance.Instance instance) {
@@ -353,9 +353,8 @@ public final class DspInstrument extends DspComponent {
       g.drawLine(350,228,358,220);
       g.drawLine(354,228,358,224);
       g.scale(360.0/bounds.getWidth(),230.0/bounds.getHeight());
-      g.drawString("1",7,63); g.drawString("2",7,103);
-      g.drawString("CLK",4,153); g.drawString("CLR",4,193);
-      for(int i=2;i<painter.getAttributeValue(CHANNELS);i++) g.drawString(""+(i+1),7,23+(i-2)*20+(i>=4?60:0));
+      for(int i=0;i<painter.getAttributeValue(CHANNELS);i++) g.drawString(""+(i+1),7,23+i*20);
+      g.drawString("CLK",4,193); g.drawString("CLR",4,213);
     } finally {
       g.dispose();
     }
