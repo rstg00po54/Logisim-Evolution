@@ -155,18 +155,31 @@ public final class DspInstrument extends DspComponent {
 
   public static class ScopePoker extends com.cburch.logisim.instance.InstancePoker {
     private boolean resizing;
+    private boolean draggingLevel;
+    private boolean draggingPosition;
     @Override public void mousePressed(InstanceState state, java.awt.event.MouseEvent e) {
       var b=state.getInstance().getBounds();
       resizing=e.getX()>=b.getX()+b.getWidth()-18 && e.getY()>=b.getY()+b.getHeight()-18;
+      double x=(e.getX()-b.getX())*360.0/b.getWidth(), y=(e.getY()-b.getY())*230.0/b.getHeight();
+      boolean scope=state.getAttributeValue(MODE)==Mode.SCOPE;
+      draggingLevel=scope && !resizing && x>=35 && x<=55 && Math.abs(y-py(state.getAttributeValue(LEVEL),state.getAttributeValue(RANGE),38,144))<=10;
+      draggingPosition=scope && !resizing && y>=30 && y<=45 && Math.abs(x-(52+292*state.getAttributeValue(POSITION)/100.0))<=10;
     }
     @Override public void mouseDragged(InstanceState state, java.awt.event.MouseEvent e) {
-      if(!resizing) return;
       var b=state.getInstance().getBounds();
+      if(draggingLevel || draggingPosition) {
+        double x=(e.getX()-b.getX())*360.0/b.getWidth(), y=(e.getY()-b.getY())*230.0/b.getHeight();
+        if(draggingLevel) state.getAttributeSet().setValue(LEVEL,state.getAttributeValue(RANGE)*(1-2*Math.max(0,Math.min(144,y-38))/144));
+        if(draggingPosition) state.getAttributeSet().setValue(POSITION,(int)Math.round(100*Math.max(0,Math.min(292,x-52))/292));
+        state.fireInvalidated(); return;
+      }
+      if(!resizing) return;
       state.getAttributeSet().setValue(W,Math.max(360,Math.min(1920,com.cburch.logisim.gui.main.Canvas.snapXToGrid(e.getX())-b.getX())));
       state.getAttributeSet().setValue(H,Math.max(230,Math.min(1080,com.cburch.logisim.gui.main.Canvas.snapYToGrid(e.getY())-b.getY())));
       state.fireInvalidated();
     }
     @Override public void mouseReleased(InstanceState state, java.awt.event.MouseEvent e) {
+      if(draggingLevel || draggingPosition) { mouseDragged(state,e); draggingLevel=false; draggingPosition=false; return; }
       if(resizing) { resizing=false; return; }
       if (state.getAttributeValue(MODE) != Mode.SCOPE) return;
       var bounds = state.getInstance().getBounds();
@@ -322,7 +335,11 @@ public final class DspInstrument extends DspComponent {
         int tx = 52 + 292 * painter.getAttributeValue(POSITION) / 100;
         int ty = py(painter.getAttributeValue(LEVEL), range, 38, 144);
         g.drawLine(tx, 33, tx, 38);
-        g.drawLine(47, ty, 52, ty);
+        g.drawLine(42, ty, 52, ty);
+        g.fillPolygon(new int[]{52,46,46},new int[]{ty,ty-4,ty+4},3);
+        g.setFont(FONT.deriveFont(8f));
+        g.drawString(fmt(painter.getAttributeValue(LEVEL)), 5, Math.max(44,Math.min(180,ty-5)));
+        g.setFont(FONT.deriveFont(10f));
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
         g.setColor(INK);
         String[] buttons = {"ARM", "MODE", "T-", "T+", "EDGE"};
@@ -427,6 +444,7 @@ public final class DspInstrument extends DspComponent {
     g.drawString("-"+fmt(1000*(shown-1)/rate)+" ms",x,209);
     rightText(g,"0 ms",344,209);
     g.drawString("Samples "+(c==null?0:c.a.length),52,223);
+    g.drawString(fmt(1000*(shown-1)/rate/4)+" ms/div",135,223);
     rightText(g,"Fs "+hz(rate),344,223);
   }
 
