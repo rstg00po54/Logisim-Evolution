@@ -122,6 +122,17 @@ abstract class DspComponent extends InstanceFactory {
     return port(x, y, Port.INPUT, BitWidth.ONE, tip);
   }
 
+  static double sampleRate(InstanceState state) {
+    com.cburch.logisim.circuit.Circuit circuit = null;
+    if (state instanceof com.cburch.logisim.instance.InstanceStateImpl impl) {
+      circuit = impl.getCircuitState().getCircuit();
+    } else if (state instanceof InstancePainter painter) {
+      circuit = painter.getCircuit();
+    }
+    return circuit == null ? 1000000.0 : circuit.getStaticAttributes().getValue(
+        com.cburch.logisim.circuit.CircuitAttributes.DSP_SAMPLE_RATE);
+  }
+
   static double number(Value value) {
     return value.getWidth() == 32 && value.isFullyDefined()
         ? value.toFloatValue() : Double.NaN;
