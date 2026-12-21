@@ -56,6 +56,7 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
     this.proj = proj;
     this.showMouseTools = showMouseTools;
     this.view = view;
+    ensureBuiltinLibraries(proj.getLogisimFile());
     setRoot(new ProjectExplorerLibraryNode(this, proj.getLogisimFile(), gui, showMouseTools, true));
     proj.addProjectListener(this);
     uiElement = gui;
@@ -236,9 +237,21 @@ class ProjectExplorerModel extends DefaultTreeModel implements ProjectListener {
     }
   }
 
+  // Use the loader's canonical libraries so placed tools can be serialized normally.
+  private void ensureBuiltinLibraries(LogisimFile file) {
+    if (view != ProjectExplorer.View.LIBRARIES || file == null || file.getLoader() == null) return;
+    for (final var builtin : file.getLoader().getBuiltin().getLibraries()) {
+      if (builtin.isHidden()) continue;
+      if (file.getLibraries().stream().noneMatch(lib -> lib.getName().equals(builtin.getName()))) {
+        file.addLibrary(builtin);
+      }
+    }
+  }
+
   private void setLogisimFile(LogisimFile file) {
     final var oldRoot = (Node<?>) getRoot();
     if (oldRoot != null) oldRoot.decommission();
+    ensureBuiltinLibraries(file);
     setRoot(
         (file == null)
             ? null
