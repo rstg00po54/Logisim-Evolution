@@ -73,6 +73,7 @@ public final class DspInstrument extends DspComponent {
     String triggerConfig = "";
     int count;
     boolean dual;
+    int connectedMask = -1;
     double rate = Double.NaN;
     Window window;
 
@@ -101,7 +102,7 @@ public final class DspInstrument extends DspComponent {
       next = (next + 1) % N;
       count = Math.min(N, count + 1);
       if (fft && next % DspMath.FRAME_SIZE == 0) {
-        spectrum = DspMath.spectrum(java.util.Arrays.copyOfRange(a, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), java.util.Arrays.copyOfRange(b, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), window == Window.HANN);
+        spectrum = DspMath.spectrum(java.util.Arrays.copyOfRange(a, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), (dual ? java.util.Arrays.copyOfRange(b, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE) : new double[DspMath.FRAME_SIZE]), window == Window.HANN);
       }
     }
 
@@ -243,6 +244,16 @@ public final class DspInstrument extends DspComponent {
     }
     boolean edge = data.rising(state.getPortValue(2));
     boolean dual = state.isPortConnected(1);
+    int connectedMask = state.isPortConnected(0) ? 1 : 0;
+    if (dual) connectedMask |= 2;
+    for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+2)) connectedMask |= 1<<i;
+    synchronized(data) {
+      if(data.connectedMask != connectedMask) {
+        data.clear();
+        data.connectedMask = connectedMask;
+        state.fireInvalidated();
+      }
+    }
     double rate = sampleRate(state);
     data.configure(dual, rate, state.getAttributeValue(WINDOW));
     var rst = reset(state, 3);
@@ -250,7 +261,7 @@ public final class DspInstrument extends DspComponent {
       data.clear();
       state.fireInvalidated();
     } else if (rst == Value.FALSE && edge) {
-      double x = number(state.getPortValue(0)), y = dual ? number(state.getPortValue(1)) : 0;
+      double x = state.isPortConnected(0) ? number(state.getPortValue(0)) : Double.NaN, y = dual ? number(state.getPortValue(1)) : Double.NaN;
       Mode mode = state.getAttributeValue(MODE);
       double[] more=new double[6]; java.util.Arrays.fill(more,Double.NaN);
       for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+2)) more[i-2]=number(state.getPortValue(i+2));
