@@ -138,8 +138,35 @@ public final class DspInstrument extends DspComponent {
     }
   }
 
+  public static class ScopePoker extends com.cburch.logisim.instance.InstancePoker {
+    @Override public void mouseReleased(InstanceState state, java.awt.event.MouseEvent e) {
+      if (state.getAttributeValue(MODE) != Mode.SCOPE) return;
+      var bounds = state.getInstance().getBounds();
+      int x = e.getX() - bounds.getX(), y = e.getY() - bounds.getY();
+      if (x >= 52 && x <= 344 && y >= 38 && y <= 182) {
+        state.getAttributeSet().setValue(LEVEL, state.getAttributeValue(RANGE) * (1 - 2.0 * (y-38)/144));
+        state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
+      } else if (y >= 186 && y <= 201 && x >= 52 && x <= 344) {
+        if (x < 110) {
+          if (state.getData() instanceof Data d) d.clear();
+        } else if (x < 165) {
+          var m = state.getAttributeValue(TRIGGER);
+          state.getAttributeSet().setValue(TRIGGER, Trigger.values()[(m.ordinal()+1)%3]);
+        } else if (x < 220) {
+          state.getAttributeSet().setValue(TIMEBASE, Math.max(16,state.getAttributeValue(TIMEBASE)/2));
+        } else if (x < 275) {
+          state.getAttributeSet().setValue(TIMEBASE, Math.min(65536,state.getAttributeValue(TIMEBASE)*2));
+        } else {
+          state.getAttributeSet().setValue(EDGE, state.getAttributeValue(EDGE)==Edge.RISING ? Edge.FALLING : Edge.RISING);
+        }
+      }
+      state.fireInvalidated();
+    }
+  }
+
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
+    setInstancePoker(ScopePoker.class);
     setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION},
         new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50});
     setPorts(new Port[] {
@@ -225,6 +252,13 @@ public final class DspInstrument extends DspComponent {
         g.drawLine(tx, 33, tx, 38);
         g.drawLine(47, ty, 52, ty);
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
+        g.setColor(INK);
+        String[] buttons = {"ARM", "MODE", "T-", "T+", "EDGE"};
+        int[] starts = {52,110,165,220,275,344};
+        for (int i=0;i<buttons.length;i++) {
+          g.drawRect(starts[i],186,starts[i+1]-starts[i]-2,15);
+          g.drawString(buttons[i],starts[i]+5,197);
+        }
       }
       g.setColor(INK);
       g.drawString("A", 7, 63);
@@ -305,7 +339,7 @@ public final class DspInstrument extends DspComponent {
     grid(g, x, y, w, h, 4);
     g.setColor(INK);
     g.drawString(fmt(range), x, y - 4);
-    g.drawString("-" + fmt(range), x, y + h + 12);
+    g.drawString("-" + fmt(range), 27, y + h);
     g.drawString("-" + fmt(1000 * (samples - 1) / rate) + " ms", x, 209);
     g.drawString("0 ms", x + w - 28, 209);
     g.setColor(A_COLOR);
