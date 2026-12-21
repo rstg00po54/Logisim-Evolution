@@ -629,6 +629,8 @@ public class Simulator {
       // accompanied by a tick, step, or propagate. That allows for a repaint in
       // some components.
       if (ticked || stepped || propagated || doNudge) {
+        if (ticked) sim.completedTicks++;
+        if (propagated) sim.completedPropagations++;
         sim.firePropagationCompleted(ticked, stepped && !propagated, propagated);
       }
       if (clockDied || autoPropagatingDisabled) {
@@ -817,6 +819,11 @@ public class Simulator {
       listener.simulatorStateChanged(event);
     }
   }
+
+  private volatile long completedTicks;
+  private volatile long completedPropagations;
+  public long getCompletedTicks() { return completedTicks; }
+  public long getCompletedPropagations() { return completedPropagations; }
 
   public double getTickFrequency() {
     return simThread.getTickFrequencyUnsynchronized();
