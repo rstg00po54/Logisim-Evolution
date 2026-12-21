@@ -329,7 +329,7 @@ public final class DspInstrument extends DspComponent {
       } else if (mode == Mode.FFT) {
         paintFft(g, capture, rate);
       } else {
-        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE), painter.getAttributeValue(CHANNELS), painter.getAttributeValue(LAYOUT), painter.getAttributeValue(SELECT), painter.getAttributeValue(MASK));
+        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE), painter.getAttributeValue(CHANNELS), painter.getAttributeValue(LAYOUT), painter.getAttributeValue(SELECT), painter.getAttributeValue(MASK), painter.getAttributeValue(POSITION));
         g.drawString(painter.getAttributeValue(LAYOUT).toString(),175,19);
         g.setColor(Color.YELLOW);
         int tx = 52 + 292 * painter.getAttributeValue(POSITION) / 100;
@@ -338,7 +338,7 @@ public final class DspInstrument extends DspComponent {
         g.drawLine(42, ty, 52, ty);
         g.fillPolygon(new int[]{52,46,46},new int[]{ty,ty-4,ty+4},3);
         g.setFont(FONT.deriveFont(8f));
-        g.drawString(fmt(painter.getAttributeValue(LEVEL)), 5, Math.max(44,Math.min(180,ty-5)));
+        g.drawString("Trig "+fmt(painter.getAttributeValue(LEVEL)), 240, 33);
         g.setFont(FONT.deriveFont(10f));
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
         g.setColor(INK);
@@ -438,7 +438,7 @@ public final class DspInstrument extends DspComponent {
     g.setColor(INK); g.drawRect(x,y,w,h);
   }
 
-  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples, int channels, Layout layout, int selected, int mask) {
+  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples, int channels, Layout layout, int selected, int mask, int position) {
     int x=52,y=38,w=292,h=144;
     int shown=c==null?samples:Math.max(2,c.a.length);
     int visible=0;
@@ -452,6 +452,17 @@ public final class DspInstrument extends DspComponent {
       int yy=layout==Layout.STACKED ? y+row*h/visible:y;
       int hh=layout==Layout.STACKED ? (row+1)*h/visible-row*h/visible:h;
       if(layout==Layout.STACKED) scopeGrid(g,x,yy,w,hh,visible==1?4:2);
+      if(layout==Layout.STACKED || row==0) {
+        g.setFont(FONT.deriveFont(8f));
+        g.setColor(INK);
+        int divisions=layout==Layout.STACKED && visible>1?2:4;
+        for(int j=0;j<=divisions;j++) {
+          int tickY=yy+j*hh/divisions;
+          rightText(g,fmt(range*(1-2.0*j/divisions)),39,tickY+3);
+          g.drawLine(49,tickY,52,tickY);
+        }
+        g.setFont(FONT.deriveFont(10f));
+      }
       if(c!=null) paintTrace(g,i==0?c.a:i==1?c.b:c.extra[i-2],range,x,yy,w,hh,shown,COLORS[i]);
       row++;
     }
@@ -460,7 +471,7 @@ public final class DspInstrument extends DspComponent {
     double span=1000*(shown-1)/rate;
     for(int j=0;j<=4;j++) {
       int xx=x+j*w/4;
-      String label=fmt(span*(j/4.0-1))+" ms";
+      String label=fmt(span*(j/4.0-position/100.0))+" ms";
       int tw=g.getFontMetrics().stringWidth(label);
       g.drawString(label,Math.max(x,Math.min(x+w-tw,xx-tw/2)),194);
     }
