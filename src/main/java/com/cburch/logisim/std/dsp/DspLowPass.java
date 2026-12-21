@@ -26,7 +26,7 @@ public final class DspLowPass extends DspComponent {
 
   public DspLowPass() {
     super(_ID, "低通滤波器", "LP", 60, 40);
-    setAttributes(new Attribute<?>[] {SAMPLE_RATE, CUTOFF}, new Object[] {128000.0, 5000.0});
+    setAttributes(new Attribute<?>[] {CUTOFF}, new Object[] {5000.0});
     setPorts(new Port[] {
         input(0, 10, "Input sample (float32)"),
         control(0, 20, "Sample clock (rising edge)"),
@@ -45,7 +45,7 @@ public final class DspLowPass extends DspComponent {
     boolean edge = data.rising(state.getPortValue(1));
     var rst = reset(state, 2);
     double alpha = DspMath.lowPassAlpha(state.getAttributeValue(CUTOFF),
-        state.getAttributeValue(SAMPLE_RATE));
+        sampleRate(state));
     if (rst == Value.TRUE) {
       data.y = 0;
       data.out = encode(0);
