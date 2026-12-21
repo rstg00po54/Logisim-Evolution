@@ -30,11 +30,11 @@ import javax.swing.Icon;
 abstract class DspComponent extends InstanceFactory {
   static final BitWidth SAMPLE = BitWidth.create(32);
   static final Attribute<Double> SAMPLE_RATE =
-      Attributes.forDouble("sampleRate", constantGetter("Sample rate (Hz)"));
+      Attributes.forDouble("sampleRate", constantGetter("采样率 (Hz)"));
   static final Attribute<Double> AMPLITUDE =
-      Attributes.forDouble("amplitude", constantGetter("Amplitude"));
+      Attributes.forDouble("amplitude", constantGetter("振幅"));
   static final Attribute<Double> OFFSET =
-      Attributes.forDouble("offset", constantGetter("DC offset"));
+      Attributes.forDouble("offset", constantGetter("直流偏置"));
   static final Value UNKNOWN = Value.createUnknown(SAMPLE);
   static final Value ERROR = Value.createError(SAMPLE);
   static final Font FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
@@ -58,7 +58,7 @@ abstract class DspComponent extends InstanceFactory {
   private static void drawSymbol(Graphics g, String kind, int x, int y, int w, int h) {
     g.drawRect(x, y, w, h);
     int left = x + w / 5, right = x + w * 4 / 5;
-    int top = y + h / 5, bottom = y + h * 4 / 5, mid = y + h / 2;
+    int top = y + h / 5, bottom = y + h / 2, mid = (top + bottom) / 2;
     switch (kind) {
       case "×" -> {
         g.drawLine(left, top, right, bottom);
@@ -70,8 +70,8 @@ abstract class DspComponent extends InstanceFactory {
       }
       default -> {
         for (int i = left; i < right; i++) {
-          int a = mid - (int) Math.round(h * .28 * Math.sin(2 * Math.PI * (i-left)/(right-left)));
-          int b = mid - (int) Math.round(h * .28 * Math.sin(2 * Math.PI * (i+1-left)/(right-left)));
+          int a = mid - (int) Math.round(h * .15 * Math.sin(2 * Math.PI * (i-left)/(right-left)));
+          int b = mid - (int) Math.round(h * .15 * Math.sin(2 * Math.PI * (i+1-left)/(right-left)));
           g.drawLine(i, a, i+1, b);
         }
       }
@@ -84,6 +84,23 @@ abstract class DspComponent extends InstanceFactory {
     try {
       g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
       drawSymbol(g, kind, b.getX(), b.getY(), b.getWidth(), b.getHeight());
+    } finally { g.dispose(); }
+  }
+
+  static String hz(double f) {
+    double a = Math.abs(f);
+    return String.format(java.util.Locale.ROOT, "%.4g%s",
+        a >= 1e6 ? f/1e6 : a >= 1e3 ? f/1e3 : f,
+        a >= 1e6 ? "M" : a >= 1e3 ? "k" : "Hz");
+  }
+
+  void parameter(InstancePainter painter, String value, int y) {
+    var b = painter.getBounds();
+    var g = painter.getGraphics().create();
+    try {
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.setFont(FONT.deriveFont(8f));
+      GraphicsUtil.drawCenteredText(g, value, b.getX()+b.getWidth()/2, b.getY()+y);
     } finally { g.dispose(); }
   }
 
