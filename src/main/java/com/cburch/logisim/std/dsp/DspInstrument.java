@@ -68,6 +68,13 @@ public final class DspInstrument extends DspComponent {
     double[] spectrum;
     int next;
     Capture triggered;
+    int capturedPre;
+    long lastRefresh;
+    long total;
+    long triggerAt = -1;
+    long pendingAt = -1;
+    int pendingPre;
+    int pendingSize;
     int pending = -1;
     double previous = Double.NaN;
     String triggerConfig = "";
@@ -80,6 +87,7 @@ public final class DspInstrument extends DspComponent {
     synchronized void clear() {
       next = 0;
       count = 0;
+      total = 0; triggerAt = -1; pendingAt = -1; triggerConfig = "";
       spectrum = null;
       triggered = null;
       pending = -1;
@@ -101,6 +109,7 @@ public final class DspInstrument extends DspComponent {
       for(int i=0;i<6;i++) extra[i][next]=more[i];
       next = (next + 1) % N;
       count = Math.min(N, count + 1);
+      total++;
       if (fft && next % DspMath.FRAME_SIZE == 0) {
         spectrum = DspMath.spectrum(java.util.Arrays.copyOfRange(a, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), (dual ? java.util.Arrays.copyOfRange(b, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE) : new double[DspMath.FRAME_SIZE]), window == Window.HANN);
       }
@@ -109,7 +118,8 @@ public final class DspInstrument extends DspComponent {
     synchronized void trigger(Trigger mode, TriggerSource source, Edge edge, double level, int position, int samples, double x, double y, double[] more) {
       String config = mode + ":" + source + ":" + edge + ":" + level + ":" + position + ":" + samples;
       if (!config.equals(triggerConfig)) {
-        triggerConfig = config; triggered = null; pending = -1; previous = Double.NaN;
+        triggerConfig = config; pendingAt = -1; previous = Double.NaN;
+        if (mode == Trigger.SINGLE) { triggered = null; triggerAt = -1; }
       }
       double v = source == TriggerSource.A ? x : source == TriggerSource.B ? (dual ? y : Double.NaN) : more[source.ordinal()-2];
       int pre = (samples - 1) * position / 100;
@@ -117,20 +127,36 @@ public final class DspInstrument extends DspComponent {
           (edge == Edge.RISING ? previous < level && v >= level : previous > level && v <= level);
       previous = v;
       if (mode == Trigger.SINGLE && triggered != null) return;
-      if (pending < 0 && crossing && count >= pre + 1) pending = samples - 1 - pre;
-      else if (pending > 0) pending--;
-      if (pending == 0 && count >= samples) {
-        triggered = snapshot(samples);
-        pending = -1;
+      if (pendingAt < 0 && crossing && count >= pre + 1) {
+        pendingAt = total - 1; pendingPre = pre; pendingSize = samples;
+      }
+      if (pendingAt >= 0 && total - 1 >= pendingAt + pendingSize - 1 - pendingPre) {
+        triggerAt = pendingAt; capturedPre = pendingPre;
+        triggered = snapshot(pendingSize); pendingAt = -1;
       }
     }
 
+    synchronized Capture display(Trigger mode, int samples, int position) {
+      int pre = (samples-1)*position/100;
+      if (triggered != null) {
+        long start = triggerAt-pre;
+        if (start >= total-count && start+samples <= total)
+          return snapshotEnding(samples,start+samples);
+        if (triggered.a.length == samples && capturedPre == pre) return triggered;
+        if (mode != Trigger.AUTO) return triggered;
+      }
+      return mode == Trigger.AUTO ? snapshot(samples) : null;
+    }
+
     synchronized Capture snapshot(int limit) {
-      int length = Math.min(count, limit);
+      return snapshotEnding(Math.min(count,limit),total);
+    }
+
+    synchronized Capture snapshotEnding(int length, long end) {
       double[] sa = new double[length];
       double[] sb = new double[length];
       double[][] se = new double[6][length];
-      int start = (next - length + N) % N;
+      int start = (int)Math.floorMod(end-length,(long)N);
       for (int j = 0; j < length; j++) {
         int index = (start + j) % N;
         sa[j] = a[index];
@@ -270,7 +296,8 @@ public final class DspInstrument extends DspComponent {
           state.getAttributeValue(EDGE), state.getAttributeValue(LEVEL), state.getAttributeValue(POSITION),
           state.getAttributeValue(TIMEBASE), x, y, more);
       // The buffer remains independent of UI repaint rate.
-      if (data.next % 8 == 0 || data.count == 1) state.fireInvalidated();
+      long now = System.nanoTime();
+      if (now-data.lastRefresh >= 33_333_333L || data.count == 1) { data.lastRefresh=now; state.fireInvalidated(); }
     }
   }
 
@@ -293,8 +320,7 @@ public final class DspInstrument extends DspComponent {
       if (painter.getShowState() && painter.getCircuitState() != null
           && painter.getInstance() != null && painter.getData() instanceof Data data) {
         synchronized (data) {
-          capture = mode == Mode.SCOPE ? (data.triggered != null ? data.triggered :
-              painter.getAttributeValue(TRIGGER) == Trigger.AUTO ? data.snapshot(painter.getAttributeValue(TIMEBASE)) : null)
+          capture = mode == Mode.SCOPE ? data.display(painter.getAttributeValue(TRIGGER),painter.getAttributeValue(TIMEBASE),painter.getAttributeValue(POSITION))
               : data.snapshot(DspMath.FRAME_SIZE);
         }
       }
@@ -316,7 +342,7 @@ public final class DspInstrument extends DspComponent {
       } else if (mode == Mode.FFT) {
         paintFft(g, capture, rate);
       } else {
-        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE), painter.getAttributeValue(CHANNELS), painter.getAttributeValue(LAYOUT), painter.getAttributeValue(SELECT), painter.getAttributeValue(MASK));
+        paintScope(g, capture, rate, range, painter.getAttributeValue(TIMEBASE), painter.getAttributeValue(CHANNELS), painter.getAttributeValue(LAYOUT), painter.getAttributeValue(SELECT), painter.getAttributeValue(MASK), painter.getAttributeValue(POSITION));
         g.drawString(painter.getAttributeValue(LAYOUT).toString(),175,19);
         g.setColor(Color.YELLOW);
         int tx = 52 + 292 * painter.getAttributeValue(POSITION) / 100;
@@ -406,8 +432,9 @@ public final class DspInstrument extends DspComponent {
     }
   }
 
-  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples, int channels, Layout layout, int selected, int mask) {
+  private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples, int channels, Layout layout, int selected, int mask, int position) {
     int x=52,y=38,w=292,h=144;
+    int shown = c == null ? samples : Math.max(2,c.a.length);
     int visible=0;
     for(int i=0;i<channels;i++) if(layout==Layout.SINGLE ? i==selected-1 : (mask&(1<<i))!=0) visible++;
     int row=0;
@@ -419,12 +446,14 @@ public final class DspInstrument extends DspComponent {
       int yy=layout==Layout.STACKED ? y+row*h/visible:y;
       int hh=layout==Layout.STACKED ? (row+1)*h/visible-row*h/visible:h;
       if(layout==Layout.STACKED) grid(g,x,yy,w,hh,2);
-      if(c!=null) paintTrace(g,i==0?c.a:i==1?c.b:c.extra[i-2],range,x,yy,w,hh,samples,COLORS[i]);
+      if(c!=null) paintTrace(g,i==0?c.a:i==1?c.b:c.extra[i-2],range,x,yy,w,hh,shown,COLORS[i]);
       row++;
     }
     g.setColor(INK);
-    g.drawString("-"+fmt(1000*(samples-1)/rate)+" ms",x,209);
-    rightText(g,"0 ms",344,209);
+    int pre=(shown-1)*position/100;
+    g.drawString("-"+fmt(1000*pre/rate)+" ms",x,209);
+    rightText(g,"+"+fmt(1000*(shown-1-pre)/rate)+" ms",344,209);
+    if(c!=null && shown!=samples) g.drawString("WAIT "+samples,170,209);
     g.drawString("Samples "+(c==null?0:c.a.length),52,223);
     rightText(g,"Fs "+hz(rate),344,223);
   }
