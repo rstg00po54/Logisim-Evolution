@@ -109,6 +109,22 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
   private JButton resetButton;
   private JButton driveClockButton;
   private JButton freqButton;
+  private JLabel actualRate;
+  private long lastMeasure, lastTicks, lastProps;
+  private final javax.swing.Timer speedTimer = new javax.swing.Timer(1000,e -> measureSpeed());
+  @Override public void addNotify() { super.addNotify(); lastMeasure=0; speedTimer.start(); }
+  @Override public void removeNotify() { speedTimer.stop(); super.removeNotify(); }
+  private void measureSpeed() {
+    var sim=project.getSimulator(); if(sim==null || actualRate==null) return;
+    long now=System.nanoTime(), ticks=sim.getCompletedTicks(), props=sim.getCompletedPropagations();
+    if(lastMeasure!=0 && now>lastMeasure) {
+      double seconds=(now-lastMeasure)/1e9, hz=(ticks-lastTicks)/seconds, p=(props-lastProps)/seconds;
+      double target=sim.getTickFrequency();
+      actualRate.setText(String.format(java.util.Locale.ROOT,"Actual %.2f kHz",hz/1000));
+      actualRate.setToolTipText(String.format(java.util.Locale.ROOT,"%.0f ticks/s | %.0f propagation cycles/s | %.1f%% of target",hz,p,target>0?100*hz/target:0));
+    }
+    lastMeasure=now; lastTicks=ticks; lastProps=props;
+  }
   private JButton zoomButton;
 
   public UnifiedHeaderBar(Frame frame, Project project) {
@@ -303,6 +319,8 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     simPill.add(driveClockButton);
     simPill.add(tickHalfButton);
     simPill.add(freqButton);
+    actualRate = new JLabel("Actual --");
+    simPill.add(actualRate);
 
     centerPanel.add(simPill);
     add(centerPanel);
@@ -343,6 +361,7 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
 
   private void handleResponsiveLayout() {
     int w = getWidth();
+    if(actualRate!=null) actualRate.setVisible(w>=1050);
     if (w < 820) {
       simStatusLabel.setText(FontUtil.getDisplayableString(simStatusLabel.getFont(), ProjectExplorer.CURRENT_VIEW_SUFFIX_UNICODE, ProjectExplorer.CURRENT_VIEW_SUFFIX));
       freqButton.setText("");
