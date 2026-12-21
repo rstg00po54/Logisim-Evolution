@@ -25,13 +25,13 @@ public final class DspInstrument extends DspComponent {
   enum Window { HANN, RECTANGULAR }
 
   static final Attribute<Mode> MODE =
-      Attributes.forOption("mode", constantGetter("Display mode"), Mode.values());
+      Attributes.forOption("mode", constantGetter("显示模式"), Mode.values());
   static final Attribute<Window> WINDOW =
-      Attributes.forOption("window", constantGetter("FFT window"), Window.values());
+      Attributes.forOption("window", constantGetter("FFT 窗函数"), Window.values());
   static final Attribute<Integer> TIMEBASE = Attributes.forIntegerRange(
-      "timebase", constantGetter("Scope samples across screen"), 16, DspMath.FRAME_SIZE);
+      "timebase", constantGetter("屏幕采样点数"), 16, DspMath.FRAME_SIZE);
   static final Attribute<Double> RANGE =
-      Attributes.forDouble("range", constantGetter("Vertical / XY range (+/-)"));
+      Attributes.forDouble("range", constantGetter("垂直 / XY 量程 (±)"));
 
   private static final int N = DspMath.FRAME_SIZE;
   private static final int WIDTH = 360;
@@ -104,7 +104,7 @@ public final class DspInstrument extends DspComponent {
   }
 
   public DspInstrument() {
-    super(_ID, "Scope / FFT / IQ", "FFT", WIDTH, HEIGHT);
+    super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
     setAttributes(new Attribute<?>[] {MODE, SAMPLE_RATE, RANGE, WINDOW, TIMEBASE},
         new Object[] {Mode.SCOPE, 128000.0, 1.25, Window.HANN, 128});
     setPorts(new Port[] {
