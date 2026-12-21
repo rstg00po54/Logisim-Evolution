@@ -8,12 +8,10 @@ import static com.cburch.logisim.util.StringUtil.constantGetter;
 
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Attributes;
-import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
-import java.util.Locale;
 
 /** First-order IIR, matched-pole RC response, updated once per rising clock edge. */
 public final class DspLowPass extends DspComponent {
@@ -27,13 +25,13 @@ public final class DspLowPass extends DspComponent {
   }
 
   public DspLowPass() {
-    super(_ID, "Low-pass (RC / IIR)", "LP", 130, 70);
+    super(_ID, "Low-pass (RC / IIR)", "LP", 60, 40);
     setAttributes(new Attribute<?>[] {SAMPLE_RATE, CUTOFF}, new Object[] {128000.0, 5000.0});
     setPorts(new Port[] {
-        input(0, 20, "Input sample (float32)"),
-        control(0, 40, "Sample clock (rising edge)"),
-        control(0, 60, "Active-high reset (optional)"),
-        output(130, 30, "Filtered sample (float32)")
+        input(0, 10, "Input sample (float32)"),
+        control(0, 20, "Sample clock (rising edge)"),
+        control(0, 30, "Active-high reset (optional)"),
+        output(60, 20, "Filtered sample (float32)")
     });
   }
 
@@ -71,11 +69,7 @@ public final class DspLowPass extends DspComponent {
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    block(painter, "LOW PASS", String.format(Locale.ROOT, "fc %.5g Hz",
-        painter.getAttributeValue(CUTOFF)));
-    labelPort(painter, 0, "IN", Direction.EAST);
-    labelPort(painter, 1, "CLK", Direction.EAST);
-    labelPort(painter, 2, "RST", Direction.EAST);
-    labelPort(painter, 3, "OUT", Direction.WEST);
+    symbol(painter, "LP");
+    painter.drawPorts();
   }
 }
