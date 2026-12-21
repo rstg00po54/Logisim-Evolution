@@ -8,12 +8,10 @@ import static com.cburch.logisim.util.StringUtil.constantGetter;
 
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.Attributes;
-import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
-import java.util.Locale;
 
 /** Quadrature waveform generator with an explicitly clocked phase accumulator. */
 public final class DspSource extends DspComponent {
@@ -35,14 +33,14 @@ public final class DspSource extends DspComponent {
   }
 
   public DspSource() {
-    super(_ID, "Waveform / IQ Source", "IQ", 130, 70);
+    super(_ID, "Waveform / IQ Source", "IQ", 60, 40);
     setAttributes(new Attribute<?>[] {WAVE, SAMPLE_RATE, FREQUENCY, AMPLITUDE, PHASE, OFFSET},
         new Object[] {DspMath.Wave.SINE, 128000.0, 8000.0, 1.0, 0.0, 0.0});
     setPorts(new Port[] {
-        control(0, 30, "Sample clock (rising edge)"),
-        control(0, 50, "Active-high reset (optional)"),
-        output(130, 30, "I / cosine sample (float32)"),
-        output(130, 50, "Q / sine sample (float32)")
+        control(0, 10, "Sample clock (rising edge)"),
+        control(0, 30, "Active-high reset (optional)"),
+        output(60, 10, "I / cosine sample (float32)"),
+        output(60, 30, "Q / sine sample (float32)")
     });
   }
 
@@ -83,11 +81,7 @@ public final class DspSource extends DspComponent {
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    block(painter, "RF / IQ SOURCE", String.format(Locale.ROOT, "%s %.5g Hz",
-        painter.getAttributeValue(WAVE), painter.getAttributeValue(FREQUENCY)));
-    labelPort(painter, CLK, "CLK", Direction.EAST);
-    labelPort(painter, RST, "RST", Direction.EAST);
-    labelPort(painter, I, "I", Direction.WEST);
-    labelPort(painter, Q, "Q", Direction.WEST);
+    symbol(painter, "IQ");
+    painter.drawPorts();
   }
 }
