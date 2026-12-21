@@ -13,7 +13,7 @@ public final class DspMixer extends DspComponent {
   public static final String _ID = "DspMixer";
 
   public DspMixer() {
-    super(_ID, "RF Mixer (multiply)", "×", 40, 40);
+    super(_ID, "混频器", "×", 40, 40);
     setPorts(new Port[] {
         input(0, 10, "RF sample (float32)"),
         input(0, 30, "LO sample (float32)"),
@@ -36,6 +36,9 @@ public final class DspMixer extends DspComponent {
   @Override
   public void paintInstance(InstancePainter painter) {
     symbol(painter, "×");
-    painter.drawPorts();
+
+    labelPort(painter, 0, "RF", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 1, "LO", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 2, "OUT", com.cburch.logisim.data.Direction.WEST);
   }
 }
