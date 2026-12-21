@@ -196,7 +196,7 @@ public final class DspInstrument extends DspComponent {
       if (x >= 52 && x <= 344 && y >= 38 && y <= 182) {
         state.getAttributeSet().setValue(LEVEL, state.getAttributeValue(RANGE) * (1 - 2.0 * (y-38)/144));
         state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
-      } else if (y >= 202 && y <= 217 && x >= 52 && x <= 344) {
+      } else if (y >= 198 && y <= 211 && x >= 52 && x <= 344) {
         if (x < 110) {
           if (state.getData() instanceof Data d) d.clear();
         } else if (x < 165) {
@@ -345,8 +345,8 @@ public final class DspInstrument extends DspComponent {
         String[] buttons = {"ARM", "MODE", "T-", "T+", "EDGE"};
         int[] starts = {52,110,165,220,275,344};
         for (int i=0;i<buttons.length;i++) {
-          g.drawRect(starts[i],202,starts[i+1]-starts[i]-2,15);
-          g.drawString(buttons[i],starts[i]+5,213);
+          g.drawRect(starts[i],198,starts[i+1]-starts[i]-2,13);
+          g.drawString(buttons[i],starts[i]+5,208);
         }
       }
       g.setColor(INK);
@@ -475,9 +475,11 @@ public final class DspInstrument extends DspComponent {
       g.drawString(label,Math.max(x,Math.min(x+w-tw,xx-tw/2)),194);
     }
     g.setFont(FONT.deriveFont(10f));
-    g.drawString("Samples "+(c==null?0:c.a.length),52,223);
-    g.drawString(fmt(1000*(shown-1)/rate/4)+" ms/div",135,223);
-    rightText(g,"Fs "+hz(rate),344,223);
+    g.setFont(FONT.deriveFont(8f));
+    g.drawString("Samples "+(c==null?0:c.a.length),52,224);
+    g.drawString(fmt(1000*(shown-1)/rate/4)+" ms/div",155,224);
+    rightText(g,"Fs "+hz(rate),344,224);
+    g.setFont(FONT.deriveFont(10f));
   }
 
   private static void paintXy(Graphics2D g, Capture c, double range) {
