@@ -27,8 +27,8 @@ public final class DspInstrument extends DspComponent {
   enum Layout { OVERLAY, STACKED, SINGLE }
   static final Attribute<Layout> LAYOUT = Attributes.forOption("layout", constantGetter("通道布局"), Layout.values());
   static final Attribute<Integer> CHANNELS = Attributes.forIntegerRange("channels", constantGetter("通道数"), 1, 8);
-  static final Attribute<Integer> W = Attributes.forIntegerRange("width", constantGetter("宽度"), 360, 1920);
-  static final Attribute<Integer> H = Attributes.forIntegerRange("height", constantGetter("高度"), 230, 1080);
+  public static final Attribute<Integer> W = Attributes.forIntegerRange("width", constantGetter("宽度"), 360, 1920);
+  public static final Attribute<Integer> H = Attributes.forIntegerRange("height", constantGetter("高度"), 230, 1080);
   static final Attribute<Integer> SELECT = Attributes.forIntegerRange("selectedChannel", constantGetter("单独显示通道"), 1, 8);
   static final Attribute<Integer> MASK = Attributes.forIntegerRange("channelMask", constantGetter("通道显示掩码"), 0, 255);
   static final Color[] COLORS = {new Color(98,230,178),new Color(111,181,255),Color.YELLOW,Color.MAGENTA,Color.ORANGE,Color.CYAN,Color.PINK,Color.WHITE};
@@ -162,8 +162,8 @@ public final class DspInstrument extends DspComponent {
     @Override public void mouseDragged(InstanceState state, java.awt.event.MouseEvent e) {
       if(!resizing) return;
       var b=state.getInstance().getBounds();
-      state.getAttributeSet().setValue(W,Math.max(360,Math.min(1920,e.getX()-b.getX())));
-      state.getAttributeSet().setValue(H,Math.max(230,Math.min(1080,e.getY()-b.getY())));
+      state.getAttributeSet().setValue(W,Math.max(360,Math.min(1920,com.cburch.logisim.gui.main.Canvas.snapXToGrid(e.getX())-b.getX())));
+      state.getAttributeSet().setValue(H,Math.max(230,Math.min(1080,com.cburch.logisim.gui.main.Canvas.snapYToGrid(e.getY())-b.getY())));
       state.fireInvalidated();
     }
     @Override public void mouseReleased(InstanceState state, java.awt.event.MouseEvent e) {
