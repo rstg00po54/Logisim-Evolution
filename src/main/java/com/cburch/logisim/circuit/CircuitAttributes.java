@@ -142,6 +142,7 @@ public class CircuitAttributes extends AbstractAttributeSet {
     destination.setValue(APPEARANCE_ATTR, source.getValue(APPEARANCE_ATTR));
     destination.setValue(
         NAMED_CIRCUIT_BOX_FIXED_SIZE, source.getValue(NAMED_CIRCUIT_BOX_FIXED_SIZE));
+    destination.setValue(DSP_SAMPLE_RATE, source.getValue(DSP_SAMPLE_RATE));
     destination.setValue(SIMULATION_FREQUENCY, source.getValue(SIMULATION_FREQUENCY));
     destination.setValue(DOWNLOAD_FREQUENCY, source.getValue(DOWNLOAD_FREQUENCY));
     destination.setValue(DOWNLOAD_BOARD, source.getValue(DOWNLOAD_BOARD));
@@ -183,6 +184,8 @@ public class CircuitAttributes extends AbstractAttributeSet {
           "appearance",
           S.getter("circuitAppearanceAttr"),
           new AttributeOption[] {APPEAR_CLASSIC, APPEAR_FPGA, APPEAR_EVOLUTION, APPEAR_CUSTOM});
+  public static final Attribute<Double> DSP_SAMPLE_RATE =
+      Attributes.forDouble("dspSampleRate", com.cburch.logisim.util.StringUtil.constantGetter("DSP 统一采样率 (Hz)"));
   public static final Attribute<Double> SIMULATION_FREQUENCY =
       Attributes.forDouble("simulationFrequency");
   public static final Attribute<Double> DOWNLOAD_FREQUENCY =
@@ -198,13 +201,14 @@ public class CircuitAttributes extends AbstractAttributeSet {
     CIRCUIT_LABEL_FONT_ATTR,
     APPEARANCE_ATTR,
     NAMED_CIRCUIT_BOX_FIXED_SIZE,
+    DSP_SAMPLE_RATE,
     SIMULATION_FREQUENCY,
     DOWNLOAD_FREQUENCY,
     DOWNLOAD_BOARD
   };
 
   private static final Object[] STATIC_DEFAULTS = {
-    "", "", Direction.EAST, StdAttr.DEFAULT_LABEL_FONT, APPEAR_CLASSIC, false, -1d, -1d, ""
+    "", "", Direction.EAST, StdAttr.DEFAULT_LABEL_FONT, APPEAR_CLASSIC, false, 1000000d, -1d, -1d, ""
   };
 
   private static final List<Attribute<?>> INSTANCE_ATTRS =
