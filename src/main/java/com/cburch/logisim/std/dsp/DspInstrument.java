@@ -196,7 +196,7 @@ public final class DspInstrument extends DspComponent {
       if (x >= 52 && x <= 344 && y >= 38 && y <= 182) {
         state.getAttributeSet().setValue(LEVEL, state.getAttributeValue(RANGE) * (1 - 2.0 * (y-38)/144));
         state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
-      } else if (y >= 186 && y <= 201 && x >= 52 && x <= 344) {
+      } else if (y >= 202 && y <= 217 && x >= 52 && x <= 344) {
         if (x < 110) {
           if (state.getData() instanceof Data d) d.clear();
         } else if (x < 165) {
@@ -345,8 +345,8 @@ public final class DspInstrument extends DspComponent {
         String[] buttons = {"ARM", "MODE", "T-", "T+", "EDGE"};
         int[] starts = {52,110,165,220,275,344};
         for (int i=0;i<buttons.length;i++) {
-          g.drawRect(starts[i],186,starts[i+1]-starts[i]-2,15);
-          g.drawString(buttons[i],starts[i]+5,197);
+          g.drawRect(starts[i],202,starts[i+1]-starts[i]-2,15);
+          g.drawString(buttons[i],starts[i]+5,213);
         }
       }
       g.setColor(INK);
@@ -423,26 +423,48 @@ public final class DspInstrument extends DspComponent {
     }
   }
 
+  private static void scopeGrid(Graphics2D g,int x,int y,int w,int h,int rows) {
+    g.setColor(GRID);
+    for(int j=1;j<20;j++) {
+      int xx=x+j*w/20;
+      g.setColor(j%5==0?GRID:new Color(GRID.getRed(),GRID.getGreen(),GRID.getBlue(),65));
+      g.drawLine(xx,y,xx,y+h);
+    }
+    for(int j=1;j<rows*5;j++) {
+      int yy=y+j*h/(rows*5);
+      g.setColor(j%5==0?GRID:new Color(GRID.getRed(),GRID.getGreen(),GRID.getBlue(),65));
+      g.drawLine(x,yy,x+w,yy);
+    }
+    g.setColor(INK); g.drawRect(x,y,w,h);
+  }
+
   private static void paintScope(Graphics2D g, Capture c, double rate, double range, int samples, int channels, Layout layout, int selected, int mask) {
     int x=52,y=38,w=292,h=144;
     int shown=c==null?samples:Math.max(2,c.a.length);
     int visible=0;
     for(int i=0;i<channels;i++) if(layout==Layout.SINGLE ? i==selected-1 : (mask&(1<<i))!=0) visible++;
     int row=0;
-    if(layout!=Layout.STACKED || visible==0) grid(g,x,y,w,h,4);
+    if(layout!=Layout.STACKED || visible==0) scopeGrid(g,x,y,w,h,4);
     for(int i=0;i<channels;i++) {
       boolean show=layout==Layout.SINGLE ? i==selected-1 : (mask&(1<<i))!=0;
       g.setColor(show?COLORS[i]:GRID); g.drawString("CH"+(i+1),52+i*36,33);
       if(!show) continue;
       int yy=layout==Layout.STACKED ? y+row*h/visible:y;
       int hh=layout==Layout.STACKED ? (row+1)*h/visible-row*h/visible:h;
-      if(layout==Layout.STACKED) grid(g,x,yy,w,hh,2);
+      if(layout==Layout.STACKED) scopeGrid(g,x,yy,w,hh,visible==1?4:2);
       if(c!=null) paintTrace(g,i==0?c.a:i==1?c.b:c.extra[i-2],range,x,yy,w,hh,shown,COLORS[i]);
       row++;
     }
     g.setColor(INK);
-    g.drawString("-"+fmt(1000*(shown-1)/rate)+" ms",x,209);
-    rightText(g,"0 ms",344,209);
+    g.setFont(FONT.deriveFont(8f));
+    double span=1000*(shown-1)/rate;
+    for(int j=0;j<=4;j++) {
+      int xx=x+j*w/4;
+      String label=fmt(span*(j/4.0-1))+" ms";
+      int tw=g.getFontMetrics().stringWidth(label);
+      g.drawString(label,Math.max(x,Math.min(x+w-tw,xx-tw/2)),194);
+    }
+    g.setFont(FONT.deriveFont(10f));
     g.drawString("Samples "+(c==null?0:c.a.length),52,223);
     g.drawString(fmt(1000*(shown-1)/rate/4)+" ms/div",135,223);
     rightText(g,"Fs "+hz(rate),344,223);
