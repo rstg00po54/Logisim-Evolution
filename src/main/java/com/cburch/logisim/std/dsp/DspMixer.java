@@ -4,7 +4,6 @@
  */
 package com.cburch.logisim.std.dsp;
 
-import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
@@ -14,11 +13,11 @@ public final class DspMixer extends DspComponent {
   public static final String _ID = "DspMixer";
 
   public DspMixer() {
-    super(_ID, "RF Mixer (multiply)", "×", 100, 60);
+    super(_ID, "RF Mixer (multiply)", "×", 40, 40);
     setPorts(new Port[] {
-        input(0, 20, "RF sample (float32)"),
-        input(0, 40, "LO sample (float32)"),
-        output(100, 30, "RF × LO (float32)")
+        input(0, 10, "RF sample (float32)"),
+        input(0, 30, "LO sample (float32)"),
+        output(40, 20, "RF × LO (float32)")
     });
   }
 
@@ -36,9 +35,7 @@ public final class DspMixer extends DspComponent {
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    block(painter, "MIXER", "RF × LO");
-    labelPort(painter, 0, "RF", Direction.EAST);
-    labelPort(painter, 1, "LO", Direction.EAST);
-    labelPort(painter, 2, "OUT", Direction.WEST);
+    symbol(painter, "×");
+    painter.drawPorts();
   }
 }
