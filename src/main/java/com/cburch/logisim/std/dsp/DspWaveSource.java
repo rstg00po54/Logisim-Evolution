@@ -33,8 +33,8 @@ public final class DspWaveSource extends DspComponent {
 
   public DspWaveSource() {
     super(_ID, "波形发生器", "WAVE", 60, 40);
-    setAttributes(new Attribute<?>[] {WAVE, SAMPLE_RATE, FREQUENCY, AMPLITUDE, PHASE, OFFSET},
-        new Object[] {DspMath.Wave.SINE, 128000.0, 8000.0, 1.0, 0.0, 0.0});
+    setAttributes(new Attribute<?>[] {WAVE, FREQUENCY, AMPLITUDE, PHASE, OFFSET},
+        new Object[] {DspMath.Wave.SINE, 8000.0, 1.0, 0.0, 0.0});
     setPorts(new Port[] {
         control(0, 10, "Sample clock (rising edge)"),
         control(0, 30, "Active-high reset (optional)"),
@@ -53,7 +53,7 @@ public final class DspWaveSource extends DspComponent {
     var rst = reset(state, RST);
     boolean edge = data.rising(clk);
     double step = DspMath.phaseStep(state.getAttributeValue(FREQUENCY),
-        state.getAttributeValue(SAMPLE_RATE));
+        sampleRate(state));
     double phase = state.getAttributeValue(PHASE);
     double amp = state.getAttributeValue(AMPLITUDE);
     double offset = state.getAttributeValue(OFFSET);
