@@ -17,7 +17,7 @@ import com.cburch.logisim.instance.Port;
 public final class DspLowPass extends DspComponent {
   public static final String _ID = "DspLowPass";
   public static final Attribute<Double> CUTOFF =
-      Attributes.forDouble("cutoff", constantGetter("Pole frequency (Hz)"));
+      Attributes.forDouble("cutoff", constantGetter("截止频率 (Hz)"));
 
   private static final class Data extends ClockedData {
     double y;
@@ -25,7 +25,7 @@ public final class DspLowPass extends DspComponent {
   }
 
   public DspLowPass() {
-    super(_ID, "Low-pass (RC / IIR)", "LP", 60, 40);
+    super(_ID, "低通滤波器", "LP", 60, 40);
     setAttributes(new Attribute<?>[] {SAMPLE_RATE, CUTOFF}, new Object[] {128000.0, 5000.0});
     setPorts(new Port[] {
         input(0, 10, "Input sample (float32)"),
@@ -70,6 +70,10 @@ public final class DspLowPass extends DspComponent {
   @Override
   public void paintInstance(InstancePainter painter) {
     symbol(painter, "LP");
-    painter.drawPorts();
+    parameter(painter, "fc " + hz(painter.getAttributeValue(CUTOFF)), 35);
+    labelPort(painter, 0, "IN", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 1, "CLK", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 2, "RST", com.cburch.logisim.data.Direction.EAST);
+    labelPort(painter, 3, "OUT", com.cburch.logisim.data.Direction.WEST);
   }
 }
