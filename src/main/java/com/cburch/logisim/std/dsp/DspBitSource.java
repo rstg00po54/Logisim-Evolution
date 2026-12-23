@@ -94,7 +94,7 @@ public final class DspBitSource extends DspComponent implements TickAware {
     boolean bit = pattern.charAt(data.index) == '1';
     state.setPort(1, bit ? Value.TRUE : Value.FALSE, 1);
     state.setPort(2, encode(bit ? 1 : 0), 1);
-    if (changed || data.sample == 0 || rst == Value.TRUE) state.fireInvalidated();
+    // Simulator tick repaint handles the display; do not invalidate from propagation.
   }
 
   @Override
