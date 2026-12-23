@@ -3,162 +3,199 @@
   <lib name="0" desc="#Wiring" />
   <lib name="8" desc="#Base" />
   <lib name="E" desc="#RF-DSP" />
-  <lib name="D" desc="#FPArithmetic" />
   <main name="RF_Mixing" />
   <options />
   <circuit name="RF_Mixing">
-    <comp lib="0" name="Clock" loc="(100,60)" />
-    <comp lib="0" name="Tunnel" loc="(140,60)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
-      <a name="facing" val="west" />
+    <a name="dspSampleRate" val="1000000.0" />
+    <comp lib="E" name="DspSource" loc="(160,80)">
+      <a name="frequency" val="81000.0" />
     </comp>
-    <wire from="(140,60)" to="(100,60)" />
-    <comp lib="E" name="DspSource" loc="(160,100)">
-      <a name="frequency" val="8000.0" />
-    </comp>
-    <comp lib="0" name="Tunnel" loc="(120,130)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
-      <a name="facing" val="east" />
-    </comp>
-    <wire from="(120,130)" to="(160,130)" />
-    <comp lib="0" name="Tunnel" loc="(330,130)">
-      <a name="label" val="RF_I" />
+    <comp lib="0" name="Tunnel" loc="(260,90)">
+      <a name="label" val="RF" />
       <a name="width" val="32" />
       <a name="facing" val="west" />
     </comp>
-    <wire from="(330,130)" to="(290,130)" />
-    <comp lib="0" name="Tunnel" loc="(330,150)">
-      <a name="label" val="RF_Q" />
-      <a name="width" val="32" />
-      <a name="facing" val="west" />
+    <wire from="(220,90)" to="(260,90)" />
+    <comp lib="E" name="DspSource" loc="(160,180)">
+      <a name="frequency" val="80000.0" />
     </comp>
-    <wire from="(330,150)" to="(290,150)" />
-    <comp lib="E" name="DspSource" loc="(160,220)">
-      <a name="frequency" val="12000.0" />
-    </comp>
-    <comp lib="0" name="Tunnel" loc="(120,250)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
-      <a name="facing" val="east" />
-    </comp>
-    <wire from="(120,250)" to="(160,250)" />
-    <comp lib="0" name="Tunnel" loc="(330,250)">
+    <comp lib="0" name="Tunnel" loc="(260,190)">
       <a name="label" val="LO_I" />
       <a name="width" val="32" />
       <a name="facing" val="west" />
     </comp>
-    <wire from="(330,250)" to="(290,250)" />
-    <comp lib="E" name="DspMixer" loc="(500,100)" />
-    <comp lib="0" name="Tunnel" loc="(460,120)">
-      <a name="label" val="RF_I" />
+    <wire from="(220,190)" to="(260,190)" />
+    <comp lib="0" name="Tunnel" loc="(260,210)">
+      <a name="label" val="LO_Q" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(220,210)" to="(260,210)" />
+    <comp lib="E" name="DspMixer" loc="(460,80)" />
+    <comp lib="0" name="Tunnel" loc="(420,90)">
+      <a name="label" val="RF" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(460,120)" to="(500,120)" />
-    <comp lib="0" name="Tunnel" loc="(460,140)">
+    <wire from="(460,90)" to="(420,90)" />
+    <comp lib="0" name="Tunnel" loc="(420,110)">
       <a name="label" val="LO_I" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(460,140)" to="(500,140)" />
-    <comp lib="0" name="Tunnel" loc="(640,130)">
-      <a name="label" val="MIXED" />
+    <wire from="(460,110)" to="(420,110)" />
+    <comp lib="0" name="Tunnel" loc="(540,100)">
+      <a name="label" val="MIX_I" />
       <a name="width" val="32" />
       <a name="facing" val="west" />
     </comp>
-    <wire from="(640,130)" to="(600,130)" />
-    <comp lib="E" name="DspLowPass" loc="(500,220)" />
-    <comp lib="0" name="Tunnel" loc="(460,240)">
-      <a name="label" val="MIXED" />
+    <wire from="(500,100)" to="(540,100)" />
+    <comp lib="E" name="DspMixer" loc="(460,180)" />
+    <comp lib="0" name="Tunnel" loc="(420,190)">
+      <a name="label" val="RF" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(460,240)" to="(500,240)" />
-    <comp lib="0" name="Tunnel" loc="(460,260)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
+    <wire from="(460,190)" to="(420,190)" />
+    <comp lib="0" name="Tunnel" loc="(420,210)">
+      <a name="label" val="LO_Q" />
+      <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(460,260)" to="(500,260)" />
-    <comp lib="0" name="Tunnel" loc="(670,250)">
-      <a name="label" val="FILTERED" />
+    <wire from="(460,210)" to="(420,210)" />
+    <comp lib="0" name="Tunnel" loc="(540,200)">
+      <a name="label" val="MIX_Q" />
       <a name="width" val="32" />
       <a name="facing" val="west" />
     </comp>
-    <wire from="(670,250)" to="(630,250)" />
+    <wire from="(500,200)" to="(540,200)" />
+    <comp lib="E" name="DspLowPass" loc="(740,80)">
+      <a name="cutoff" val="2000.0" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(700,90)">
+      <a name="label" val="MIX_I" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(740,90)" to="(700,90)" />
+    <comp lib="0" name="Tunnel" loc="(840,100)">
+      <a name="label" val="RX_I" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(800,100)" to="(840,100)" />
+    <comp lib="E" name="DspLowPass" loc="(740,180)">
+      <a name="cutoff" val="2000.0" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(700,190)">
+      <a name="label" val="MIX_Q" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(740,190)" to="(700,190)" />
+    <comp lib="0" name="Tunnel" loc="(840,200)">
+      <a name="label" val="RX_Q" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(800,200)" to="(840,200)" />
     <comp lib="E" name="DspInstrument" loc="(160,350)">
-      <a name="mode" val="FFT" />
-    </comp>
-    <comp lib="0" name="Tunnel" loc="(120,410)">
-      <a name="label" val="MIXED" />
-      <a name="width" val="32" />
-      <a name="facing" val="east" />
-    </comp>
-    <wire from="(120,410)" to="(160,410)" />
-    <comp lib="0" name="Tunnel" loc="(120,500)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
-      <a name="facing" val="east" />
-    </comp>
-    <wire from="(120,500)" to="(160,500)" />
-    <comp lib="E" name="DspInstrument" loc="(700,350)">
-      <a name="mode" val="FFT" />
-    </comp>
-    <comp lib="0" name="Tunnel" loc="(660,410)">
-      <a name="label" val="FILTERED" />
-      <a name="width" val="32" />
-      <a name="facing" val="east" />
-    </comp>
-    <wire from="(660,410)" to="(700,410)" />
-    <comp lib="0" name="Tunnel" loc="(660,500)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
-      <a name="facing" val="east" />
-    </comp>
-    <wire from="(660,500)" to="(700,500)" />
-    <comp lib="E" name="DspInstrument" loc="(160,630)">
       <a name="mode" val="SCOPE" />
+      <a name="channels" val="4" />
+      <a name="width" val="480" />
+      <a name="height" val="320" />
+      <a name="timebase" val="2048" />
+      <a name="range" val="1.25" />
+      <a name="layout" val="STACKED" />
+      <a name="channelMask" val="15" />
+      <a name="trigger" val="AUTO" />
     </comp>
-    <comp lib="0" name="Tunnel" loc="(120,690)">
-      <a name="label" val="MIXED" />
+    <comp lib="0" name="Tunnel" loc="(120,370)">
+      <a name="label" val="RF" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(120,690)" to="(160,690)" />
-    <comp lib="0" name="Tunnel" loc="(120,730)">
-      <a name="label" val="FILTERED" />
+    <wire from="(160,370)" to="(120,370)" />
+    <comp lib="0" name="Tunnel" loc="(120,390)">
+      <a name="label" val="MIX_I" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(120,730)" to="(160,730)" />
-    <comp lib="0" name="Tunnel" loc="(120,780)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
+    <wire from="(160,390)" to="(120,390)" />
+    <comp lib="0" name="Tunnel" loc="(120,410)">
+      <a name="label" val="RX_I" />
+      <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(120,780)" to="(160,780)" />
-    <comp lib="E" name="DspInstrument" loc="(700,630)">
+    <wire from="(160,410)" to="(120,410)" />
+    <comp lib="0" name="Tunnel" loc="(120,430)">
+      <a name="label" val="RX_Q" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,430)" to="(120,430)" />
+    <comp lib="E" name="DspInstrument" loc="(740,350)">
       <a name="mode" val="XY" />
+      <a name="channels" val="2" />
+      <a name="width" val="480" />
+      <a name="height" val="320" />
+      <a name="timebase" val="2048" />
+      <a name="range" val="0.75" />
+      <a name="layout" val="OVERLAY" />
+      <a name="channelMask" val="3" />
+      <a name="trigger" val="AUTO" />
     </comp>
-    <comp lib="0" name="Tunnel" loc="(660,690)">
-      <a name="label" val="RF_I" />
+    <comp lib="0" name="Tunnel" loc="(700,370)">
+      <a name="label" val="RX_I" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(660,690)" to="(700,690)" />
-    <comp lib="0" name="Tunnel" loc="(660,730)">
-      <a name="label" val="RF_Q" />
+    <wire from="(740,370)" to="(700,370)" />
+    <comp lib="0" name="Tunnel" loc="(700,390)">
+      <a name="label" val="RX_Q" />
       <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(660,730)" to="(700,730)" />
-    <comp lib="0" name="Tunnel" loc="(660,780)">
-      <a name="label" val="SAMPLE_CLK" />
-      <a name="width" val="1" />
+    <wire from="(740,390)" to="(700,390)" />
+    <comp lib="E" name="DspInstrument" loc="(160,740)">
+      <a name="mode" val="FFT" />
+      <a name="channels" val="2" />
+      <a name="width" val="480" />
+      <a name="height" val="320" />
+      <a name="timebase" val="2048" />
+      <a name="range" val="1.25" />
+      <a name="layout" val="OVERLAY" />
+      <a name="channelMask" val="1" />
+      <a name="trigger" val="AUTO" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(120,760)">
+      <a name="label" val="MIX_I" />
+      <a name="width" val="32" />
       <a name="facing" val="east" />
     </comp>
-    <wire from="(660,780)" to="(700,780)" />
+    <wire from="(160,760)" to="(120,760)" />
+    <comp lib="E" name="DspInstrument" loc="(740,740)">
+      <a name="mode" val="FFT" />
+      <a name="channels" val="2" />
+      <a name="width" val="480" />
+      <a name="height" val="320" />
+      <a name="timebase" val="2048" />
+      <a name="range" val="1.25" />
+      <a name="layout" val="OVERLAY" />
+      <a name="channelMask" val="3" />
+      <a name="trigger" val="AUTO" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(700,760)">
+      <a name="label" val="RX_I" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(740,760)" to="(700,760)" />
+    <comp lib="0" name="Tunnel" loc="(700,780)">
+      <a name="label" val="RX_Q" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(740,780)" to="(700,780)" />
   </circuit>
 </project>

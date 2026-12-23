@@ -9,14 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.cburch.logisim.circuit.CircuitState;
-import com.cburch.logisim.comp.Component;
-import com.cburch.logisim.comp.ComponentDrawContext;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.file.Loader;
 import com.cburch.logisim.file.LogisimFile;
 import com.cburch.logisim.proj.Project;
-import java.awt.Color;
-import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -24,54 +20,77 @@ import org.junit.jupiter.api.Test;
 
 class DspCircuitTest {
   @Test
-  void exampleRunsThroughRealCircuitPropagatorAndRoundTrips() throws Exception {
+  void mixingUsesBothQuadratureOutputsAndRoundTrips() throws Exception {
     var loader = new Loader(null);
     var file = loader.openLogisimFile(new File("examples/dsp/rf-mixing.circ"));
     assertNotNull(file);
-    assertEquals(4, file.getLibrary(DspLibrary._ID).getTools().size());
+    assertEquals(11, file.getLibrary(DspLibrary._ID).getTools().size());
     var circuit = file.getMainCircuit();
     var project = new Project(file);
     try {
-      var state = CircuitState.createRootState(project, circuit, Thread.currentThread());
-      var propagator = state.getPropagator();
-      propagator.propagate();
-      for (int n = 0; n < 2 * DspMath.FRAME_SIZE + 8; n++) {
-        propagator.toggleClocks();
-        propagator.propagate();
+      var state = run(project, file, 10000);
+      var xy = capture(state, 740, 350, 2048);
+      assertTrue(xy.dual());
+      assertEquals(2048, xy.a().length);
+      double i2 = 0, q2 = 0, cross = 0;
+      for (int j = 0; j < xy.a().length; j++) {
+        assertTrue(Double.isFinite(xy.a()[j]));
+        assertTrue(Double.isFinite(xy.b()[j]));
+        i2 += xy.a()[j] * xy.a()[j];
+        q2 += xy.b()[j] * xy.b()[j];
+        cross += xy.a()[j] * xy.b()[j];
       }
-      var raw = capture(state, 160, 350);
-      var filtered = capture(state, 700, 350);
-      var iq = capture(state, 700, 630);
-      assertEquals(DspMath.FRAME_SIZE, raw.a().length);
-      assertNotNull(raw.spectrum());
-      assertNotNull(filtered.spectrum());
-      int dc = DspMath.FRAME_SIZE / 2;
-      assertEquals(0.25, raw.spectrum()[dc + 16], 1e-5);
-      assertEquals(0.25, raw.spectrum()[dc + 80], 1e-5);
-      assertTrue(filtered.spectrum()[dc + 16] > filtered.spectrum()[dc + 80] * 2.5);
-      assertTrue(iq.dual());
-      for (int j = 0; j < iq.a().length; j++) {
-        assertEquals(1, Math.hypot(iq.a()[j], iq.b()[j]), 1e-5);
-      }
-      var image = new BufferedImage(1100, 900, BufferedImage.TYPE_INT_RGB);
-      var graphics = image.createGraphics();
-      try {
-        graphics.setColor(Color.WHITE);
-        graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
-        circuit.draw(new ComponentDrawContext(null, circuit, state, graphics, graphics), null);
-      } finally {
-        graphics.dispose();
-      }
-      assertEquals(new Color(11, 23, 29).getRGB(), image.getRGB(165, 355));
+      assertTrue(i2 > 100 && q2 > 100);
+      assertTrue(Math.abs(cross) / Math.sqrt(i2 * q2) < .15);
+      assertTrue(i2 / q2 > .8 && i2 / q2 < 1.2);
+      var fft = capture(state, 160, 740, 2048);
+      assertNotNull(fft.spectrum());
       var clone = state.cloneAsNewRootState(Thread.currentThread());
-      var copy = capture(clone, 160, 350);
-      assertEquals(raw.spectrum()[dc + 16], copy.spectrum()[dc + 16], 1e-10);
+      var copy = capture(clone, 740, 350, 2048);
+      assertEquals(xy.a()[2047], copy.a()[2047], 0);
       var output = new ByteArrayOutputStream();
       file.write(output, loader);
-      LogisimFile reloaded = LogisimFile.load(
+      var reloaded = LogisimFile.load(
           new ByteArrayInputStream(output.toByteArray()), new Loader(null));
       assertEquals(circuit.getNonWires().size(), reloaded.getMainCircuit().getNonWires().size());
       assertNotNull(reloaded.getLibrary(DspLibrary._ID));
+    } finally {
+      project.getSimulator().shutDown();
+    }
+  }
+
+  @Test
+  void genericBitSourceMuxMappingAndThresholdRunInCircuit() throws Exception {
+    var file = new Loader(null).openLogisimFile(new File("examples/dsp/data-switch.circ"));
+    var project = new Project(file);
+    try {
+      var state = run(project, file, 10000);
+      var scope = capture(state, 160, 360, 4096);
+      assertEquals(4096, scope.a().length);
+      int zeros = 0, ones = 0, checked = 0;
+      for (int j = 2; j < scope.a().length; j++) {
+        double bit = scope.a()[j];
+        assertTrue(bit == 0 || bit == 1);
+        if (bit == 0) zeros++; else ones++;
+        // Ignore the transition sample: port events may cross one sample boundary.
+        if (bit != scope.a()[j - 1] || bit != scope.a()[j - 2]) continue;
+        double w0 = scope.b()[j];
+        double w1 = scope.extra()[0][j];
+        double selected = scope.extra()[1][j];
+        double level = scope.extra()[2][j];
+        double comparator = scope.extra()[3][j];
+        assertEquals(bit == 0 ? w0 : w1, selected, 1e-6);
+        assertEquals(bit == 0 ? -.75 : .75, level, 1e-6);
+        if (Math.abs(selected) > 1e-6) {
+          assertEquals(selected >= 0 ? 1 : 0, comparator, 1e-6);
+        }
+        checked++;
+      }
+      assertTrue(zeros > 1000 && ones > 1000 && checked > 4000);
+      assertNotNull(capture(state, 850, 360, 512).spectrum());
+      var output = new ByteArrayOutputStream();
+      file.write(output, new Loader(null));
+      assertNotNull(LogisimFile.load(new ByteArrayInputStream(output.toByteArray()), new Loader(null)));
     } finally {
       project.getSimulator().shutDown();
     }
@@ -85,13 +104,24 @@ class DspCircuitTest {
     assertTrue(file.getMainCircuit().getNonWires().size() > 10);
   }
 
-  private static DspInstrument.Capture capture(CircuitState state, int x, int y) {
-    Component component = state.getCircuit().getNonWires()
-        .stream().filter(c -> c.getLocation().equals(Location.create(x, y, true))
+  private static CircuitState run(Project project, LogisimFile file, int ticks) {
+    var state = CircuitState.createRootState(project, file.getMainCircuit(), Thread.currentThread());
+    var propagator = state.getPropagator();
+    propagator.propagate();
+    for (int n = 0; n < ticks; n++) {
+      propagator.toggleClocks();
+      propagator.propagate();
+    }
+    return state;
+  }
+
+  private static DspInstrument.Capture capture(CircuitState state, int x, int y, int length) {
+    var component = state.getCircuit().getNonWires().stream()
+        .filter(c -> c.getLocation().equals(Location.create(x, y, true))
             && c.getFactory() instanceof DspInstrument)
         .findFirst().orElseThrow();
     var data = (DspInstrument.Data) state.getData(component);
     assertNotNull(data);
-    return data.snapshot();
+    return data.snapshot(length);
   }
 }

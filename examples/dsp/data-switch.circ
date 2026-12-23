@@ -1,0 +1,168 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<project source="5.2.0dev" version="1.0">
+  <lib name="0" desc="#Wiring" />
+  <lib name="8" desc="#Base" />
+  <lib name="E" desc="#RF-DSP" />
+  <main name="Data_Switch" />
+  <options />
+  <circuit name="Data_Switch">
+    <a name="dspSampleRate" val="1000000.0" />
+    <comp lib="E" name="DspWaveSource" loc="(160,70)">
+      <a name="frequency" val="20000.0" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(260,90)">
+      <a name="label" val="WAVE_0" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(220,90)" to="(260,90)" />
+    <comp lib="E" name="DspWaveSource" loc="(160,150)">
+      <a name="frequency" val="40000.0" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(260,170)">
+      <a name="label" val="WAVE_1" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(220,170)" to="(260,170)" />
+    <comp lib="E" name="DspBitSource" loc="(160,230)">
+      <a name="pattern" val="10110010" />
+      <a name="samplesPerBit" val="512" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(300,240)">
+      <a name="label" val="DATA" />
+      <a name="width" val="1" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(260,240)" to="(300,240)" />
+    <comp lib="0" name="Tunnel" loc="(300,260)">
+      <a name="label" val="DATA_MON" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(260,260)" to="(300,260)" />
+    <comp lib="E" name="DspSampleMux" loc="(480,70)" />
+    <comp lib="0" name="Tunnel" loc="(440,80)">
+      <a name="label" val="WAVE_0" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(480,80)" to="(440,80)" />
+    <comp lib="0" name="Tunnel" loc="(440,100)">
+      <a name="label" val="WAVE_1" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(480,100)" to="(440,100)" />
+    <comp lib="0" name="Tunnel" loc="(440,120)">
+      <a name="label" val="DATA" />
+      <a name="width" val="1" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(480,120)" to="(440,120)" />
+    <comp lib="0" name="Tunnel" loc="(620,100)">
+      <a name="label" val="SELECTED" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(580,100)" to="(620,100)" />
+    <comp lib="E" name="DspBitToSample" loc="(480,190)">
+      <a name="zeroLevel" val="-0.75" />
+      <a name="oneLevel" val="0.75" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(440,210)">
+      <a name="label" val="DATA" />
+      <a name="width" val="1" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(480,210)" to="(440,210)" />
+    <comp lib="0" name="Tunnel" loc="(620,210)">
+      <a name="label" val="LEVEL" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(580,210)" to="(620,210)" />
+    <comp lib="E" name="DspThreshold" loc="(810,70)">
+      <a name="threshold" val="0.0" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(770,90)">
+      <a name="label" val="SELECTED" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(810,90)" to="(770,90)" />
+    <comp lib="0" name="Tunnel" loc="(950,80)">
+      <a name="label" val="COMPARE_BIT" />
+      <a name="width" val="1" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(910,80)" to="(950,80)" />
+    <comp lib="0" name="Tunnel" loc="(950,100)">
+      <a name="label" val="COMPARE_MON" />
+      <a name="width" val="32" />
+      <a name="facing" val="west" />
+    </comp>
+    <wire from="(910,100)" to="(950,100)" />
+    <comp lib="E" name="DspInstrument" loc="(160,360)">
+      <a name="mode" val="SCOPE" />
+      <a name="channels" val="6" />
+      <a name="width" val="600" />
+      <a name="height" val="420" />
+      <a name="timebase" val="2048" />
+      <a name="range" val="1.25" />
+      <a name="layout" val="STACKED" />
+      <a name="channelMask" val="63" />
+      <a name="trigger" val="AUTO" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(120,380)">
+      <a name="label" val="DATA_MON" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,380)" to="(120,380)" />
+    <comp lib="0" name="Tunnel" loc="(120,400)">
+      <a name="label" val="WAVE_0" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,400)" to="(120,400)" />
+    <comp lib="0" name="Tunnel" loc="(120,420)">
+      <a name="label" val="WAVE_1" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,420)" to="(120,420)" />
+    <comp lib="0" name="Tunnel" loc="(120,440)">
+      <a name="label" val="SELECTED" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,440)" to="(120,440)" />
+    <comp lib="0" name="Tunnel" loc="(120,460)">
+      <a name="label" val="LEVEL" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,460)" to="(120,460)" />
+    <comp lib="0" name="Tunnel" loc="(120,480)">
+      <a name="label" val="COMPARE_MON" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(160,480)" to="(120,480)" />
+    <comp lib="E" name="DspInstrument" loc="(850,360)">
+      <a name="mode" val="FFT" />
+      <a name="channels" val="2" />
+      <a name="width" val="480" />
+      <a name="height" val="320" />
+      <a name="timebase" val="2048" />
+      <a name="range" val="1.25" />
+    </comp>
+    <comp lib="0" name="Tunnel" loc="(810,380)">
+      <a name="label" val="SELECTED" />
+      <a name="width" val="32" />
+      <a name="facing" val="east" />
+    </comp>
+    <wire from="(850,380)" to="(810,380)" />
+  </circuit>
+</project>

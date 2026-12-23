@@ -25,7 +25,9 @@ public final class DspLibrary extends Library {
     if (tools == null) {
       tools = List.of(new AddTool(new DspWaveSource()), new AddTool(new DspSource()),
           new AddTool(new DspMixer()), new AddTool(new DspAdd()), new AddTool(new DspSubtract()),
-          new AddTool(new DspLowPass()), new AddTool(new DspInstrument()));
+          new AddTool(new DspLowPass()), new AddTool(new DspBitSource()),
+          new AddTool(new DspSampleMux()), new AddTool(new DspBitToSample()),
+          new AddTool(new DspThreshold()), new AddTool(new DspInstrument()));
     }
     return tools;
   }
