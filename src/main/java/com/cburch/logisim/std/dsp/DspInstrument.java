@@ -167,6 +167,35 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     }
   }
 
+  /** Zoom the captured time window around the pointer, in circuit coordinates. */
+  public static boolean zoomAt(InstanceState state, int worldX, int worldY, int rotation) {
+    if (state.getAttributeValue(MODE) != Mode.SCOPE || rotation == 0) return false;
+    var b = state.getInstance().getBounds();
+    double x = (worldX-b.getX())*360.0/b.getWidth();
+    double y = (worldY-b.getY())*230.0/b.getHeight();
+    if (x<52 || x>344 || y<38 || y>182) return false;
+    int old = state.getAttributeValue(TIMEBASE);
+    int samples = (int)Math.max(16, Math.min(N, Math.round(old*Math.pow(1.25,rotation))));
+    if (samples == old) return true;
+    if (state.getData() instanceof Data d) synchronized(d) {
+      if (d.browseCapture == null) {
+        d.browseCapture = d.snapshot(N);
+        d.browseOffset = 0;
+      }
+      int length = d.browseCapture.a.length;
+      int oldEnd = Math.max(0,length-d.browseOffset);
+      int oldStart = Math.max(0,oldEnd-old);
+      double fraction = (x-52)/292;
+      double anchor = oldStart + fraction*Math.max(0,oldEnd-oldStart-1);
+      int end = (int)Math.round(anchor+(1-fraction)*(samples-1)+1);
+      end = Math.max(Math.min(length,samples),Math.min(length,end));
+      d.browseOffset = length-end;
+    }
+    state.getAttributeSet().setValue(TIMEBASE,samples);
+    state.fireInvalidated();
+    return true;
+  }
+
   public static class ScopePoker extends com.cburch.logisim.instance.InstancePoker {
     private boolean resizing;
     private boolean draggingLevel;
