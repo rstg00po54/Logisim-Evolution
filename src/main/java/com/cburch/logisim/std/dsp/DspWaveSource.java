@@ -84,10 +84,41 @@ public final class DspWaveSource extends DspComponent implements com.cburch.logi
     }
   }
 
+  private static void drawSetting(java.awt.Graphics2D g, String text, int x, int y, int width) {
+    var font = FONT.deriveFont(7f);
+    double length = font.getStringBounds(text, g.getFontRenderContext()).getWidth();
+    if (length > width) font = font.deriveFont((float) (7 * width / length));
+    g.setFont(font);
+    com.cburch.logisim.util.GraphicsUtil.drawCenteredText(g, text, x, y);
+  }
+
   @Override
   public void paintInstance(InstancePainter painter) {
-    symbol(painter, "WAVE");
-    parameter(painter, compactHz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
+    var b = painter.getBounds();
+    var g = (java.awt.Graphics2D) painter.getGraphics().create();
+    try {
+      g.translate(b.getX(), b.getY());
+      g.setColor(new java.awt.Color(com.cburch.logisim.prefs.AppPreferences.COMPONENT_COLOR.get()));
+      g.drawRect(0, 0, b.getWidth(), b.getHeight());
+      g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+          java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+      var curve = new java.awt.geom.Path2D.Double();
+      curve.moveTo(6, 18);
+      curve.curveTo(12, 10, 17, 10, 23, 18);
+      curve.curveTo(29, 26, 34, 26, 40, 18);
+      g.draw(curve);
+      var locale = java.util.Locale.ROOT;
+      String top = compactHz(painter.getAttributeValue(FREQUENCY))
+          + String.format(locale, " A=%.3g", painter.getAttributeValue(AMPLITUDE));
+      double degrees = painter.getAttributeValue(PHASE);
+      String phase = "φ=" + (Double.isFinite(degrees)
+          ? java.math.BigDecimal.valueOf(degrees).stripTrailingZeros().toPlainString() : "—") + "°";
+      if (phase.length() > 10) phase = String.format(locale, "φ=%.3g°", degrees);
+      drawSetting(g, top, 30, 7, 54);
+      drawSetting(g, phase, 38, 31, 36);
+    } finally {
+      g.dispose();
+    }
     labelPort(painter, 0, "RST", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 1, "OUT", com.cburch.logisim.data.Direction.WEST);
   }
