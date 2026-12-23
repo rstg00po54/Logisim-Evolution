@@ -24,7 +24,7 @@ class DspCircuitTest {
     var loader = new Loader(null);
     var file = loader.openLogisimFile(new File("examples/dsp/rf-mixing.circ"));
     assertNotNull(file);
-    assertEquals(11, file.getLibrary(DspLibrary._ID).getTools().size());
+    assertEquals(12, file.getLibrary(DspLibrary._ID).getTools().size());
     var circuit = file.getMainCircuit();
     var project = new Project(file);
     try {
