@@ -36,7 +36,7 @@ public final class DspBitSource extends DspComponent implements TickAware {
   }
 
   public DspBitSource() {
-    super(_ID, "数字数据源", "BITS", 100, 50);
+    super(_ID, "数字数据源", "BITS", 100, 80);
     setAttributes(new Attribute<?>[] {PATTERN, SAMPLES}, new Object[] {"10110010", 512});
     setPorts(new Port[] {
         control(0, 40, "Reset (optional)"),
@@ -94,11 +94,20 @@ public final class DspBitSource extends DspComponent implements TickAware {
     boolean bit = pattern.charAt(data.index) == '1';
     state.setPort(1, bit ? Value.TRUE : Value.FALSE, 1);
     state.setPort(2, encode(bit ? 1 : 0), 1);
+    if (changed || data.sample == 0 || rst == Value.TRUE) state.fireInvalidated();
   }
 
   @Override
   public void paintInstance(InstancePainter painter) {
     block(painter, "BITS", "N=" + painter.getAttributeValue(SAMPLES));
+    String pattern = painter.getAttributeValue(PATTERN).strip();
+    int index = -1;
+    if (painter.getShowState() && painter.getCircuitState() != null
+        && painter.getData() instanceof Data d && d.valid && pattern.equals(d.pattern)) index = d.index;
+    int start = Math.max(0, Math.min(Math.max(0,pattern.length()-12),index-5));
+    int end = Math.min(pattern.length(),start+12);
+    parameter(painter, (start>0?"…":"")+pattern.substring(start,end)+(end<pattern.length()?"…":""), 63);
+    if (index>=0) parameter(painter, "BIT "+(index+1)+"/"+pattern.length()+" = "+pattern.charAt(index), 73);
     labelPort(painter, 0, "RST", Direction.EAST);
     labelPort(painter, 1, "BIT", Direction.WEST);
     labelPort(painter, 2, "MON", Direction.WEST);
