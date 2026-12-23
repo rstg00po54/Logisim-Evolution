@@ -44,6 +44,8 @@ import com.cburch.logisim.std.memory.Register;
 import com.cburch.logisim.proj.Project;
 import com.cburch.logisim.proj.ProjectEvent;
 import com.cburch.logisim.proj.ProjectListener;
+import com.cburch.logisim.instance.InstanceState;
+import com.cburch.logisim.std.dsp.DspInstrument;
 import com.cburch.logisim.tools.AddTool;
 import com.cburch.logisim.tools.EditTool;
 import com.cburch.logisim.tools.Library;
@@ -1120,6 +1122,20 @@ public class Canvas extends JPanel
     private AdderResize adderResize;
     private WireSegmentDrag wireSegmentDrag;
     private RegisterLabelDrag labelDrag;
+    private InstanceState scopeState;
+    private DspInstrument.ScopePoker scopeGesture;
+
+    private InstanceState scopeAt(int x, int y, boolean buttons) {
+      var state = getCircuitState();
+      if (state == null) return null;
+      for (var comp : state.getCircuit().getAllContaining(Location.create(x, y, false))) {
+        if (comp.getFactory() instanceof DspInstrument) {
+          var instance = state.getInstanceState(comp);
+          if (DspInstrument.hitScope(instance, x, y, buttons)) return instance;
+        }
+      }
+      return null;
+    }
 
     private Tool getToolFor(MouseEvent e) {
       if (menuOn) {
@@ -1139,11 +1155,13 @@ public class Canvas extends JPanel
     //
     @Override
     public void keyPressed(KeyEvent e) {
-      if (adderResize != null || wireSegmentDrag != null || labelDrag != null) {
+      if (scopeGesture != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) {
         if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
           adderResize = null;
           wireSegmentDrag = null;
           labelDrag = null;
+          scopeGesture = null;
+          scopeState = null;
           restoreToolCursor();
           Canvas.this.repaint();
         }
@@ -1220,6 +1238,12 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      if (scopeGesture != null) {
+        scopeGesture.mouseDragged(scopeState, e);
+        Canvas.this.repaint();
+        e.consume();
+        return;
+      }
       if (labelDrag != null) {
         labelDrag.update(e);
         Canvas.this.repaint();
@@ -1273,7 +1297,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseEntered(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
+      if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseEntered(Canvas.this, getGraphics(), e);
       } else {
@@ -1286,7 +1310,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
+      if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseExited(Canvas.this, getGraphics(), e);
       } else {
@@ -1321,7 +1345,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
-      if (rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) {
+      if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) {
         e.consume();
         return;
       }
@@ -1342,6 +1366,16 @@ public class Canvas extends JPanel
           && !e.isShiftDown() && !e.isControlDown() && !e.isAltDown()
           && (e.getModifiersEx() & (InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK)) == 0
           && (proj.getTool() instanceof EditTool || proj.getTool() instanceof SelectTool)) {
+        scopeState = scopeAt(e.getX(), e.getY(), true);
+        if (scopeState != null) {
+          Canvas.this.requestFocusInWindow();
+          stopAutoPan();
+          scopeGesture = new DspInstrument.ScopePoker();
+          scopeGesture.mousePressed(scopeState, e);
+          setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+          e.consume();
+          return;
+        }
         labelDrag = RegisterLabelDrag.begin(Canvas.this, e);
         if (labelDrag != null) {
           Canvas.this.requestFocusInWindow();
@@ -1426,6 +1460,17 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseReleased(MouseEvent e) {
+      if (scopeGesture != null) {
+        if (e.getButton() == MouseEvent.BUTTON1) {
+          scopeGesture.mouseReleased(scopeState, e);
+          scopeGesture = null;
+          scopeState = null;
+          restoreToolCursor();
+          Canvas.this.repaint();
+        }
+        e.consume();
+        return;
+      }
       if (labelDrag != null) {
         if (e.getButton() == MouseEvent.BUTTON1) {
           final var gesture = labelDrag;
@@ -1536,7 +1581,7 @@ public class Canvas extends JPanel
     public void mouseWheelMoved(MouseWheelEvent mwe) {
       noteInput(mwe, "wheel");
       if (canvasPane == null || rightPanPress != null || adderResize != null
-          || wireSegmentDrag != null || labelDrag != null || mwe.getWheelRotation() == 0) {
+          || wireSegmentDrag != null || labelDrag != null || scopeGesture != null || mwe.getPreciseWheelRotation() == 0) {
         mwe.consume();
         return;
       }
@@ -1545,16 +1590,17 @@ public class Canvas extends JPanel
           && getCircuit() != null && getCircuitState() != null) {
         final int wx = canvasPixelToWorld(mwe.getX());
         final int wy = canvasPixelToWorld(mwe.getY());
-        final var loc = com.cburch.logisim.data.Location.create(wx, wy, false);
-        for (final var comp : getCircuit().getAllContaining(loc)) {
-          if (comp.getFactory() instanceof com.cburch.logisim.std.dsp.DspInstrument
-              && com.cburch.logisim.std.dsp.DspInstrument.zoomAt(
-                  getCircuitState().getInstanceState(comp), wx, wy, mwe.getWheelRotation())) {
-            proj.repaintCanvas();
-            mwe.consume();
-            return;
-          }
+        var scope = scopeAt(wx, wy, false);
+        if (scope != null) {
+          DspInstrument.zoomAt(scope, wx, wy, mwe.getPreciseWheelRotation());
+          proj.repaintCanvas();
+          mwe.consume();
+          return;
         }
+      }
+      if (mwe.getWheelRotation() == 0) {
+        mwe.consume();
+        return;
       }
       if (mwe.isShiftDown() && !mwe.isControlDown()) {
         final var bar = canvasPane.getHorizontalScrollBar();

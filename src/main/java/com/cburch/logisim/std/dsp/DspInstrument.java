@@ -63,6 +63,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
 
   static final class Data extends ClockedData {
     boolean pendingSample;
+    Capture startCapture;
     Capture browseCapture;
     int browseOffset;
     double[] a = new double[N];
@@ -82,6 +83,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     Window window;
 
     synchronized void clear() {
+      startCapture = null;
       browseCapture = null;
       browseOffset = 0;
       totalSamples = 0;
@@ -102,14 +104,16 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       }
     }
 
-    synchronized void add(double x, double y, double[] more, boolean fft) {
+    synchronized void add(double x, double y, double[] more, Mode mode) {
+      // Save the first buffer only when the next sample would overwrite it.
+      if (mode == Mode.SCOPE && totalSamples == N) startCapture = snapshot(N);
       a[next] = Double.isFinite(x) ? x : Double.NaN;
       b[next] = Double.isFinite(y) ? y : Double.NaN;
       for(int i=0;i<6;i++) extra[i][next]=more[i];
       next = (next + 1) % N;
       count = Math.min(N, count + 1);
       totalSamples++;
-      if (fft && next % DspMath.FRAME_SIZE == 0) {
+      if (mode == Mode.FFT && next % DspMath.FRAME_SIZE == 0) {
         spectrum = DspMath.spectrum(java.util.Arrays.copyOfRange(a, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), (dual ? java.util.Arrays.copyOfRange(b, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE) : new double[DspMath.FRAME_SIZE]), window == Window.HANN);
       }
     }
@@ -149,6 +153,12 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       return new Capture(sa, sb, dual, spectrum, rate, window, se, totalSamples-length);
     }
 
+    synchronized void home(int samples) {
+      if (count < 2) return;
+      browseCapture = startCapture != null ? startCapture : snapshot(N);
+      browseOffset = Math.max(0, browseCapture.a.length - samples);
+    }
+
     synchronized Capture browse(int samples) {
       Capture c=browseCapture;
       int end=Math.max(0,c.a.length-browseOffset);
@@ -170,23 +180,32 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     }
   }
 
-  /** Zoom the captured time window around the pointer, in circuit coordinates. */
-  public static boolean zoomAt(InstanceState state, int worldX, int worldY, int rotation) {
-    if (state.getAttributeValue(MODE) != Mode.SCOPE || rotation == 0) return false;
+  public static boolean hitScope(InstanceState state, int wx, int wy, boolean buttons) {
+    if (state.getAttributeValue(MODE) != Mode.SCOPE) return false;
     var b = state.getInstance().getBounds();
-    double x = (worldX-b.getX())*360.0/b.getWidth();
-    double y = (worldY-b.getY())*230.0/b.getHeight();
-    if (x<52 || x>344 || y<38 || y>182) return false;
+    double x = (wx - b.getX()) * 360.0 / b.getWidth();
+    double y = (wy - b.getY()) * 230.0 / b.getHeight();
+    return x >= 52 && x <= 344 && y >= 38 && y < (buttons ? 208 : 195);
+  }
+
+  /** Zoom around the pointer using the visible sample count, including partial captures. */
+  public static boolean zoomAt(InstanceState state, int worldX, int worldY, double rotation) {
+    if (rotation == 0 || !hitScope(state, worldX, worldY, false)) return false;
+    var b = state.getInstance().getBounds();
+    double x = (worldX - b.getX()) * 360.0 / b.getWidth();
     int old = state.getAttributeValue(TIMEBASE);
-    int samples = (int)Math.max(16, Math.min(N, Math.round(old*Math.pow(1.25,rotation))));
-    if (samples == old) return true;
-    if (state.getData() instanceof Data d) synchronized(d) {
-      if (d.count < 2) return true;
+    int samples;
+    if (!(state.getData() instanceof Data d)) return true;
+    synchronized (d) {
+      int length = d.browseCapture == null ? d.count : d.browseCapture.a.length;
+      if (length <= 16) return true;
+      int visible = Math.min(old, length);
+      samples = (int) Math.max(16, Math.min(length, Math.round(visible * Math.pow(1.25, rotation))));
+      if (samples == visible) return true;
       if (d.browseCapture == null) {
         d.browseCapture = d.snapshot(N);
         d.browseOffset = 0;
       }
-      int length = d.browseCapture.a.length;
       int oldEnd = Math.max(0,length-d.browseOffset);
       int oldStart = Math.max(0,oldEnd-old);
       double fraction = (x-52)/292;
@@ -214,7 +233,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       boolean scope=state.getAttributeValue(MODE)==Mode.SCOPE;
       draggingLevel=scope && !resizing && x>=35 && x<=55 && Math.abs(y-py(state.getAttributeValue(LEVEL),state.getAttributeValue(RANGE),38,144))<=10;
       draggingPosition=scope && !resizing && y>=30 && y<=45 && Math.abs(x-(52+292*state.getAttributeValue(POSITION)/100.0))<=10;
-      panning=scope && !resizing && !draggingLevel && !draggingPosition && x>=52 && x<=344 && y>=38 && y<=182;
+      panning=scope && !resizing && !draggingLevel && !draggingPosition && x>=52 && x<=344 && y>=38 && y<195;
       panX=e.getX();
       if(panning && state.getData() instanceof Data d) synchronized(d) {
         panOffset=d.browseCapture==null ? 0 : d.browseOffset;
@@ -246,7 +265,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     @Override public void mouseReleased(InstanceState state, java.awt.event.MouseEvent e) {
       if(draggingLevel || draggingPosition) { mouseDragged(state,e); draggingLevel=false; draggingPosition=false; return; }
       if(resizing) { resizing=false; return; }
-      if(panning) { panning=false; return; }
+      if(panning) { if (e.getX()!=panX) mouseDragged(state,e); panning=false; return; }
       if (state.getAttributeValue(MODE) != Mode.SCOPE) return;
       var bounds = state.getInstance().getBounds();
       int x = (e.getX() - bounds.getX())*360/bounds.getWidth(), y = (e.getY() - bounds.getY())*230/bounds.getHeight();
@@ -263,18 +282,28 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         state.getAttributeSet().setValue(LEVEL, state.getAttributeValue(RANGE) * (1 - 2.0 * (y-38)/144));
         state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
       } else if (y >= 195 && y <= 207 && x >= 52 && x <= 344) {
-        if (x < 110) {
+        if (x < 100) {
           if (state.getData() instanceof Data d) synchronized(d) {
             if(d.browseCapture!=null) { d.browseCapture=null; d.browseOffset=0; }
             else d.clear();
           }
-        } else if (x < 165) {
+        } else if (x < 150) {
+          if (state.getData() instanceof Data d) d.home(state.getAttributeValue(TIMEBASE));
+        } else if (x < 204) {
           var m = state.getAttributeValue(TRIGGER);
           state.getAttributeSet().setValue(TRIGGER, Trigger.values()[(m.ordinal()+1)%3]);
-        } else if (x < 220) {
-          state.getAttributeSet().setValue(TIMEBASE, Math.max(16,state.getAttributeValue(TIMEBASE)/2));
-        } else if (x < 275) {
-          state.getAttributeSet().setValue(TIMEBASE, Math.min(65536,state.getAttributeValue(TIMEBASE)*2));
+        } else if (x < 284) {
+          int old = state.getAttributeValue(TIMEBASE);
+          int samples = x < 244 ? Math.max(16, old / 2) : Math.min(N, old * 2);
+          if (state.getData() instanceof Data d) synchronized (d) {
+            if (d.browseCapture != null) {
+              int length = d.browseCapture.a.length;
+              int start = Math.max(0, length - d.browseOffset - old);
+              samples = Math.max(16, Math.min(samples, length));
+              d.browseOffset = Math.max(0, length - start - samples);
+            }
+          }
+          state.getAttributeSet().setValue(TIMEBASE, samples);
         } else {
           state.getAttributeSet().setValue(EDGE, state.getAttributeValue(EDGE)==Edge.RISING ? Edge.FALLING : Edge.RISING);
         }
@@ -355,7 +384,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       Mode mode = state.getAttributeValue(MODE);
       double[] more=new double[6]; java.util.Arrays.fill(more,Double.NaN);
       for(int i=2;i<state.getAttributeValue(CHANNELS);i++) if(state.isPortConnected(i+1)) more[i-2]=number(state.getPortValue(i+1));
-      data.add(x, y, more, mode == Mode.FFT);
+      data.add(x, y, more, mode);
       if (mode == Mode.SCOPE) data.trigger(state.getAttributeValue(TRIGGER), state.getAttributeValue(SOURCE),
           state.getAttributeValue(EDGE), state.getAttributeValue(LEVEL), state.getAttributeValue(POSITION),
           state.getAttributeValue(TIMEBASE), x, y, more);
@@ -420,8 +449,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
         if (browsing) rightText(g, "HOLD", 344, 19);
         g.setColor(INK);
-        String[] buttons = {browsing ? "LIVE" : "ARM", "MODE", "T-", "T+", "EDGE"};
-        int[] starts = {52,110,165,220,275,344};
+        String[] buttons = {browsing ? "LIVE" : "ARM", "HOME", "MODE", "T-", "T+", "EDGE"};
+        int[] starts = {52,100,150,204,244,284,344};
         for (int i=0;i<buttons.length;i++) {
           g.drawRect(starts[i],195,starts[i+1]-starts[i]-2,12);
           g.drawString(buttons[i],starts[i]+5,204);
@@ -555,7 +584,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     g.setFont(FONT.deriveFont(10f));
     g.setFont(FONT.deriveFont(8f));
     g.drawString("Samples "+(c==null?0:c.a.length),52,225);
-    if(c!=null && c.firstSample==0) { g.setColor(Color.YELLOW); g.drawString("START",54,48); g.setColor(INK); }
+    if(c!=null && c.a.length>0 && c.firstSample==0) { g.setColor(Color.YELLOW); g.drawString("START",54,48); g.setColor(INK); }
     g.drawString(fmt(1000*(shown-1)/rate/4)+" ms/div",155,225);
     rightText(g,"Fs "+hz(rate),344,225);
     g.setFont(FONT.deriveFont(10f));

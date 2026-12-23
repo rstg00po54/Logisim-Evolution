@@ -90,6 +90,47 @@ class DspCircuitTest {
   }
 
   @Test
+  void timeAxisZoomPanAndHomeSurviveBufferWrap() throws Exception {
+    var file = new Loader(null).openLogisimFile(new File("examples/dsp/data-switch.circ"));
+    var project = new Project(file);
+    try {
+      var state = run(project, file, 1024);
+      var scope = state.getCircuit().getNonWires().stream()
+          .filter(c -> c.getLocation().equals(Location.create(160, 360, true)))
+          .findFirst().orElseThrow();
+      var instance = state.getInstanceState(scope);
+      var data = (DspInstrument.Data) instance.getData();
+      var bounds = scope.getBounds();
+      int x = bounds.getX() + bounds.getWidth() / 2;
+      int y = bounds.getY() + bounds.getHeight() * 189 / 230;
+      assertTrue(!DspInstrument.hitScope(instance, x, bounds.getY() + 10, true));
+      assertTrue(DspInstrument.zoomAt(instance, x, y, -0.5));
+      int width = instance.getAttributeValue(DspInstrument.TIMEBASE);
+      assertTrue(width > 16 && width < data.count);
+      var poker = new DspInstrument.ScopePoker();
+      var canvas = new java.awt.Canvas();
+      poker.mousePressed(instance, new java.awt.event.MouseEvent(canvas,
+          java.awt.event.MouseEvent.MOUSE_PRESSED, 0, 0, x, y, 1, false));
+      poker.mouseDragged(instance, new java.awt.event.MouseEvent(canvas,
+          java.awt.event.MouseEvent.MOUSE_DRAGGED, 0, 0, x + 800, y, 1, false));
+      poker.mouseReleased(instance, new java.awt.event.MouseEvent(canvas,
+          java.awt.event.MouseEvent.MOUSE_RELEASED, 0, 0, x + 800, y, 1, false));
+      assertTrue(data.browse(width).firstSample() == 0);
+      var more = new double[6];
+      double firstBit = data.snapshot(data.count).a()[10];
+      for (int i = 0; i < 66000; i++) data.add(42, 42, more, DspInstrument.Mode.SCOPE);
+      assertTrue(data.snapshot(data.count).firstSample() > 0);
+      data.home(width);
+      assertTrue(data.browse(width).firstSample() == 0);
+      assertEquals(firstBit, data.browse(width).a()[10], 0);
+      data.clear();
+      assertTrue(data.startCapture == null && data.browseCapture == null);
+    } finally {
+      project.getSimulator().shutDown();
+    }
+  }
+
+  @Test
   void genericBitSourceMuxMappingAndThresholdRunInCircuit() throws Exception {
     var file = new Loader(null).openLogisimFile(new File("examples/dsp/data-switch.circ"));
     var project = new Project(file);
