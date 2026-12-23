@@ -19,6 +19,8 @@ import java.awt.event.MouseEvent;
 
 public class MemPoker extends InstancePoker {
   private static class AddrPoker extends MemPoker {
+    private long typedAddress = -1;
+
     @Override
     public Bounds getBounds(InstancePainter painter) {
       final var data = (MemState) painter.getData();
@@ -30,9 +32,12 @@ public class MemPoker extends InstancePoker {
       final var val = Character.digit(e.getKeyChar(), 16);
       final var data = (MemState) state.getData();
       if (val >= 0) {
-        long newScroll = (data.getScroll() * 16 + val) & (data.getLastAddress());
-        data.setScroll(newScroll);
+        // Preserve low digits even when the viewport snaps to a whole row.
+        if (typedAddress < 0) typedAddress = data.getScroll() * data.addressStride();
+        typedAddress = (typedAddress * 16 + val) % ((data.getLastAddress() + 1) * data.addressStride());
+        data.setScroll(typedAddress / data.addressStride());
       } else {
+        typedAddress = -1;
         switch (e.getKeyChar()) {
           case ' ' -> {
             if (e.isControlDown()) { // Ctrl + space
@@ -67,6 +72,7 @@ public class MemPoker extends InstancePoker {
 
     @Override
     public void keyPressed(InstanceState state, KeyEvent e) {
+      if (e.isActionKey()) typedAddress = -1;
       final var data = (MemState) state.getData();
       switch (e.getKeyCode()) {
         case KeyEvent.VK_UP ->
