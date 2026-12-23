@@ -57,6 +57,8 @@ public class RamAttributes extends AbstractAttributeSet {
       Attributes.forBoolean("clearpin", S.getter("RamClearPin"));
   private final ArrayList<Attribute<?>> myAttributes = new ArrayList<>();
 
+  private AttributeOption displayColumns = Mem.AUTO_COLUMNS;
+  private AttributeOption displayAddress = Mem.WORD_ADDRESS;
   private BitWidth addrBits = BitWidth.create(8);
   private BitWidth dataBits = BitWidth.create(8);
   private String label = "";
@@ -124,6 +126,8 @@ public class RamAttributes extends AbstractAttributeSet {
     newList.add(StdAttr.LABEL_FONT);
     newList.add(StdAttr.LABEL_VISIBILITY);
     newList.add(StdAttr.APPEARANCE);
+    newList.add(Mem.DISPLAY_COLUMNS);
+    newList.add(Mem.DISPLAY_ADDRESS);
     if (changes) {
       myAttributes.clear();
       myAttributes.addAll(newList);
@@ -134,6 +138,8 @@ public class RamAttributes extends AbstractAttributeSet {
   @Override
   protected void copyInto(AbstractAttributeSet dest) {
     final var d = (RamAttributes) dest;
+    d.displayColumns = displayColumns;
+    d.displayAddress = displayAddress;
     d.addrBits = addrBits;
     d.dataBits = dataBits;
     d.trigger = trigger;
@@ -158,6 +164,8 @@ public class RamAttributes extends AbstractAttributeSet {
   @SuppressWarnings("unchecked")
   @Override
   public <V> V getValue(Attribute<V> attr) {
+    if (attr == Mem.DISPLAY_COLUMNS) return (V) displayColumns;
+    if (attr == Mem.DISPLAY_ADDRESS) return (V) displayAddress;
     if (attr == Mem.ADDR_ATTR) {
       return (V) addrBits;
     }
@@ -211,7 +219,17 @@ public class RamAttributes extends AbstractAttributeSet {
 
   @Override
   public <V> void setValue(Attribute<V> attr, V value) {
-    if (attr == Mem.ADDR_ATTR) {
+    if (attr == Mem.DISPLAY_COLUMNS) {
+      if (displayColumns == value) return;
+      final V old = getValue(attr);
+      displayColumns = (AttributeOption) value;
+      fireAttributeValueChanged(attr, value, old);
+    } else if (attr == Mem.DISPLAY_ADDRESS) {
+      if (displayAddress == value) return;
+      final V old = getValue(attr);
+      displayAddress = (AttributeOption) value;
+      fireAttributeValueChanged(attr, value, old);
+    } else if (attr == Mem.ADDR_ATTR) {
       final var newAddr = (BitWidth) value;
       if (addrBits == newAddr) return;
       addrBits = newAddr;

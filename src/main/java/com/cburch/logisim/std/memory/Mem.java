@@ -94,6 +94,40 @@ public abstract class Mem extends InstanceFactory {
   public static final Attribute<AttributeOption> LINE_ATTR =
       Attributes.forOption(
           "line", S.getter("memLineSize"), new AttributeOption[] {SINGLE, DUAL, QUAD, OCTO});
+  private static StringGetter displayLabel(String en, String zh) {
+    return new StringGetter() {
+      @Override
+      public String toString() {
+        return "zh".equals(com.cburch.logisim.util.LocaleManager.getLocale().getLanguage()) ? zh : en;
+      }
+    };
+  }
+
+  static final AttributeOption AUTO_COLUMNS = new AttributeOption("auto", displayLabel("Auto", "自动"));
+  private static final AttributeOption COL_1 = new AttributeOption("1", displayLabel("1", "1"));
+  private static final AttributeOption COL_2 = new AttributeOption("2", displayLabel("2", "2"));
+  private static final AttributeOption COL_4 = new AttributeOption("4", displayLabel("4", "4"));
+  private static final AttributeOption COL_8 = new AttributeOption("8", displayLabel("8", "8"));
+  static final AttributeOption WORD_ADDRESS =
+      new AttributeOption("word", displayLabel("Word address", "字地址"));
+  static final AttributeOption BYTE_ADDRESS =
+      new AttributeOption("byte", displayLabel("Byte address", "字节地址"));
+  static final Attribute<AttributeOption> DISPLAY_COLUMNS =
+      Attributes.forOption("displayColumns", displayLabel("Words per row", "每行显示数量"),
+          new AttributeOption[] {AUTO_COLUMNS, COL_1, COL_2, COL_4, COL_8});
+  static final Attribute<AttributeOption> DISPLAY_ADDRESS =
+      Attributes.forOption("displayAddress", displayLabel("Address display", "地址显示模式"),
+          new AttributeOption[] {WORD_ADDRESS, BYTE_ADDRESS});
+
+  static int displayColumns(AttributeSet attrs) {
+    final var option = attrs.getValue(DISPLAY_COLUMNS);
+    if (option == COL_1) return 1;
+    if (option == COL_2) return 2;
+    if (option == COL_4) return 4;
+    if (option == COL_8) return 8;
+    return 0;
+  }
+
   public static final Attribute<Boolean> ALLOW_MISALIGNED =
       Attributes.forBoolean("misaligned", S.getter("memMisaligned"));
   static final AttributeOption WRITEAFTERREAD = new AttributeOption("war", S.getter("memWar"));

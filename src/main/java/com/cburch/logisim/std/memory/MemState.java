@@ -36,6 +36,54 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
   private int yOffset = 0;
   private int charHeight = 0;
   private Bounds displayWindow;
+  private int fixedColumns;
+  private boolean byteAddresses;
+
+  void setDisplay(int columns, boolean bytes) {
+    if (fixedColumns != columns || byteAddresses != bytes) {
+      fixedColumns = columns;
+      byteAddresses = bytes;
+      recalculateParameters = true;
+    }
+  }
+
+  // A sub-byte or partial-byte word occupies a whole number of displayed bytes.
+  int addressStride() {
+    return byteAddresses ? (getDataBits() + 7) / 8 : 1;
+  }
+
+  String addressLabel(long word) {
+    int bits = byteAddresses ? Math.max(32, getAddrBits()) : getAddrBits();
+    return StringUtil.toHexString(bits, word * addressStride());
+  }
+
+  private int addressWidth(Graphics g) {
+    final int width = g.getFontMetrics().stringWidth(addressLabel(0));
+    return byteAddresses || fixedColumns > 0 ? width + 4 : ((width + 9) / 10) * 10;
+  }
+
+  private int columnsThatFit(int width, int addressWidth, int cellWidth) {
+    if (fixedColumns > 0) return Math.min(fixedColumns, 1 << getAddrBits());
+    int count = Math.max(1, (width - addressWidth) / cellWidth);
+    return Math.min(1 << getAddrBits(), count > 3 ? count - count % 2 : count);
+  }
+
+  private void fitFont(Graphics g, int width, int height) {
+    final var base = new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, g.getFont().getSize());
+    final var digits = StringUtil.toHexString(getDataBits(), 0) + " ";
+    final int count = Math.min(Math.max(1, fixedColumns), 1 << getAddrBits());
+    final var metrics = g.getFontMetrics(base);
+    final int needed = metrics.stringWidth(addressLabel(0)) + count * metrics.stringWidth(digits);
+    final float scale = Math.min(1f, (width - 4f) / Math.max(1, needed));
+    for (float size = Math.max(1f, base.getSize2D() * scale); ; size = Math.max(1f, size - 0.25f)) {
+      g.setFont(base.deriveFont(size));
+      final var fm = g.getFontMetrics();
+      if (size <= 1 || (addressWidth(g) + count * fm.stringWidth(digits) <= width
+          && fm.getHeight() + 2 <= height))
+        break;
+    }
+  }
+
 
   MemState(MemContents contents) {
     this.contents = contents;
@@ -54,12 +102,10 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
     final var dataBits = contents.getWidth();
     final var font = g.getFont();
     final var fm = g.getFontMetrics(font);
-    addrBlockSize = ((fm.stringWidth(StringUtil.toHexString(addrBits, 0)) + 9) / 10) * 10;
+    addrBlockSize = addressWidth(g);
     dataSize = fm.stringWidth(StringUtil.toHexString(dataBits, 0) + " ");
     spaceSize = fm.stringWidth(" ");
-    nrDataSymbolsEachLine = (DisplayWidth - addrBlockSize) / dataSize;
-    if (nrDataSymbolsEachLine == 0) nrDataSymbolsEachLine++;
-    if (nrDataSymbolsEachLine > 3 && nrDataSymbolsEachLine % 2 != 0) nrDataSymbolsEachLine--;
+    nrDataSymbolsEachLine = columnsThatFit(DisplayWidth, addrBlockSize, dataSize);
     nrOfLines =
         DisplayHeight
             / (fm.getHeight() + 2); // (dataBits == 1) ? 1 : TotalHeight / (fm.getHeight() + 2);
@@ -81,6 +127,9 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
     /* Same calculations for the height */
     charHeight = fm.getHeight();
     yOffset = offsetY;
+    setScroll(curScroll);
+    if (isValidAddr(cursorLoc)) scrollToShow(cursorLoc);
+    else if (isValidAddr(curAddr)) scrollToShow(curAddr);
   }
 
   @Override
@@ -114,7 +163,7 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
     int ystop = ystart + nrOfLines * (charHeight + 2);
     int xstart = xOffset + addrBlockSize;
     int xstop = xstart + dataBlockSize;
-    if ((x < xstart) | (x > xstop) | (y < ystart) | (y > ystop)) return -1;
+    if ((x < xstart) | (x >= xstop) | (y < ystart) | (y >= ystop)) return -1;
     x = x - xstart;
     y = y - ystart;
     int line = y / (charHeight + 2);
@@ -194,10 +243,9 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
 
   private boolean displayMetricsChanged(Graphics g) {
     final var fm = g.getFontMetrics(g.getFont());
-    final var addrBits = getAddrBits();
     final var dataBits = contents.getWidth();
     return charHeight != fm.getHeight()
-        || addrBlockSize != ((fm.stringWidth(StringUtil.toHexString(addrBits, 0)) + 9) / 10) * 10
+        || addrBlockSize != addressWidth(g)
         || dataSize != fm.stringWidth(StringUtil.toHexString(dataBits, 0) + " ")
         || spaceSize != fm.stringWidth(" ");
   }
@@ -220,6 +268,24 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
       int displayWidth,
       int displayHeight,
       int nrItemsToHighlight) {
+    if (displayWidth <= 0 || displayHeight <= 0) return;
+    final var grid = g.create();
+    try {
+      if (fixedColumns > 0 || byteAddresses) {
+        if (grid instanceof java.awt.Graphics2D g2) {
+          g2.setRenderingHint(java.awt.RenderingHints.KEY_FRACTIONALMETRICS,
+              java.awt.RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        }
+        fitFont(grid, displayWidth, displayHeight);
+      }
+      paintGrid(grid, leftX, topY, offsetX, offsetY, displayWidth, displayHeight, nrItemsToHighlight);
+    } finally {
+      grid.dispose();
+    }
+  }
+
+  private void paintGrid(Graphics g, int leftX, int topY, int offsetX, int offsetY,
+      int displayWidth, int displayHeight, int nrItemsToHighlight) {
     if (recalculateParameters || windowChanged(g, offsetX, offsetY, displayWidth, displayHeight))
       calculateDisplayParameters(g, offsetX, offsetY, displayWidth, displayHeight);
     final var blockHeight = nrOfLines * (charHeight + 2);
@@ -260,7 +326,7 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
       g.setColor(addressColor);
       GraphicsUtil.drawText(
           g,
-          StringUtil.toHexString(getAddrBits(), addr),
+          addressLabel(addr),
           leftX + xOffset + (addrBlockSize / 2),
           firsty + i * (yinc),
           GraphicsUtil.H_CENTER,
@@ -382,6 +448,6 @@ class MemState implements InstanceData, Cloneable, HexModelListener {
     if (addr < 0) {
       addr = 0;
     }
-    curScroll = addr;
+    curScroll = fixedColumns > 0 ? addr - addr % nrDataSymbolsEachLine : addr;
   }
 }

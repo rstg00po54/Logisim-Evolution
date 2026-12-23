@@ -243,7 +243,8 @@ public class RamAppearance {
     /* draw the contents */
     if (painter.getShowState()) {
       MemState state = (MemState) inst.getData(painter.getCircuitState());
-      if (state != null)
+      if (state != null) {
+        state.setDisplay(Mem.displayColumns(attrs), attrs.getValue(Mem.DISPLAY_ADDRESS) == Mem.BYTE_ADDRESS);
         state.paint(
             painter.getGraphics(),
             bds.getX(),
@@ -253,6 +254,7 @@ public class RamAppearance {
             bds.getWidth() - 60,
             bds.getHeight() - 20,
             getNrToHighlight(attrs));
+      }
     }
   }
 
@@ -284,7 +286,8 @@ public class RamAppearance {
     /* draw the contents */
     if (painter.getShowState()) {
       final var state = (MemState) inst.getData(painter.getCircuitState());
-      if (state != null)
+      if (state != null) {
+        state.setDisplay(Mem.displayColumns(attrs), attrs.getValue(Mem.DISPLAY_ADDRESS) == Mem.BYTE_ADDRESS);
         state.paint(
             painter.getGraphics(),
             bds.getX(),
@@ -294,6 +297,7 @@ public class RamAppearance {
             bds.getWidth() - 100,
             bds.getHeight() - 10 - getControlHeight(attrs),
             getNrToHighlight(attrs));
+      }
     }
   }
 

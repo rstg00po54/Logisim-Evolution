@@ -63,12 +63,16 @@ class RomAttributes extends AbstractAttributeSet {
           StdAttr.LABEL,
           StdAttr.LABEL_FONT,
           StdAttr.LABEL_VISIBILITY,
-          StdAttr.APPEARANCE);
+          StdAttr.APPEARANCE,
+          Mem.DISPLAY_COLUMNS,
+          Mem.DISPLAY_ADDRESS);
 
   private static final WeakHashMap<MemContents, RomContentsListener> listenerRegistry =
       new WeakHashMap<>();
 
   private static final WeakHashMap<MemContents, HexFrame> windowRegistry = new WeakHashMap<>();
+  private AttributeOption displayColumns = Mem.AUTO_COLUMNS;
+  private AttributeOption displayAddress = Mem.WORD_ADDRESS;
   private BitWidth addrBits = BitWidth.create(8);
   private BitWidth dataBits = BitWidth.create(8);
   private MemContents contents;
@@ -86,6 +90,8 @@ class RomAttributes extends AbstractAttributeSet {
   @Override
   protected void copyInto(AbstractAttributeSet dest) {
     RomAttributes d = (RomAttributes) dest;
+    d.displayColumns = displayColumns;
+    d.displayAddress = displayAddress;
     d.addrBits = addrBits;
     d.dataBits = dataBits;
     d.lineSize = lineSize;
@@ -104,6 +110,8 @@ class RomAttributes extends AbstractAttributeSet {
   @SuppressWarnings("unchecked")
   @Override
   public <V> V getValue(Attribute<V> attr) {
+    if (attr == Mem.DISPLAY_COLUMNS) return (V) displayColumns;
+    if (attr == Mem.DISPLAY_ADDRESS) return (V) displayAddress;
     if (attr == Mem.ADDR_ATTR) {
       return (V) addrBits;
     }
@@ -140,7 +148,17 @@ class RomAttributes extends AbstractAttributeSet {
 
   @Override
   public <V> void setValue(Attribute<V> attr, V value) {
-    if (attr == Mem.ADDR_ATTR) {
+    if (attr == Mem.DISPLAY_COLUMNS) {
+      if (displayColumns == value) return;
+      final V old = getValue(attr);
+      displayColumns = (AttributeOption) value;
+      fireAttributeValueChanged(attr, value, old);
+    } else if (attr == Mem.DISPLAY_ADDRESS) {
+      if (displayAddress == value) return;
+      final V old = getValue(attr);
+      displayAddress = (AttributeOption) value;
+      fireAttributeValueChanged(attr, value, old);
+    } else if (attr == Mem.ADDR_ATTR) {
       final var newAddr = (BitWidth) value;
       if (newAddr == addrBits) return;
       addrBits = newAddr;

@@ -297,6 +297,8 @@ public class DualRamAppearance {
         stateA.setCurrent(addrA);
         stateA.scrollToShow(addrA);
 
+        stateA.setDisplay(Mem.displayColumns(attrs),
+            attrs.getValue(Mem.DISPLAY_ADDRESS) == Mem.BYTE_ADDRESS);
         stateA.paint(
             painter.getGraphics(),
             bds.getX(),
@@ -311,6 +313,8 @@ public class DualRamAppearance {
         stateB.setCurrent(addrB);
         stateB.scrollToShow(addrB);
 
+        stateB.setDisplay(Mem.displayColumns(attrs),
+            attrs.getValue(Mem.DISPLAY_ADDRESS) == Mem.BYTE_ADDRESS);
         stateB.paint(
             painter.getGraphics(),
             bds.getX(),
@@ -365,6 +369,8 @@ public class DualRamAppearance {
         stateA.setCurrent(addrA);
         stateA.scrollToShow(addrA);
 
+        stateA.setDisplay(Mem.displayColumns(attrs),
+            attrs.getValue(Mem.DISPLAY_ADDRESS) == Mem.BYTE_ADDRESS);
         stateA.paint(
             painter.getGraphics(),
             bds.getX(),
@@ -379,6 +385,8 @@ public class DualRamAppearance {
         stateB.setCurrent(addrB);
         stateB.scrollToShow(addrB);
 
+        stateB.setDisplay(Mem.displayColumns(attrs),
+            attrs.getValue(Mem.DISPLAY_ADDRESS) == Mem.BYTE_ADDRESS);
         stateB.paint(
             painter.getGraphics(),
             bds.getX(),
