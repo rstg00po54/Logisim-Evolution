@@ -590,6 +590,13 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     g.setFont(FONT.deriveFont(10f));
   }
 
+  private static final Color XY_HISTORY = new Color(53, 149, 129);
+  private static final Color[] XY_TRAIL = {
+    new Color(255, 239, 90), new Color(216, 235, 120), new Color(164, 232, 150), A_COLOR,
+    new Color(89, 215, 169), new Color(81, 199, 159), new Color(72, 183, 149),
+    new Color(62, 166, 139)
+  };
+
   private static void paintXy(Graphics2D g, Capture c, double range) {
     int x = 105, y = 30, size = 166;
     grid(g, x, y, size, size, 4);
@@ -605,14 +612,26 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     var plot = (Graphics2D) g.create();
     try {
       plot.clipRect(x, y, size + 1, size + 1);
-      plot.setColor(A_COLOR);
+      plot.setColor(XY_HISTORY);
       for (int k = 0; k < c.a.length; k++) {
         double a = c.a[k], b = c.b[k];
         if (!Double.isFinite(a) || !Double.isFinite(b)
             || Math.abs(a) > range || Math.abs(b) > range) continue;
         int xx = x + (int) Math.round((a / range + 1) * size / 2);
         int yy = py(b, range, y, size);
-        plot.fillOval(xx - 2, yy - 2, 4, 4);
+        int age = c.a.length - 1 - k;
+        if (age == 0) {
+          // Outline the newest sample even where the trajectory crosses itself.
+          plot.setColor(SCREEN);
+          plot.fillOval(xx - 6, yy - 6, 12, 12);
+          plot.setColor(Color.YELLOW);
+          plot.fillOval(xx - 5, yy - 5, 10, 10);
+        } else if (age <= XY_TRAIL.length) {
+          plot.setColor(XY_TRAIL[age - 1]);
+          plot.fillOval(xx - 2, yy - 2, 4, 4);
+        } else {
+          plot.fillOval(xx - 1, yy - 1, 2, 2);
+        }
       }
     } finally {
       plot.dispose();
