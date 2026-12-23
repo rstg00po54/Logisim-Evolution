@@ -1586,13 +1586,17 @@ public class Canvas extends JPanel
         return;
       }
       final var tool = proj.getTool();
-      if (!mwe.isShiftDown() && !mwe.isControlDown() && !mwe.isAltDown()
+      if (!mwe.isControlDown() && !mwe.isAltDown()
           && getCircuit() != null && getCircuitState() != null) {
         final int wx = canvasPixelToWorld(mwe.getX());
         final int wy = canvasPixelToWorld(mwe.getY());
         var scope = scopeAt(wx, wy, false);
         if (scope != null) {
-          DspInstrument.zoomAt(scope, wx, wy, mwe.getPreciseWheelRotation());
+          if (mwe.isShiftDown()) {
+            DspInstrument.zoomVertical(scope, mwe.getPreciseWheelRotation());
+          } else {
+            DspInstrument.zoomAt(scope, wx, wy, mwe.getPreciseWheelRotation());
+          }
           proj.repaintCanvas();
           mwe.consume();
           return;

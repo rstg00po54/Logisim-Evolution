@@ -50,6 +50,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       Attributes.forOption("window", constantGetter("FFT 窗函数"), Window.values());
   static final Attribute<Integer> TIMEBASE = Attributes.forIntegerRange(
       "timebase", constantGetter("屏幕采样点数"), 16, 65536);
+  static final Attribute<Boolean> AUTO_Y =
+      Attributes.forBoolean("scopeAutoY", constantGetter("示波器自动垂直量程"));
   static final Attribute<Double> RANGE =
       Attributes.forDouble("range", constantGetter("垂直 / XY 量程 (±)"));
 
@@ -67,6 +69,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
 
   static final class Data extends ClockedData {
     boolean pendingSample;
+    volatile double displayedRange;
     long[] xyTime;
     boolean fadePending;
     Capture startCapture;
@@ -195,6 +198,35 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     }
   }
 
+  private static double scopeRange(InstanceState state) {
+    if (state.getAttributeValue(AUTO_Y) && state.getData() instanceof Data d
+        && d.displayedRange > 0) return d.displayedRange;
+    return state.getAttributeValue(RANGE);
+  }
+
+  public static void zoomVertical(InstanceState state, double rotation) {
+    double range = scopeRange(state);
+    if (!Double.isFinite(range) || range <= 0) range = 1.25;
+    double next = Math.max(1e-45, Math.min(4e38, range * Math.pow(1.25, rotation)));
+    state.getAttributeSet().setValue(RANGE, next);
+    if (state.getAttributeValue(AUTO_Y)) state.getAttributeSet().setValue(AUTO_Y, false);
+    state.fireInvalidated();
+  }
+
+  private static double fitRange(Capture c, int channels, Layout layout, int selected, int mask) {
+    double peak = 0;
+    for (int i = 0; i < channels; i++) {
+      if (layout == Layout.SINGLE ? i != selected - 1 : (mask & (1 << i)) == 0) continue;
+      double[] values = i == 0 ? c.a : i == 1 ? c.b : c.extra[i - 2];
+      for (double v : values) {
+        if (Double.isFinite(v)) peak = Math.max(peak, Math.abs(v));
+      }
+    }
+    // Round upward in 1/8-octave steps to avoid jitter near a peak.
+    if (peak == 0) return 1.0;
+    return Math.pow(2, Math.ceil(8 * Math.log(peak * 1.1) / Math.log(2)) / 8);
+  }
+
   public static boolean hitScope(InstanceState state, int wx, int wy, boolean buttons) {
     if (state.getAttributeValue(MODE) != Mode.SCOPE) return false;
     var b = state.getInstance().getBounds();
@@ -246,7 +278,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       resizing=e.getX()>=b.getX()+b.getWidth()-18 && e.getY()>=b.getY()+b.getHeight()-18;
       double x=(e.getX()-b.getX())*360.0/b.getWidth(), y=(e.getY()-b.getY())*230.0/b.getHeight();
       boolean scope=state.getAttributeValue(MODE)==Mode.SCOPE;
-      draggingLevel=scope && !resizing && x>=35 && x<=55 && Math.abs(y-py(state.getAttributeValue(LEVEL),state.getAttributeValue(RANGE),38,144))<=10;
+      draggingLevel=scope && !resizing && x>=35 && x<=55 && Math.abs(y-py(state.getAttributeValue(LEVEL),scopeRange(state),38,144))<=10;
       draggingPosition=scope && !resizing && y>=30 && y<=45 && Math.abs(x-(52+292*state.getAttributeValue(POSITION)/100.0))<=10;
       panning=scope && !resizing && !draggingLevel && !draggingPosition && x>=52 && x<=344 && y>=38 && y<195;
       panX=e.getX();
@@ -258,7 +290,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       var b=state.getInstance().getBounds();
       if(draggingLevel || draggingPosition) {
         double x=(e.getX()-b.getX())*360.0/b.getWidth(), y=(e.getY()-b.getY())*230.0/b.getHeight();
-        if(draggingLevel) state.getAttributeSet().setValue(LEVEL,state.getAttributeValue(RANGE)*(1-2*Math.max(0,Math.min(144,y-38))/144));
+        if(draggingLevel) state.getAttributeSet().setValue(LEVEL,scopeRange(state)*(1-2*Math.max(0,Math.min(144,y-38))/144));
         if(draggingPosition) state.getAttributeSet().setValue(POSITION,(int)Math.round(100*Math.max(0,Math.min(292,x-52))/292));
         state.fireInvalidated(); return;
       }
@@ -294,22 +326,22 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       }
       if(y<22 && x>=175 && x<235) { var l=state.getAttributeValue(LAYOUT); state.getAttributeSet().setValue(LAYOUT,Layout.values()[(l.ordinal()+1)%3]); state.fireInvalidated(); return; }
       if (x >= 52 && x <= 344 && y >= 38 && y <= 182) {
-        state.getAttributeSet().setValue(LEVEL, state.getAttributeValue(RANGE) * (1 - 2.0 * (y-38)/144));
+        state.getAttributeSet().setValue(LEVEL, scopeRange(state) * (1 - 2.0 * (y-38)/144));
         state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
       } else if (y >= 195 && y <= 207 && x >= 52 && x <= 344) {
-        if (x < 100) {
+        if (x < 94) {
           if (state.getData() instanceof Data d) synchronized(d) {
             if(d.browseCapture!=null) { d.browseCapture=null; d.browseOffset=0; }
             else d.clear();
           }
-        } else if (x < 150) {
+        } else if (x < 138) {
           if (state.getData() instanceof Data d) d.home(state.getAttributeValue(TIMEBASE));
-        } else if (x < 204) {
+        } else if (x < 182) {
           var m = state.getAttributeValue(TRIGGER);
           state.getAttributeSet().setValue(TRIGGER, Trigger.values()[(m.ordinal()+1)%3]);
-        } else if (x < 284) {
+        } else if (x < 246) {
           int old = state.getAttributeValue(TIMEBASE);
-          int samples = x < 244 ? Math.max(16, old / 2) : Math.min(N, old * 2);
+          int samples = x < 214 ? Math.max(16, old / 2) : Math.min(N, old * 2);
           if (state.getData() instanceof Data d) synchronized (d) {
             if (d.browseCapture != null) {
               int length = d.browseCapture.a.length;
@@ -319,8 +351,12 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
             }
           }
           state.getAttributeSet().setValue(TIMEBASE, samples);
-        } else {
+        } else if (x < 288) {
           state.getAttributeSet().setValue(EDGE, state.getAttributeValue(EDGE)==Edge.RISING ? Edge.FALLING : Edge.RISING);
+        } else {
+          boolean active = state.getAttributeValue(AUTO_Y);
+          if (active) state.getAttributeSet().setValue(RANGE, scopeRange(state));
+          state.getAttributeSet().setValue(AUTO_Y, !active);
         }
       }
       state.fireInvalidated();
@@ -330,8 +366,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
     setInstancePoker(ScopePoker.class);
-    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H, XY_FADE, ALIGN_INPUTS},
-        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320, 300, true});
+    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H, XY_FADE, ALIGN_INPUTS, AUTO_Y},
+        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320, 300, true, false});
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
@@ -476,6 +512,13 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       }
       if (capture != null && (Double.compare(capture.rate, rate) != 0
           || capture.window != painter.getAttributeValue(WINDOW))) capture = null;
+      boolean autoY = mode == Mode.SCOPE && painter.getAttributeValue(AUTO_Y);
+      if (autoY && capture != null && painter.getData() instanceof Data d) {
+        range = fitRange(capture, painter.getAttributeValue(CHANNELS),
+            painter.getAttributeValue(LAYOUT), painter.getAttributeValue(SELECT),
+            painter.getAttributeValue(MASK));
+        d.displayedRange = range;
+      }
       g.setFont(FONT.deriveFont(Font.BOLD, 13f));
       g.setColor(INK);
       g.drawString(switch (mode) {
@@ -506,9 +549,10 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
         if (browsing) rightText(g, "HOLD", 344, 19);
         g.setColor(INK);
-        String[] buttons = {browsing ? "LIVE" : "ARM", "HOME", "MODE", "T-", "T+", "EDGE"};
-        int[] starts = {52,100,150,204,244,284,344};
+        String[] buttons = {browsing ? "LIVE" : "ARM", "HOME", "MODE", "T-", "T+", "EDGE", "AUTO Y"};
+        int[] starts = {52,94,138,182,214,246,288,344};
         for (int i=0;i<buttons.length;i++) {
+          if (i == buttons.length - 1 && autoY) g.setColor(A_COLOR);
           g.drawRect(starts[i],195,starts[i+1]-starts[i]-2,12);
           g.drawString(buttons[i],starts[i]+5,204);
         }
