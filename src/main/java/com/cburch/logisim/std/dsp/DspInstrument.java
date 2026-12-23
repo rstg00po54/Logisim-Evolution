@@ -40,6 +40,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   static final Attribute<Integer> POSITION = Attributes.forIntegerRange("triggerPosition", constantGetter("触发位置 (%)"), 0, 100);
   enum Window { HANN, RECTANGULAR }
 
+  static final Attribute<Integer> XY_FADE = Attributes.forIntegerRange(
+      "xyFadeMs", constantGetter("星座图余辉时间 (ms)"), 0, 5000);
   static final Attribute<Mode> MODE =
       Attributes.forOption("mode", constantGetter("显示模式"), Mode.values());
   static final Attribute<Window> WINDOW =
@@ -63,6 +65,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
 
   static final class Data extends ClockedData {
     boolean pendingSample;
+    long[] xyTime;
+    boolean fadePending;
     Capture startCapture;
     Capture browseCapture;
     int browseOffset;
@@ -83,6 +87,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     Window window;
 
     synchronized void clear() {
+      xyTime = null;
       startCapture = null;
       browseCapture = null;
       browseOffset = 0;
@@ -107,6 +112,12 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     synchronized void add(double x, double y, double[] more, Mode mode) {
       // Save the first buffer only when the next sample would overwrite it.
       if (mode == Mode.SCOPE && totalSamples == N) startCapture = snapshot(N);
+      if (mode == Mode.XY) {
+        if (xyTime == null) xyTime = new long[N];
+        xyTime[next] = System.nanoTime();
+      } else {
+        xyTime = null;
+      }
       a[next] = Double.isFinite(x) ? x : Double.NaN;
       b[next] = Double.isFinite(y) ? y : Double.NaN;
       for(int i=0;i<6;i++) extra[i][next]=more[i];
@@ -171,6 +182,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     @Override
     public synchronized Data clone() {
       Data copy = (Data) super.clone();
+      copy.xyTime = xyTime == null ? null : xyTime.clone();
+      copy.fadePending = false;
       copy.a = a.clone();
       copy.b = b.clone();
       copy.extra = extra.clone();
@@ -315,8 +328,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
     setInstancePoker(ScopePoker.class);
-    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H},
-        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320});
+    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H, XY_FADE},
+        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320, 300});
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
@@ -408,13 +421,45 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       double range = painter.getAttributeValue(RANGE);
       boolean browsing = false;
       Capture capture = null;
+      long[] times = null;
+      long now = 0;
+      long fade = painter.getAttributeValue(XY_FADE) * 1_000_000L;
       if (painter.getShowState() && painter.getCircuitState() != null
           && painter.getInstance() != null && painter.getData() instanceof Data data) {
         synchronized (data) {
           browsing = data.browseCapture != null;
+          if (mode == Mode.XY && data.xyTime != null) {
+            now = System.nanoTime();
+            int n = Math.min(data.count, 1);
+            while (n < data.count) {
+              long stamp = data.xyTime[(data.next + N - n - 1) % N];
+              if (stamp == 0 || now - stamp >= fade) break;
+              n++;
+            }
+            times = new long[n];
+            for (int k = 0; k < n; k++) times[k] = data.xyTime[(data.next + N - n + k) % N];
+            double[] i = new double[n], q = new double[n];
+            for (int k = 0; k < n; k++) {
+              int index = (data.next + N - n + k) % N;
+              i[k] = data.a[index];
+              q[k] = data.b[index];
+            }
+            capture = new Capture(i, q, data.dual, null, data.rate, data.window, null, data.totalSamples - n);
+            var target = painter.getDestination();
+            if (data.dual && n > 1 && !data.fadePending && target != null && target.isShowing()) {
+              data.fadePending = true;
+              var timer = new javax.swing.Timer(33, event -> {
+                synchronized (data) { data.fadePending = false; }
+                target.repaint();
+              });
+              timer.setRepeats(false);
+              timer.start();
+            }
+          } else if (mode != Mode.XY) {
           capture = mode == Mode.SCOPE ? (data.browseCapture != null ? data.browse(painter.getAttributeValue(TIMEBASE)) : data.triggered != null ? data.triggered :
               painter.getAttributeValue(TRIGGER) == Trigger.AUTO ? data.snapshot(painter.getAttributeValue(TIMEBASE)) : null)
               : data.snapshot(DspMath.FRAME_SIZE);
+          }
         }
       }
       if (capture != null && (Double.compare(capture.rate, rate) != 0
@@ -431,7 +476,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
           && (!Double.isFinite(range) || range <= 0))) {
         g.drawString("Invalid sample rate or range", 36, 100);
       } else if (mode == Mode.XY) {
-        paintXy(g, capture, range);
+        paintXy(g, capture, range, times, now, fade);
       } else if (mode == Mode.FFT) {
         paintFft(g, capture, rate);
       } else {
@@ -590,14 +635,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     g.setFont(FONT.deriveFont(10f));
   }
 
-  private static final Color XY_HISTORY = new Color(53, 149, 129);
-  private static final Color[] XY_TRAIL = {
-    new Color(255, 239, 90), new Color(216, 235, 120), new Color(164, 232, 150), A_COLOR,
-    new Color(89, 215, 169), new Color(81, 199, 159), new Color(72, 183, 149),
-    new Color(62, 166, 139)
-  };
-
-  private static void paintXy(Graphics2D g, Capture c, double range) {
+  private static void paintXy(Graphics2D g, Capture c, double range,
+                              long[] times, long now, long fade) {
     int x = 105, y = 30, size = 166;
     grid(g, x, y, size, size, 4);
     g.setColor(INK);
@@ -612,31 +651,51 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     var plot = (Graphics2D) g.create();
     try {
       plot.clipRect(x, y, size + 1, size + 1);
-      plot.setColor(XY_HISTORY);
+      plot.setStroke(new java.awt.BasicStroke(1.1f, java.awt.BasicStroke.CAP_ROUND,
+          java.awt.BasicStroke.JOIN_ROUND));
+      var path = new java.awt.geom.Path2D.Double();
+      double px = 0, py = 0;
+      boolean connected = false;
+      int lastShade = -1;
       for (int k = 0; k < c.a.length; k++) {
         double a = c.a[k], b = c.b[k];
         if (!Double.isFinite(a) || !Double.isFinite(b)
-            || Math.abs(a) > range || Math.abs(b) > range) continue;
-        int xx = x + (int) Math.round((a / range + 1) * size / 2);
-        int yy = py(b, range, y, size);
-        int age = c.a.length - 1 - k;
-        if (age == 0) {
-          // Outline the newest sample even where the trajectory crosses itself.
-          plot.setColor(SCREEN);
-          plot.fillOval(xx - 6, yy - 6, 12, 12);
-          plot.setColor(Color.YELLOW);
-          plot.fillOval(xx - 5, yy - 5, 10, 10);
-        } else if (age <= XY_TRAIL.length) {
-          plot.setColor(XY_TRAIL[age - 1]);
-          plot.fillOval(xx - 2, yy - 2, 4, 4);
-        } else {
-          plot.fillOval(xx - 1, yy - 1, 2, 2);
+            || Math.abs(a) > range || Math.abs(b) > range) {
+          connected = false;
+          continue;
         }
+        double xx = x + (a / range + 1) * size / 2;
+        double yy = y + (1 - b / range) * size / 2;
+        if (connected && fade > 0) {
+          int shade = (int) (63 * (1.0 - (double) (now - times[k - 1]) / fade));
+          if (shade != lastShade) {
+            if (lastShade >= 0) plot.draw(path);
+            path.reset();
+            plot.setColor(new Color(98, 230, 178, shade * 4));
+            lastShade = shade;
+            path.moveTo(px, py);
+          }
+          if (Math.hypot(xx - px, yy - py) <= 12) path.lineTo(xx, yy);
+          else {
+            path.moveTo(xx, yy);
+            path.lineTo(xx, yy);
+          }
+        } else if (lastShade >= 0) {
+          path.moveTo(xx, yy);
+        }
+        px = xx;
+        py = yy;
+        connected = true;
+      }
+      if (lastShade >= 0) plot.draw(path);
+      if (connected) {
+        plot.setColor(Color.YELLOW);
+        plot.fill(new java.awt.geom.Ellipse2D.Double(px - 2, py - 2, 4, 4));
       }
     } finally {
       plot.dispose();
     }
-    g.drawString("Samples " + c.a.length + "/" + N, 122, 223);
+    g.drawString("Trail " + (fade / 1_000_000L) + " ms", 150, 223);
   }
 
   private static void paintFft(Graphics2D g, Capture c, double rate) {
