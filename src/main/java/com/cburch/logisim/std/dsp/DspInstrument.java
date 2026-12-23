@@ -63,6 +63,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
 
   static final class Data extends ClockedData {
     boolean pendingSample;
+    Capture browseCapture;
+    int browseOffset;
     double[] a = new double[N];
     double[] b = new double[N];
     double[][] extra = new double[6][N];
@@ -79,6 +81,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     Window window;
 
     synchronized void clear() {
+      browseCapture = null;
+      browseOffset = 0;
       next = 0;
       count = 0;
       spectrum = null;
@@ -142,6 +146,15 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       return new Capture(sa, sb, dual, spectrum, rate, window, se);
     }
 
+    synchronized Capture browse(int samples) {
+      Capture c=browseCapture;
+      int end=Math.max(0,c.a.length-browseOffset);
+      int start=Math.max(0,end-samples);
+      double[][] extra=new double[6][];
+      for(int i=0;i<6;i++) extra[i]=java.util.Arrays.copyOfRange(c.extra[i],start,end);
+      return new Capture(java.util.Arrays.copyOfRange(c.a,start,end),java.util.Arrays.copyOfRange(c.b,start,end),c.dual,c.spectrum,c.rate,c.window,extra);
+    }
+
     @Override
     public synchronized Data clone() {
       Data copy = (Data) super.clone();
@@ -158,6 +171,9 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     private boolean resizing;
     private boolean draggingLevel;
     private boolean draggingPosition;
+    private boolean panning;
+    private int panX;
+    private int panOffset;
     @Override public void mousePressed(InstanceState state, java.awt.event.MouseEvent e) {
       var b=state.getInstance().getBounds();
       resizing=e.getX()>=b.getX()+b.getWidth()-18 && e.getY()>=b.getY()+b.getHeight()-18;
@@ -165,6 +181,11 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       boolean scope=state.getAttributeValue(MODE)==Mode.SCOPE;
       draggingLevel=scope && !resizing && x>=35 && x<=55 && Math.abs(y-py(state.getAttributeValue(LEVEL),state.getAttributeValue(RANGE),38,144))<=10;
       draggingPosition=scope && !resizing && y>=30 && y<=45 && Math.abs(x-(52+292*state.getAttributeValue(POSITION)/100.0))<=10;
+      panning=scope && !resizing && !draggingLevel && !draggingPosition && x>=52 && x<=344 && y>=38 && y<=182;
+      panX=e.getX();
+      if(panning && state.getData() instanceof Data d) synchronized(d) {
+        panOffset=d.browseCapture==null ? 0 : d.browseOffset;
+      }
     }
     @Override public void mouseDragged(InstanceState state, java.awt.event.MouseEvent e) {
       var b=state.getInstance().getBounds();
@@ -172,6 +193,15 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         double x=(e.getX()-b.getX())*360.0/b.getWidth(), y=(e.getY()-b.getY())*230.0/b.getHeight();
         if(draggingLevel) state.getAttributeSet().setValue(LEVEL,state.getAttributeValue(RANGE)*(1-2*Math.max(0,Math.min(144,y-38))/144));
         if(draggingPosition) state.getAttributeSet().setValue(POSITION,(int)Math.round(100*Math.max(0,Math.min(292,x-52))/292));
+        state.fireInvalidated(); return;
+      }
+      if(panning) {
+        if(state.getData() instanceof Data d) synchronized(d) {
+          if(d.browseCapture==null) d.browseCapture=d.snapshot(N);
+          int samples=state.getAttributeValue(TIMEBASE);
+          int delta=(int)Math.round((e.getX()-panX)*360.0/b.getWidth()*samples/292.0);
+          d.browseOffset=Math.max(0,Math.min(Math.max(0,d.browseCapture.a.length-samples),panOffset+delta));
+        }
         state.fireInvalidated(); return;
       }
       if(!resizing) return;
@@ -182,6 +212,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     @Override public void mouseReleased(InstanceState state, java.awt.event.MouseEvent e) {
       if(draggingLevel || draggingPosition) { mouseDragged(state,e); draggingLevel=false; draggingPosition=false; return; }
       if(resizing) { resizing=false; return; }
+      if(panning) { panning=false; return; }
       if (state.getAttributeValue(MODE) != Mode.SCOPE) return;
       var bounds = state.getInstance().getBounds();
       int x = (e.getX() - bounds.getX())*360/bounds.getWidth(), y = (e.getY() - bounds.getY())*230/bounds.getHeight();
@@ -199,7 +230,10 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         state.getAttributeSet().setValue(POSITION, (x-52)*100/292);
       } else if (y >= 195 && y <= 207 && x >= 52 && x <= 344) {
         if (x < 110) {
-          if (state.getData() instanceof Data d) d.clear();
+          if (state.getData() instanceof Data d) synchronized(d) {
+            if(d.browseCapture!=null) { d.browseCapture=null; d.browseOffset=0; }
+            else d.clear();
+          }
         } else if (x < 165) {
           var m = state.getAttributeValue(TRIGGER);
           state.getAttributeSet().setValue(TRIGGER, Trigger.values()[(m.ordinal()+1)%3]);
@@ -317,7 +351,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       if (painter.getShowState() && painter.getCircuitState() != null
           && painter.getInstance() != null && painter.getData() instanceof Data data) {
         synchronized (data) {
-          capture = mode == Mode.SCOPE ? (data.triggered != null ? data.triggered :
+          capture = mode == Mode.SCOPE ? (data.browseCapture != null ? data.browse(painter.getAttributeValue(TIMEBASE)) : data.triggered != null ? data.triggered :
               painter.getAttributeValue(TRIGGER) == Trigger.AUTO ? data.snapshot(painter.getAttributeValue(TIMEBASE)) : null)
               : data.snapshot(DspMath.FRAME_SIZE);
         }
