@@ -1549,7 +1549,7 @@ public class Canvas extends JPanel
         for (final var comp : getCircuit().getAllContaining(loc)) {
           if (comp.getFactory() instanceof com.cburch.logisim.std.dsp.DspInstrument
               && com.cburch.logisim.std.dsp.DspInstrument.zoomAt(
-                  getCircuitState().getReusableInstanceState(comp), wx, wy, mwe.getWheelRotation())) {
+                  getCircuitState().getInstanceState(comp), wx, wy, mwe.getWheelRotation())) {
             proj.repaintCanvas();
             mwe.consume();
             return;

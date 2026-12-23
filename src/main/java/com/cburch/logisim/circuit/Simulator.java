@@ -856,6 +856,21 @@ public class Simulator {
     return simThread.isAutoTickingUnsynchronized();
   }
 
+  public boolean isRunning() {
+    return isAutoTicking() && isAutoPropagating();
+  }
+
+  /** The play button resumes continuous simulation even after propagation stepping. */
+  public void toggleRun() {
+    if (isRunning()) {
+      setAutoTicking(false);
+    } else {
+      if (!isAutoTicking()) setAutoTicking(true);
+      // Leave single-step mode intact if clock selection was cancelled.
+      if (isAutoTicking()) setAutoPropagation(true);
+    }
+  }
+
   public void setCircuitState(CircuitState state) {
     if (simThread.setPropagator(state == null ? null : state.getPropagator()))
       fireSimulatorStateChanged();
@@ -885,7 +900,9 @@ public class Simulator {
   }
 
   public void step() {
+    final boolean wasAutomatic = isAutoPropagating();
     simThread.requestStep();
+    if (wasAutomatic) fireSimulatorStateChanged();
   }
 
   public void tick(int count) {

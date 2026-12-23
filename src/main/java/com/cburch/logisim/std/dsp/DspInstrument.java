@@ -181,6 +181,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     int samples = (int)Math.max(16, Math.min(N, Math.round(old*Math.pow(1.25,rotation))));
     if (samples == old) return true;
     if (state.getData() instanceof Data d) synchronized(d) {
+      if (d.count < 2) return true;
       if (d.browseCapture == null) {
         d.browseCapture = d.snapshot(N);
         d.browseOffset = 0;
@@ -229,8 +230,9 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       }
       if(panning) {
         if(state.getData() instanceof Data d) synchronized(d) {
-          if(d.browseCapture==null) d.browseCapture=d.snapshot(N);
           int samples=state.getAttributeValue(TIMEBASE);
+          if (d.browseCapture == null && d.count <= samples) return;
+          if(d.browseCapture==null) d.browseCapture=d.snapshot(N);
           int delta=(int)Math.round((e.getX()-panX)*360.0/b.getWidth()*samples/292.0);
           d.browseOffset=Math.max(0,Math.min(Math.max(0,d.browseCapture.a.length-samples),panOffset+delta));
         }
@@ -341,7 +343,6 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       if(data.connectedMask != connectedMask) {
         data.clear();
         data.connectedMask = connectedMask;
-        state.fireInvalidated();
       }
     }
     double rate = sampleRate(state);
@@ -349,7 +350,6 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     var rst = reset(state, 2);
     if (rst == Value.TRUE || !DspMath.validRate(rate)) {
       data.clear();
-      state.fireInvalidated();
     } else if (rst == Value.FALSE && edge) {
       double x = state.isPortConnected(0) ? number(state.getPortValue(0)) : Double.NaN, y = dual ? number(state.getPortValue(1)) : Double.NaN;
       Mode mode = state.getAttributeValue(MODE);
@@ -359,8 +359,6 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       if (mode == Mode.SCOPE) data.trigger(state.getAttributeValue(TRIGGER), state.getAttributeValue(SOURCE),
           state.getAttributeValue(EDGE), state.getAttributeValue(LEVEL), state.getAttributeValue(POSITION),
           state.getAttributeValue(TIMEBASE), x, y, more);
-      // The buffer remains independent of UI repaint rate.
-      if (data.next % 8 == 0 || data.count == 1) state.fireInvalidated();
     }
   }
 
@@ -379,10 +377,12 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       Mode mode = painter.getAttributeValue(MODE);
       double rate = sampleRate(painter);
       double range = painter.getAttributeValue(RANGE);
+      boolean browsing = false;
       Capture capture = null;
       if (painter.getShowState() && painter.getCircuitState() != null
           && painter.getInstance() != null && painter.getData() instanceof Data data) {
         synchronized (data) {
+          browsing = data.browseCapture != null;
           capture = mode == Mode.SCOPE ? (data.browseCapture != null ? data.browse(painter.getAttributeValue(TIMEBASE)) : data.triggered != null ? data.triggered :
               painter.getAttributeValue(TRIGGER) == Trigger.AUTO ? data.snapshot(painter.getAttributeValue(TIMEBASE)) : null)
               : data.snapshot(DspMath.FRAME_SIZE);
@@ -418,8 +418,9 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         rightText(g, "Trig "+fmt(painter.getAttributeValue(LEVEL)), 344, 215);
         g.setFont(FONT.deriveFont(10f));
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
+        if (browsing) rightText(g, "HOLD", 344, 19);
         g.setColor(INK);
-        String[] buttons = {"ARM", "MODE", "T-", "T+", "EDGE"};
+        String[] buttons = {browsing ? "LIVE" : "ARM", "MODE", "T-", "T+", "EDGE"};
         int[] starts = {52,110,165,220,275,344};
         for (int i=0;i<buttons.length;i++) {
           g.drawRect(starts[i],195,starts[i+1]-starts[i]-2,12);

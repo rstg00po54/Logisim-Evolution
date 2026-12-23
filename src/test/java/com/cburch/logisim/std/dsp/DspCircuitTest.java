@@ -60,6 +60,36 @@ class DspCircuitTest {
   }
 
   @Test
+  void playResumesScopeAndFftAfterSteppingWithTicksEnabled() throws Exception {
+    var file = new Loader(null).openLogisimFile(new File("examples/dsp/data-switch.circ"));
+    var project = new Project(file);
+    var sim = project.getSimulator();
+    try {
+      var circuit = file.getMainCircuit();
+      circuit.setProject(project);
+      var state = CircuitState.createRootState(project, circuit);
+      sim.setCircuitState(state);
+      sim.setTickFrequency(32000);
+      sim.step();
+      sim.setAutoTicking(true);
+      assertTrue(sim.isAutoTicking() && !sim.isAutoPropagating());
+      assertTrue(!sim.isRunning());
+      sim.toggleRun();
+      assertTrue(sim.isRunning());
+      long deadline = System.nanoTime() + 5_000_000_000L;
+      while (sim.getCompletedTicks() < 2200 && System.nanoTime() < deadline) {
+        Thread.sleep(10);
+      }
+      sim.toggleRun();
+      assertTrue(!sim.isAutoTicking() && sim.isAutoPropagating());
+      assertTrue(capture(state, 160, 360, 2048).a().length >= 512);
+      assertNotNull(capture(state, 850, 360, 512).spectrum());
+    } finally {
+      sim.shutDown();
+    }
+  }
+
+  @Test
   void genericBitSourceMuxMappingAndThresholdRunInCircuit() throws Exception {
     var file = new Loader(null).openLogisimFile(new File("examples/dsp/data-switch.circ"));
     var project = new Project(file);
@@ -89,7 +119,7 @@ class DspCircuitTest {
       assertTrue(zeros > 1000 && ones > 1000 && checked > 4000);
       assertNotNull(capture(state, 850, 360, 512).spectrum());
       var output = new ByteArrayOutputStream();
-      file.write(output, new Loader(null));
+      file.write(output, file.getLoader());
       assertNotNull(LogisimFile.load(new ByteArrayInputStream(output.toByteArray()), new Loader(null)));
     } finally {
       project.getSimulator().shutDown();

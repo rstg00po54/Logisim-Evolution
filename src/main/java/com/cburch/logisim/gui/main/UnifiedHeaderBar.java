@@ -261,7 +261,7 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     playPauseButton.addActionListener(e -> {
       Simulator sim = project.getSimulator();
       if (sim != null) {
-        sim.setAutoTicking(!sim.isAutoTicking());
+        sim.toggleRun();
         updateSimControls();
       }
     });
@@ -469,7 +469,7 @@ public class UnifiedHeaderBar extends JPanel implements LocaleListener, ProjectL
     driveClockButton.setEnabled(canSimulate);
     freqButton.setEnabled(canSimulate);
     if (sim != null) {
-      boolean ticking = sim.isAutoTicking();
+      boolean ticking = sim.isRunning();
       boolean oscillating = sim.isOscillating();
 
       playPauseButton.setSelected(ticking);
