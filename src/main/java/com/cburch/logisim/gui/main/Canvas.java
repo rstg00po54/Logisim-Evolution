@@ -1541,6 +1541,21 @@ public class Canvas extends JPanel
         return;
       }
       final var tool = proj.getTool();
+      if (!mwe.isShiftDown() && !mwe.isControlDown() && !mwe.isAltDown()
+          && getCircuit() != null && getCircuitState() != null) {
+        final int wx = canvasPixelToWorld(mwe.getX());
+        final int wy = canvasPixelToWorld(mwe.getY());
+        final var loc = com.cburch.logisim.data.Location.create(wx, wy, false);
+        for (final var comp : getCircuit().getAllContaining(loc)) {
+          if (comp.getFactory() instanceof com.cburch.logisim.std.dsp.DspInstrument
+              && com.cburch.logisim.std.dsp.DspInstrument.zoomAt(
+                  getCircuitState().getReusableInstanceState(comp), wx, wy, mwe.getWheelRotation())) {
+            proj.repaintCanvas();
+            mwe.consume();
+            return;
+          }
+        }
+      }
       if (mwe.isShiftDown() && !mwe.isControlDown()) {
         final var bar = canvasPane.getHorizontalScrollBar();
         bar.setValue(scrollValue(bar, mwe.getWheelRotation()));
