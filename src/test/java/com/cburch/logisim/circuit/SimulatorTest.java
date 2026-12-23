@@ -10,6 +10,7 @@
 package com.cburch.logisim.circuit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -25,6 +26,7 @@ import com.cburch.logisim.instance.InstanceFactory;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.proj.Project;
+import com.cburch.logisim.std.dsp.DspWaveSource;
 import com.cburch.logisim.std.wiring.Pin;
 import java.awt.Graphics2D;
 import java.util.concurrent.CountDownLatch;
@@ -34,6 +36,28 @@ import org.junit.jupiter.api.Test;
 class SimulatorTest {
 
   private static final String PROPAGATE_ERROR = "propagation stopped with useful context";
+
+  @Test
+  void internalDspSourceEnablesTicksWithoutPhysicalClock() {
+    final var fixture = new PendingInputFixture();
+    try {
+      final var factory = new DspWaveSource();
+      final var source = factory.createComponent(
+          Location.create(100, 100, true), factory.createAttributeSet());
+      assertFalse(Simulator.hasInternalTickSource(fixture.circuit));
+      add(fixture.circuit, source);
+      assertTrue(fixture.circuit.getClocks().isEmpty());
+      assertTrue(Simulator.hasInternalTickSource(fixture.circuit));
+      fixture.simulator.setTickFrequency(0);
+      fixture.simulator.setAutoTicking(true);
+      assertTrue(fixture.simulator.isAutoTicking());
+      fixture.simulator.setAutoTicking(false);
+      remove(fixture.circuit, source);
+      assertFalse(Simulator.hasInternalTickSource(fixture.circuit));
+    } finally {
+      fixture.simulator.shutDown();
+    }
+  }
 
   @Test
   void recordsPropagationExceptionMessage() throws InterruptedException {

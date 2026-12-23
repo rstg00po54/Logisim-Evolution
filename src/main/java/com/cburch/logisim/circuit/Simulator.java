@@ -18,6 +18,8 @@ import com.cburch.logisim.util.CollectionUtil;
 import com.cburch.logisim.util.UniquelyNamedThread;
 import java.awt.KeyboardFocusManager;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -910,6 +912,22 @@ public class Simulator {
     simThread.requestShutDown();
   }
 
+  static boolean hasInternalTickSource(Circuit circuit) {
+    return hasInternalTickSource(circuit, new HashSet<>());
+  }
+
+  private static boolean hasInternalTickSource(Circuit circuit, Set<Circuit> visited) {
+    if (!visited.add(circuit)) return false;
+    if (!circuit.getTickAware().isEmpty()) return true;
+    for (var component : circuit.getNonWires()) {
+      if (component.getFactory() instanceof SubcircuitFactory sub
+          && hasInternalTickSource(sub.getSubcircuit(), visited)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private boolean ensureClocks() {
     final var cs = getCircuitState();
     if (cs == null) {
@@ -919,6 +937,9 @@ public class Simulator {
       return true;
     }
     final var circ = cs.getCircuit();
+    // TickAware components drive themselves from simulator ticks, even without a Clock.
+    // Do not cache this result: a DSP component can be removed from a nested circuit.
+    if (hasInternalTickSource(circ)) return true;
     final var clocks = ComponentSelector.findClocks(circ);
     if (CollectionUtil.isNotEmpty(clocks)) {
       cs.markKnownClocks();
