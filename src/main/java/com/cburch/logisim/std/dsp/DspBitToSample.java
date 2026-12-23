@@ -38,10 +38,19 @@ public final class DspBitToSample extends DspComponent {
     state.setPort(1, out, 1);
   }
 
+  private static String compactLevel(double value) {
+    double abs = Math.abs(value);
+    double scale = abs >= 1e9 ? 1e9 : abs >= 1e6 ? 1e6 : abs >= 1e3 ? 1e3 : 1;
+    String suffix = scale == 1e9 ? "G" : scale == 1e6 ? "M" : scale == 1e3 ? "k" : "";
+    return new java.text.DecimalFormat("0.###",
+        java.text.DecimalFormatSymbols.getInstance(java.util.Locale.ROOT))
+        .format(value / scale) + suffix;
+  }
+
   @Override
   public void paintInstance(InstancePainter painter) {
-    block(painter, "BIT -> F32", String.format(java.util.Locale.ROOT, "%.3g / %.3g",
-        painter.getAttributeValue(ZERO), painter.getAttributeValue(ONE)));
+    block(painter, "BIT -> F32", compactLevel(painter.getAttributeValue(ZERO)) + " / "
+        + compactLevel(painter.getAttributeValue(ONE)));
     labelPort(painter, 0, "BIT", Direction.EAST);
     labelPort(painter, 1, "OUT", Direction.WEST);
   }
