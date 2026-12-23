@@ -349,7 +349,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         g.drawLine(42, ty, 52, ty);
         g.fillPolygon(new int[]{52,46,46},new int[]{ty,ty-4,ty+4},3);
         g.setFont(FONT.deriveFont(8f));
-        g.drawString("Trig "+fmt(painter.getAttributeValue(LEVEL)), 240, 33);
+        rightText(g, "Trig "+fmt(painter.getAttributeValue(LEVEL)), 344, 215);
         g.setFont(FONT.deriveFont(10f));
         g.drawString(painter.getAttributeValue(TRIGGER).toString(), 240, 19);
         g.setColor(INK);
