@@ -20,6 +20,7 @@ import com.cburch.logisim.data.AttributeListener;
 import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.fpga.gui.HdlColorRenderer;
 import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.std.dsp.DspThreshold;
 import com.cburch.logisim.vhdl.base.VhdlEntity;
 import java.awt.Component;
 import java.awt.Window;
@@ -44,7 +45,7 @@ public abstract class AttributeSetTableModel implements AttrTableModel, Attribut
       final var rowd = new HDLrow(null);
       rows.add(rowd);
       for (final var attr : attrs.getAttributes()) {
-        if (!attr.isHidden()) {
+        if (!attr.isHidden() && !DspThreshold.hideSetting(attrs, attr)) {
           final var row = new AttrRow(attr);
           rowMap.put(attr, row);
           rows.add(row);
@@ -86,7 +87,7 @@ public abstract class AttributeSetTableModel implements AttrTableModel, Attribut
     var match = true;
     var rowsSize = rows.size();
     for (final var attr : attrs.getAttributes()) {
-      if (!attr.isHidden()) {
+      if (!attr.isHidden() && !DspThreshold.hideSetting(attrs, attr)) {
         if (index >= rowsSize || rows.get(index).attr != attr) {
           match = false;
           break;
@@ -103,7 +104,7 @@ public abstract class AttributeSetTableModel implements AttrTableModel, Attribut
     final var rowd = new HDLrow(null);
     newRows.add(rowd);
     for (final var attr : attrs.getAttributes()) {
-      if (!attr.isHidden()) {
+      if (!attr.isHidden() && !DspThreshold.hideSetting(attrs, attr)) {
         var row = rowMap.get(attr);
         if (row == null) {
           row = new AttrRow(attr);
@@ -124,6 +125,10 @@ public abstract class AttributeSetTableModel implements AttrTableModel, Attribut
   @Override
   public void attributeValueChanged(AttributeEvent e) {
     final var attr = e.getAttribute();
+    if (DspThreshold.changesPanel(attr)) {
+      attributeListChanged(e);
+      return;
+    }
     final var row = rowMap.get(attr);
     if (row != null) {
       final var index = rows.indexOf(row);
@@ -211,7 +216,7 @@ public abstract class AttributeSetTableModel implements AttrTableModel, Attribut
 
     @Override
     public String getLabel() {
-      return attr.getDisplayName();
+      return DspThreshold.settingName(attrs, attr);
     }
 
     @Override

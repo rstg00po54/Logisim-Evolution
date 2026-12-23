@@ -7,6 +7,7 @@ package com.cburch.logisim.std.dsp;
 import static com.cburch.logisim.util.StringUtil.constantGetter;
 
 import com.cburch.logisim.data.Attribute;
+import com.cburch.logisim.data.AttributeSet;
 import com.cburch.logisim.data.Attributes;
 import com.cburch.logisim.data.BitWidth;
 import com.cburch.logisim.data.Direction;
@@ -32,6 +33,30 @@ public final class DspThreshold extends DspComponent implements com.cburch.logis
       Attributes.forDouble("toneZero", constantGetter("FSK 数字 0 频率 (Hz)"));
   static final Attribute<Double> F1 =
       Attributes.forDouble("toneOne", constantGetter("FSK 数字 1 频率 (Hz)"));
+
+  public static boolean changesPanel(Attribute<?> attr) {
+    return attr == DETECTION;
+  }
+
+  // Only filter the editor. All settings stay available to XML, undo and simulation.
+  public static boolean hideSetting(AttributeSet attrs, Attribute<?> attr) {
+    if (attr != THRESHOLD && attr != LENGTH && attr != SPLIT && attr != F0 && attr != F1) {
+      return false;
+    }
+    if (!attrs.containsAttribute(DETECTION)) return false;
+    var mode = attrs.getValue(DETECTION);
+    if (mode == null) return true;
+    if (attr == THRESHOLD) return mode == Detection.FSK;
+    if (attr == LENGTH) return mode == Detection.LEVEL || mode == Detection.ABS;
+    if (attr == SPLIT) return mode != Detection.FREQ;
+    return mode != Detection.FSK;
+  }
+
+  public static String settingName(AttributeSet attrs, Attribute<?> attr) {
+    if (attr == THRESHOLD && attrs.containsAttribute(DETECTION)
+        && attrs.getValue(DETECTION) == Detection.FREQ) return "过阈值检测电平";
+    return attr.getDisplayName();
+  }
 
   private static final class Data extends ClockedData {
     Detection mode;
@@ -81,8 +106,8 @@ public final class DspThreshold extends DspComponent implements com.cburch.logis
 
   public DspThreshold() {
     super(_ID, "信号阈值比较器", "CMP", 100, 50);
-    setAttributes(new Attribute<?>[] {THRESHOLD, DETECTION, LENGTH, SPLIT, F0, F1},
-        new Object[] {0.0, Detection.LEVEL, 512, 210000.0, 20000.0, 400000.0});
+    setAttributes(new Attribute<?>[] {DETECTION, THRESHOLD, LENGTH, SPLIT, F0, F1},
+        new Object[] {Detection.LEVEL, 0.0, 512, 210000.0, 20000.0, 400000.0});
     setPorts(new Port[] {
         input(0, 20, "Input sample (float32)"),
         port(100, 10, Port.OUTPUT, BitWidth.ONE, "Digital output"),
