@@ -62,10 +62,6 @@ public final class ControlTable extends InstanceFactory {
   private static final int UI_ROW = 14;
   private static final int OUTPUT_H = 62;
   private static final String[] TYPES = {"R","I","M","J","S","O","U","L","Q","C","K","P"};
-  private static final String[] ARITHMETIC = {
-      "D=A+B", "D=A+s(i)", "D=A-B", "D=A-s(i)", "D=A+B+C",
-      "D=A+s(i)+C", "D=A-B-(1-C)", "D=A-s(i)-(1-C)", "D=0-A"
-  };
 
   static StringGetter label(String english, String chinese) {
     return new StringGetter() {
@@ -697,6 +693,32 @@ public final class ControlTable extends InstanceFactory {
       Map.entry(0xE2, "主动触发同步异常"),
       Map.entry(0xE3, "等待中断（未来）"));
 
+  // The two M pages share a reference. The editable control rows remain paged.
+  static String referenceFormula(int op) {
+    return switch (op) {
+      case 0x60 -> "D=MEM32[EA]";
+      case 0x61 -> "D=SEXT(MEM16[EA])";
+      case 0x62 -> "D=SEXT(MEM8[EA])";
+      case 0x63 -> "D=ZEXT(MEM16[EA])";
+      case 0x64 -> "D=ZEXT(MEM8[EA])";
+      case 0x70 -> "MEM32[EA]=D";
+      case 0x71 -> "MEM16[EA]=D[15:0]";
+      case 0x72 -> "MEM8[EA]=D[7:0]";
+      case 0x80 -> "PC=T";
+      case 0x82 -> "Z=1";
+      case 0x83 -> "Z=0";
+      case 0x84 -> "N!=V";
+      case 0x85 -> "N=V";
+      case 0x86 -> "!Z & (N=V)";
+      case 0x87 -> "Z | (N!=V)";
+      case 0x88, 0x8D -> "C=0";
+      case 0x89, 0x8C -> "C=1";
+      case 0x8A -> "C & !Z";
+      case 0x8B -> "!C | Z";
+      default -> semantics(op);
+    };
+  }
+
   static String semantics(int op) {
     return SEMANTICS.getOrDefault(op, "");
   }
@@ -1298,21 +1320,42 @@ public final class ControlTable extends InstanceFactory {
     text(g, label("Format / fields", "格式 / 位域").toString(), sx, top + 59, sw, 8, muted, false);
     panel(g, sx, rowsY - 30, sw, 23, header, grid);
     text(g, label("Control table", "控制字表").toString(), sx, rowsY - 19, sw, 10, fg, true);
-    final int formulaTop = rowsY;
-    final int formulaHeight = Math.min(145, footerY - formulaTop - 3);
-    panel(g, sx, formulaTop, sw, formulaHeight, surface, grid);
-    text(g, label("ALU semantics", "ALU 运算定义").toString(), sx, formulaTop + 10, sw, 9, accent, true);
-    for (int i = 0; i < ARITHMETIC.length; i++) {
-      final int y = formulaTop + 23 + 12 * i;
-      if (y + 5 >= formulaTop + formulaHeight) break;
-      if (preview == 0x10 + i && isa) {
+    final int page = isa ? first / PAGE_ROWS : 1;
+    final boolean memory = page == 6 || page == 7;
+    final boolean branch = page == 8;
+    final int startOp = memory ? 0x60 : page * PAGE_ROWS;
+    final int endOp = memory ? 0x80 : startOp + PAGE_ROWS;
+    final int formulaHeight = footerY - rowsY - 3;
+    panel(g, sx, rowsY, sw, formulaHeight, surface, grid);
+    final String heading = memory ? label("Memory access", "访存指令定义").toString()
+        : page == 1 ? label("ALU semantics", "ALU 运算定义").toString() : category(page);
+    text(g, heading, sx, rowsY + 10, sw, 9, accent, true);
+    int refY = rowsY + 23;
+    if (memory || branch) {
+      text(g, memory ? "EA=A+SEXT(i16)" : "T=PC+(SEXT(i24)<<2)",
+          sx, refY, sw, 8, muted, false);
+      refY += 13;
+    }
+    if (branch) {
+      text(g, label("True: PC=T, else PC+4", "成立跳至 T，否则 PC+4").toString(),
+          sx, refY, sw, 7, muted, false);
+      refY += 12;
+    }
+    final int step = branch ? 12 : page == 4 ? 20 : 22;
+    for (int op = startOp; op < endOp; op++) {
+      final var entry = ISA.get(op);
+      if (entry == null) continue;
+      if (refY + step - 6 >= footerY - 3) break;
+      final boolean marked = isa && preview == op;
+      if (marked) {
         g.setColor(selection);
-        g.fillRect(sx + 2, y - 5, sw - 4, 11);
+        g.fillRect(sx + 2, refY - 5, sw - 4, step - 1);
       }
-      text(g, hex(0x10 + i, 8), sx + 1, y, 19, 7, muted, false);
-      g.setFont(new Font("Monospaced", Font.PLAIN, 8));
-      g.setColor(fg);
-      centered(g, ARITHMETIC[i], sx + 20 + (sw - 21) / 2, y, sw - 24);
+      final String name = hex(op, 8) + " " + entry.name();
+      text(g, name, sx + 2, refY, branch ? 40 : sw - 4, 8, marked ? accent : muted, true);
+      text(g, referenceFormula(op), branch ? sx + 42 : sx + 2, branch ? refY : refY + 10,
+          branch ? sw - 44 : sw - 4, 8, fg, false);
+      refY += step;
     }
     // Draw the CTRL connector at the actual left-edge input port.
     g.setColor(border);
