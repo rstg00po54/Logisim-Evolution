@@ -40,6 +40,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   static final Attribute<Integer> POSITION = Attributes.forIntegerRange("triggerPosition", constantGetter("触发位置 (%)"), 0, 100);
   enum Window { HANN, RECTANGULAR }
 
+  static final Attribute<Boolean> ALIGN_INPUTS =
+      Attributes.forBoolean("alignScopeInputs", constantGetter("示波器输入脚对齐波形（移动引脚）"));
   static final Attribute<Integer> XY_FADE = Attributes.forIntegerRange(
       "xyFadeMs", constantGetter("星座图余辉时间 (ms)"), 0, 5000);
   static final Attribute<Mode> MODE =
@@ -328,8 +330,8 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   public DspInstrument() {
     super(_ID, "示波器 / FFT / 星座图", "FFT", WIDTH, HEIGHT);
     setInstancePoker(ScopePoker.class);
-    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H, XY_FADE},
-        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320, 300});
+    setAttributes(new Attribute<?>[] {MODE, RANGE, WINDOW, TIMEBASE, TRIGGER, SOURCE, EDGE, LEVEL, POSITION, CHANNELS, LAYOUT, SELECT, MASK, W, H, XY_FADE, ALIGN_INPUTS},
+        new Object[] {Mode.SCOPE, 1.25, Window.HANN, 128, Trigger.AUTO, TriggerSource.A, Edge.RISING, 0.0, 50, 4, Layout.OVERLAY, 1, 255, 480, 320, 300, false});
     setPorts(new Port[] {
         input(0, 60, "Channel A / I (float32)"),
         input(0, 100, "Channel B / Q (optional; float32)"),
@@ -340,20 +342,30 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   @Override public com.cburch.logisim.data.Bounds getOffsetBounds(com.cburch.logisim.data.AttributeSet attrs) {
     return com.cburch.logisim.data.Bounds.create(0,0,attrs.getValue(W),attrs.getValue(H));
   }
+  // Keep physical positions independent of channel visibility and trigger settings.
+  private static int inputY(int channel, int count, int height, boolean aligned) {
+    if (!aligned) return 20 + channel * 20;
+    double center = 38 + (channel + 0.5) * 144 / count;
+    return 10 * (int) Math.round(center * height / 2300.0);
+  }
+
   private void updatePorts(com.cburch.logisim.instance.Instance instance) {
     int n=instance.getAttributeValue(CHANNELS);
     Port[] ports=new Port[3+Math.max(0,n-2)];
-    ports[0]=input(0,20,"CH1");
-    ports[1]=input(0,40,"CH2");
-    ports[2]=control(0,210,"CLR");
-    for(int i=2;i<n;i++) ports[i+1]=input(0,20+i*20,"CH"+(i+1));
+    boolean aligned = instance.getAttributeValue(ALIGN_INPUTS) && instance.getAttributeValue(MODE) == Mode.SCOPE;
+    int height = instance.getAttributeValue(H);
+    ports[2] = control(0, aligned ? 10 * (height / 10 - 2) : 210, "CLR");
+    for (int i = 0; i < n; i++) {
+      ports[i < 2 ? i : i + 1] = input(0, inputY(i, n, height, aligned), "CH" + (i + 1));
+    }
     instance.setPorts(ports);
   }
   @Override protected void configureNewInstance(com.cburch.logisim.instance.Instance instance) {
     super.configureNewInstance(instance); updatePorts(instance);
   }
   @Override protected void instanceAttributeChanged(com.cburch.logisim.instance.Instance instance, Attribute<?> attr) {
-    if(attr==CHANNELS) updatePorts(instance);
+    if (attr == CHANNELS || attr == ALIGN_INPUTS
+        || ((attr == H || attr == MODE) && instance.getAttributeValue(ALIGN_INPUTS))) updatePorts(instance);
     if(attr==W || attr==H) instance.recomputeBounds();
     super.instanceAttributeChanged(instance,attr);
   }
@@ -505,8 +517,38 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       g.drawLine(350,228,358,220);
       g.drawLine(354,228,358,224);
       g.scale(360.0/bounds.getWidth(),230.0/bounds.getHeight());
-      for(int i=0;i<painter.getAttributeValue(CHANNELS);i++) g.drawString(""+(i+1),7,23+i*20);
-      g.drawString("CLR",4,213);
+      int channels = painter.getAttributeValue(CHANNELS);
+      boolean aligned = mode == Mode.SCOPE && painter.getAttributeValue(ALIGN_INPUTS);
+      int height = bounds.getHeight();
+      int clearY = aligned ? 10 * (height / 10 - 2) : 210;
+      if (mode == Mode.SCOPE && painter.getAttributeValue(LAYOUT) == Layout.STACKED) {
+        int mask = painter.getAttributeValue(MASK);
+        int visible = Integer.bitCount(mask & ((1 << channels) - 1));
+        double sx = bounds.getWidth() / 360.0;
+        int row = 0;
+        g.setStroke(new java.awt.BasicStroke(0.75f));
+        for (int i = 0; i < channels; i++) {
+          int pin = inputY(i, channels, height, aligned);
+          if ((mask & (1 << i)) == 0) continue;
+          int top = 38 + row * 144 / visible;
+          row++;
+          int bottom = 38 + row * 144 / visible;
+          double center = ((top + bottom) / 2.0) * height / 230.0;
+          g.setColor(COLORS[i]);
+          var path = new java.awt.geom.CubicCurve2D.Double(
+              0, pin, 6 * sx, pin, 7 * sx, center, 13 * sx, center);
+          g.draw(path);
+          g.setFont(FONT.deriveFont(java.awt.Font.BOLD, (float) Math.min(7 * sx, 10.0 * height / 230)));
+          g.drawString(Integer.toString(i + 1), (float) (14 * sx), (float) (center + g.getFont().getSize2D() * 0.35));
+        }
+        g.setFont(FONT.deriveFont(8f));
+      } else {
+        for (int i = 0; i < channels; i++) {
+          g.drawString(Integer.toString(i + 1), 7, inputY(i, channels, height, aligned) + 3);
+        }
+      }
+      g.setColor(INK);
+      g.drawString("CLR", 4, clearY + 3);
     } finally {
       g.dispose();
     }
