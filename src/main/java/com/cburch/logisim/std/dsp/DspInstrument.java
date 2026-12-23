@@ -59,7 +59,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
   private static final Color B_COLOR = new Color(111, 181, 255);
 
   record Capture(double[] a, double[] b, boolean dual, double[] spectrum,
-                         double rate, Window window, double[][] extra) {}
+                         double rate, Window window, double[][] extra, long firstSample) {}
 
   static final class Data extends ClockedData {
     boolean pendingSample;
@@ -70,6 +70,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     double[][] extra = new double[6][N];
     double[] spectrum;
     int next;
+    long totalSamples;
     Capture triggered;
     int pending = -1;
     double previous = Double.NaN;
@@ -83,6 +84,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     synchronized void clear() {
       browseCapture = null;
       browseOffset = 0;
+      totalSamples = 0;
       next = 0;
       count = 0;
       spectrum = null;
@@ -106,6 +108,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       for(int i=0;i<6;i++) extra[i][next]=more[i];
       next = (next + 1) % N;
       count = Math.min(N, count + 1);
+      totalSamples++;
       if (fft && next % DspMath.FRAME_SIZE == 0) {
         spectrum = DspMath.spectrum(java.util.Arrays.copyOfRange(a, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE), (dual ? java.util.Arrays.copyOfRange(b, (next+N-DspMath.FRAME_SIZE)%N, (next+N-DspMath.FRAME_SIZE)%N+DspMath.FRAME_SIZE) : new double[DspMath.FRAME_SIZE]), window == Window.HANN);
       }
@@ -143,7 +146,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
         for(int i=0;i<6;i++) se[i][j]=extra[i][index];
       }
       // FFT arrays are replaced rather than mutated after publication.
-      return new Capture(sa, sb, dual, spectrum, rate, window, se);
+      return new Capture(sa, sb, dual, spectrum, rate, window, se, totalSamples-length);
     }
 
     synchronized Capture browse(int samples) {
@@ -152,7 +155,7 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
       int start=Math.max(0,end-samples);
       double[][] extra=new double[6][];
       for(int i=0;i<6;i++) extra[i]=java.util.Arrays.copyOfRange(c.extra[i],start,end);
-      return new Capture(java.util.Arrays.copyOfRange(c.a,start,end),java.util.Arrays.copyOfRange(c.b,start,end),c.dual,c.spectrum,c.rate,c.window,extra);
+      return new Capture(java.util.Arrays.copyOfRange(c.a,start,end),java.util.Arrays.copyOfRange(c.b,start,end),c.dual,c.spectrum,c.rate,c.window,extra,c.firstSample+start);
     }
 
     @Override
@@ -544,13 +547,14 @@ public final class DspInstrument extends DspComponent implements com.cburch.logi
     double span=1000*(shown-1)/rate;
     for(int j=0;j<=4;j++) {
       int xx=x+j*w/4;
-      String label=fmt(span*(j/4.0-position/100.0))+" ms";
+      String label=fmt((c==null?0:1000.0*c.firstSample/rate)+span*j/4.0)+" ms";
       int tw=g.getFontMetrics().stringWidth(label);
       g.drawString(label,Math.max(x,Math.min(x+w-tw,xx-tw/2)),190);
     }
     g.setFont(FONT.deriveFont(10f));
     g.setFont(FONT.deriveFont(8f));
     g.drawString("Samples "+(c==null?0:c.a.length),52,225);
+    if(c!=null && c.firstSample==0) { g.setColor(Color.YELLOW); g.drawString("START",54,48); g.setColor(INK); }
     g.drawString(fmt(1000*(shown-1)/rate/4)+" ms/div",155,225);
     rightText(g,"Fs "+hz(rate),344,225);
     g.setFont(FONT.deriveFont(10f));
