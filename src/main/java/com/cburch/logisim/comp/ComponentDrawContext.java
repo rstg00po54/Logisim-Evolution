@@ -181,6 +181,7 @@ public class ComponentDrawContext {
     g.setColor(getShowState()
             ? getCircuitState().getValue(pt).getColor()
             : new Color(AppPreferences.COMPONENT_COLOR.get()));
+    if (com.cburch.logisim.circuit.Circuit.isAnalogPort(comp, i)) g.setColor(com.cburch.logisim.circuit.Circuit.analogWireColor());
     drawPinMarker(pt.getX(), pt.getY());
     g.setColor(curColor);
   }
@@ -197,6 +198,7 @@ public class ComponentDrawContext {
     } else {
       g.setColor(Color.BLACK);
     }
+    if (com.cburch.logisim.circuit.Circuit.isAnalogPort(comp, i)) g.setColor(com.cburch.logisim.circuit.Circuit.analogWireColor());
     drawPinMarker(x, y);
     g.setColor(curColor);
     // Port labels use canvas units, independently of the application's UI font size.
@@ -219,6 +221,7 @@ public class ComponentDrawContext {
 
   public void drawPins(Component comp) {
     final var curColor = g.getColor();
+    int portIndex = 0;
     for (final var e : comp.getEnds()) {
       final var pt = e.getLocation();
       if (getShowState()) {
@@ -226,6 +229,7 @@ public class ComponentDrawContext {
       } else {
         g.setColor(Color.BLACK);
       }
+      if (com.cburch.logisim.circuit.Circuit.isAnalogPort(comp, portIndex++)) g.setColor(com.cburch.logisim.circuit.Circuit.analogWireColor());
       drawPinMarker(pt.getX(), pt.getY());
     }
     g.setColor(curColor);
