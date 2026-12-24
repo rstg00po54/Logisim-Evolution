@@ -639,16 +639,16 @@ public final class ControlTable extends InstanceFactory {
       Map.entry(0x34, "按位异或"),
       Map.entry(0x35, "与零扩展立即数按位异或"),
       Map.entry(0x36, "按位取反"),
-      Map.entry(0x40, "逻辑左移，低位补零"),
-      Map.entry(0x41, "立即数逻辑左移，补零"),
-      Map.entry(0x42, "逻辑右移，高位补零"),
-      Map.entry(0x43, "立即数逻辑右移，补零"),
-      Map.entry(0x44, "算术右移，补符号位"),
-      Map.entry(0x45, "立即数算术右移，补符号位"),
-      Map.entry(0x46, "循环左移"),
-      Map.entry(0x47, "立即数循环左移"),
-      Map.entry(0x48, "循环右移"),
-      Map.entry(0x49, "立即数循环右移"),
+      Map.entry(0x40, "逻辑左移，补零（B低5位）"),
+      Map.entry(0x41, "逻辑左移，补零（立即数0～31位）"),
+      Map.entry(0x42, "逻辑右移，补零（B低5位）"),
+      Map.entry(0x43, "逻辑右移，补零（立即数0～31位）"),
+      Map.entry(0x44, "算术右移，补符号位（B低5位）"),
+      Map.entry(0x45, "算术右移，补符号位（立即数0～31位）"),
+      Map.entry(0x46, "循环左移（B低5位）"),
+      Map.entry(0x47, "循环左移（立即数0～31位）"),
+      Map.entry(0x48, "循环右移（B低5位）"),
+      Map.entry(0x49, "循环右移（立即数0～31位）"),
       Map.entry(0x50, "相减更新标志"),
       Map.entry(0x51, "减符号扩展立即数置标志"),
       Map.entry(0x52, "按位与更新标志"),
@@ -730,6 +730,12 @@ public final class ControlTable extends InstanceFactory {
         && attrs.getValue(OPCODE_LSB) == 0;
   }
 
+  // Allow manual tracking of rotates without enabling VALID in new control tables.
+  private static boolean canMarkImplemented(int opcode) {
+    final var instruction = ISA.get(opcode);
+    return instruction != null && (!instruction.reserved() || (opcode >= 0x46 && opcode <= 0x49));
+  }
+
   static String isaName(int opcode) {
     final var instruction = ISA.get(opcode);
     return instruction == null ? "" : instruction.name();
@@ -737,8 +743,7 @@ public final class ControlTable extends InstanceFactory {
 
   /** Presentation-only completion marker; it never changes decoding or control outputs. */
   static boolean isImplemented(AttributeSet attrs, int opcode) {
-    final var instruction = ISA.get(opcode);
-    if (!isaView(attrs) || instruction == null || instruction.reserved()) return false;
+    if (!isaView(attrs) || !canMarkImplemented(opcode)) return false;
     final String configured = attrs.getValue(IMPLEMENTED_OPCODES);
     if (configured == null || configured.isBlank()) return false;
     for (final var item : configured.split("[,;\\s]+")) {
@@ -759,8 +764,7 @@ public final class ControlTable extends InstanceFactory {
 
   /** Toggle one known instruction in the comma-separated implementation list. */
   static String toggleImplementedOpcode(String configured, int opcode) {
-    final var instruction = ISA.get(opcode);
-    if (instruction == null || instruction.reserved()) return configured == null ? "" : configured;
+    if (!canMarkImplemented(opcode)) return configured == null ? "" : configured;
     final var opcodes = new java.util.TreeSet<Integer>();
     if (configured != null && !configured.isBlank()) {
       for (final var item : configured.split("[,;\\s]+")) {
@@ -1443,11 +1447,11 @@ public final class ControlTable extends InstanceFactory {
       final var inst = isa ? ISA.get(op) : null;
       final var custom = op < names.length ? names[op].trim() : "";
       final String name = !custom.isEmpty() ? custom : inst == null ? "" : inst.name()
-          + (inst.reserved() ? "*" : "");
+          + (canMarkImplemented(op) ? "" : "*");
       final boolean rowLocked = isa && isRowLocked(attrs, op);
       final var rowColor = rowLocked ? muted : on ? accent : fg;
       if (isa) {
-        final boolean markerAvailable = inst != null && !inst.reserved();
+        final boolean markerAvailable = isa && canMarkImplemented(op);
         alignedOpcodeName(g, hex(op, bits), name, opX, y + UI_ROW / 2,
             OP_COL, 8, rowColor, on, markerAvailable, rowLocked);
       } else {
@@ -1883,8 +1887,7 @@ public final class ControlTable extends InstanceFactory {
     }
 
     private static boolean implementedMarkerAt(AttributeSet attrs, int opcode, int x) {
-      final var instruction = ISA.get(opcode);
-      if (!isaView(attrs) || instruction == null || instruction.reserved()) return false;
+      if (!isaView(attrs) || !canMarkImplemented(opcode)) return false;
       final int markerX = tableX() + OP_COL - 9;
       return x >= markerX - 3 && x < markerX + 9;
     }
