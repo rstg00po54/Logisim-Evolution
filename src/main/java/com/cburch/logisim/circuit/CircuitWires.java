@@ -954,6 +954,22 @@ public class CircuitWires {
 
     final var cmap = getConnectivity();
     final var isValid = cmap.isValid();
+    // Float voltage nets explicitly attached to a converter's analog port.
+    // Do not infer analog semantics from a 32-bit bus width.
+    final var analogBundles = new HashSet<WireBundle>();
+    for (final var comp : components) {
+      final int port = switch (comp.getFactory().getName()) {
+        case "DspAdc" -> 0;
+        case "DspDac" -> 3;
+        default -> -1;
+      };
+      if (port >= 0) {
+        final var bundle = cmap.getBundleAt(comp.getEnd(port).getLocation());
+        if (bundle != null) analogBundles.add(bundle);
+      }
+    }
+    final var analogColor = new Color(
+        AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get()) ? 0xFFB45C : 0xB86600);
     if (CollectionUtil.isNullOrEmpty(hidden)) {
       for (final var wire : wires) {
         if (!wireInClip(wire, clip)) continue;
@@ -971,6 +987,8 @@ public class CircuitWires {
         } else {
           g.setColor(getBusValue(state, s).getColor());
         }
+        if (wb.isValid() && isValid && analogBundles.contains(wb)
+            && (!showState || getBusValue(state, s).isFullyDefined())) g.setColor(analogColor);
         if (highlighted.containsWire(wire)) {
           width = wb.isBus() ? Wire.HIGHLIGHTED_WIDTH_BUS : Wire.HIGHLIGHTED_WIDTH;
           Wire.useRenderStroke(g, wb.isBus(), true);
@@ -1016,6 +1034,8 @@ public class CircuitWires {
             } else if (showState) {
               color = !isValid ? Value.nilColor : state.getValue(loc).getColor();
             }
+            if (wb.isValid() && isValid && analogBundles.contains(wb)
+                && (!showState || state.getValue(loc).isFullyDefined())) color = analogColor;
             g.setColor(color);
 
             final boolean marked = highlighted.containsLocation(loc);
@@ -1039,7 +1059,9 @@ public class CircuitWires {
           } else {
             g.setColor(wb.isBus() ? Value.multiColor : Color.BLACK);
           }
-          if (highlighted.containsWire(wire)) {
+          if (wb.isValid() && isValid && analogBundles.contains(wb)
+            && (!showState || getBusValue(state, s).isFullyDefined())) g.setColor(analogColor);
+        if (highlighted.containsWire(wire)) {
             Wire.useRenderStroke(g, wb.isBus(), true);
             g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
             GraphicsUtil.switchToWidth(g, Wire.WIDTH);
@@ -1072,6 +1094,8 @@ public class CircuitWires {
               } else {
                 g.setColor(wireBundle.isBus() ? Value.multiColor : Color.BLACK);
               }
+              if (wireBundle.isValid() && isValid && analogBundles.contains(wireBundle)
+                  && (!showState || getBusValue(state, loc).isFullyDefined())) g.setColor(analogColor);
               final boolean marked = highlighted.containsLocation(loc);
               GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
                   (wireBundle.isBus() ? 4.5 : 4.0) + (marked ? 1.0 : 0.0),
