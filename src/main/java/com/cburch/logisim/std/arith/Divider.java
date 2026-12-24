@@ -27,7 +27,6 @@ import com.cburch.logisim.instance.Port;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.tools.key.BitWidthConfigurator;
-import com.cburch.logisim.util.GraphicsUtil;
 
 import java.awt.Color;
 import java.awt.Graphics;
@@ -158,15 +157,12 @@ public class Divider extends InstanceFactory {
     painter.drawPort(UPPER, S.get("dividerUpperInput"), Direction.NORTH);
     painter.drawPort(REM, S.get("dividerRemainderOutput"), Direction.SOUTH);
 
-    Location loc = painter.getLocation();
-    int x = loc.getX() - bodyWidth(painter.getAttributeSet()) / 2 + 10;
-    int y = loc.getY();
-    GraphicsUtil.switchToWidth(g, 2);
+    final Location loc = painter.getLocation();
+    final int w = bodyWidth(painter.getAttributeSet());
+    final int h = bodyHeight(painter.getAttributeSet());
+    final boolean signed = !Comparator.UNSIGNED_OPTION.equals(painter.getAttributeValue(Comparator.MODE_ATTR));
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    g.fillOval(x - 12, y - 7, 4, 4);
-    g.drawLine(x - 15, y, x - 5, y);
-    g.fillOval(x - 12, y + 3, 4, 4);
-    GraphicsUtil.switchToWidth(g, 1);
+    Multiplier.drawSignedOperation(g, loc.getX() - w / 2, loc.getY(), w, h, signed, "÷", signed);
   }
 
   @Override
