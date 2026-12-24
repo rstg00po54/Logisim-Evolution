@@ -35,7 +35,8 @@ public final class DspMixer extends DspComponent {
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    symbol(painter, "×");
+    block(painter, "", "");
+    canvasIcon(painter, 20, 20, 16);
 
     labelPort(painter, 0, "RF", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 1, "LO", com.cburch.logisim.data.Direction.EAST);
