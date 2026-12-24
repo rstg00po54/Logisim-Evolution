@@ -545,6 +545,7 @@ public class Canvas extends JPanel
   }
 
   public void closeCanvas() {
+    hidePortHover();
     painter.clearRasterCache();
     stopAutoPan();
     arrowUpdateTimer.stop();
@@ -792,25 +793,21 @@ public class Canvas extends JPanel
 
   @Override
   public String getToolTipText(final MouseEvent event) {
-    if (!AppPreferences.COMPONENT_TIPS.getBoolean() || getCircuit() == null) return null;
-    // Swing's tooltip manager receives events already translated by
-    // processMouseMotionEvent. Read the actual pointer in canvas pixels instead.
     final var pointer = getMousePosition();
-    if (pointer == null) return null;
-    final int x = canvasPixelToWorld(pointer.x);
-    final int y = canvasPixelToWorld(pointer.y);
-    final var loc = Location.create(x, y, false);
+    return pointer == null ? null : portHoverText(canvasPixelToWorld(pointer.x), canvasPixelToWorld(pointer.y));
+  }
+
+  private javax.swing.Popup portHoverPopup;
+  private String portHoverPending;
+  private final Timer portHoverTimer = new Timer(450, event -> showPortHover());
+
+  private String portHoverText(int x, int y) {
+    if (!AppPreferences.COMPONENT_TIPS.getBoolean() || getCircuit() == null) return null;
     final var e = new ComponentUserEvent(this, x, y);
-    for (final var comp : getCircuit().getAllContaining(loc)) {
-      if (comp.getFeature(ToolTipMaker.class) instanceof ToolTipMaker maker) {
-        final var tip = maker.getToolTip(e);
-        if (tip != null) return tip;
-      }
-    }
-    // Ports on the boundary can fall just outside the component's hit box.
+    final var loc = Location.create(x, y, false);
     final var snapped = snapWiringLocation(this, x, y);
-    if (snapped.manhattanDistanceTo(x, y) < 8) {
-      for (final var comp : getCircuit().getAllContaining(snapped)) {
+    for (final var point : new Location[] {loc, snapped}) {
+      for (final var comp : getCircuit().getAllContaining(point)) {
         if (comp.getFeature(ToolTipMaker.class) instanceof ToolTipMaker maker) {
           final var tip = maker.getToolTip(e);
           if (tip != null) return tip;
@@ -818,6 +815,38 @@ public class Canvas extends JPanel
       }
     }
     return null;
+  }
+
+  private void hidePortHover() {
+    portHoverTimer.stop();
+    portHoverPending = null;
+    if (portHoverPopup != null) {
+      portHoverPopup.hide();
+      portHoverPopup = null;
+    }
+  }
+
+  private void updatePortHover(MouseEvent e) {
+    final var tip = portHoverText(e.getX(), e.getY());
+    if (java.util.Objects.equals(tip, portHoverPending)) return;
+    hidePortHover();
+    if (tip != null) {
+      portHoverPending = tip;
+      portHoverTimer.setRepeats(false);
+      portHoverTimer.restart();
+    }
+  }
+
+  private void showPortHover() {
+    final var pointer = getMousePosition();
+    if (pointer == null || portHoverPending == null || !isShowing()) return;
+    final var tip = portHoverText(canvasPixelToWorld(pointer.x), canvasPixelToWorld(pointer.y));
+    if (!java.util.Objects.equals(tip, portHoverPending)) return;
+    final var tooltip = createToolTip();
+    tooltip.setTipText(tip);
+    javax.swing.SwingUtilities.convertPointToScreen(pointer, this);
+    portHoverPopup = javax.swing.PopupFactory.getSharedInstance().getPopup(this, tooltip, pointer.x + 16, pointer.y + 20);
+    portHoverPopup.show();
   }
 
   //
@@ -834,7 +863,7 @@ public class Canvas extends JPanel
 
   private void loadOptions(final AttributeSet options) {
     final var showTips = AppPreferences.COMPONENT_TIPS.getBoolean();
-    setToolTipText(showTips ? "" : null);
+    setToolTipText(null);
 
     proj.getSimulator().removeSimulatorListener(myProjectListener);
     proj.getSimulator().addSimulatorListener(myProjectListener);
@@ -1248,6 +1277,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      hidePortHover();
       if (scopeGesture != null) {
         scopeGesture.mouseDragged(scopeState, e);
         Canvas.this.repaint();
@@ -1320,6 +1350,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
+      hidePortHover();
       if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
       if (dragTool != null) {
         dragTool.mouseExited(Canvas.this, getGraphics(), e);
@@ -1333,6 +1364,8 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseMoved(MouseEvent e) {
+      if ((e.getModifiersEx() & BUTTONS_MASK) == 0) updatePortHover(e);
+      else hidePortHover();
       if ((e.getModifiersEx() & BUTTONS_MASK) != 0) {
         // If the control key is down while the mouse is being
         // dragged, mouseMoved is called instead. This may well be
@@ -1355,6 +1388,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
+      hidePortHover();
       if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) {
         e.consume();
         return;
@@ -1662,7 +1696,7 @@ public class Canvas extends JPanel
         paintCoordinator.requestRepaint();
       } else if (AppPreferences.COMPONENT_TIPS.isSource(event)) {
         final var showTips = AppPreferences.COMPONENT_TIPS.getBoolean();
-        setToolTipText(showTips ? "" : null);
+        setToolTipText(null);
       } else if (AppPreferences.CANVAS_BG_COLOR.isSource(event)) {
         setBackground(new Color(AppPreferences.CANVAS_BG_COLOR.get()));
       }
