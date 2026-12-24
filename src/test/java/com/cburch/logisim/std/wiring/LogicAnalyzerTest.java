@@ -15,6 +15,36 @@ import org.junit.jupiter.api.Test;
 
 class LogicAnalyzerTest {
   @Test
+  void visibleReadoutAndCursorPriority() {
+    var d = new LogicAnalyzer.Data();
+    assertEquals(-1L, d.focus());
+    d.next = 13922;
+    d.count = LogicAnalyzer.DEPTH;
+    d.span = 8;
+    d.view(13908);
+    assertEquals(13915L, d.focus());
+    d.a = 13909;
+    d.b = 13913;
+    assertEquals(d.b, d.focus());
+    d.view(13904);
+    assertEquals(d.a, d.focus());
+    d.view(13900);
+    assertEquals(13907L, d.focus());
+  }
+
+  @Test
+  void digitalWaveScaleAndUnits() {
+    assertEquals("1 MHz", LogicAnalyzer.rateText(1e6));
+    assertEquals("44.1 kHz", LogicAnalyzer.rateText(44100));
+    assertEquals("cycles", LogicAnalyzer.rateText(0));
+    assertEquals(0.0, LogicAnalyzer.level(Value.createKnown(12, 0x800L), false));
+    assertEquals(1.0, LogicAnalyzer.level(Value.createKnown(12, 0x7ffL), false));
+    assertEquals(1.0, LogicAnalyzer.level(Value.createKnown(12, 0xfffL), true));
+    assertEquals(1369.0 / 4095, LogicAnalyzer.level(Value.createKnown(12, 0xd59L), false));
+    assertTrue(Double.isNaN(LogicAnalyzer.level(Value.UNKNOWN, false)));
+  }
+
+  @Test
   void formatsAndTriggers() {
     var code = Value.createKnown(12, 0xd59L);
     assertEquals("D59", LogicAnalyzer.format(code, LogicAnalyzer.Format.HEX));

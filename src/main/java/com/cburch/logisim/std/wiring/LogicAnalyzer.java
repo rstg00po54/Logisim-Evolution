@@ -39,6 +39,7 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
   static final int DEPTH = 4096;
   private static final int W = 660, H = 390, X = 126, Y = 60, PLOT = 512, ROW = 60;
   private static final int CLK = 4;
+  private static final int BUTTON = 71;
   enum Trigger { RISING, FALLING, VALUE }
   enum Format { HEX, BIN, DEC, SIGNED }
   static final Attribute<Trigger> MODE = Attributes.forOption(
@@ -121,6 +122,7 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
     Value[][] ring = new Value[DEPTH][];
     Value last = Value.UNKNOWN;
     boolean pending, external, paused, armed;
+    boolean wave, unsigned;
     int count, span = 16, offset, expanded = -1, page, source, bit;
     long next, trigger = -1, a = -1, b = -1, target;
     boolean second;
@@ -141,6 +143,15 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
     }
 
     long start() { return next - Math.min(count, span) - offset; }
+    long focus() {
+      long first = start();
+      long end = next - offset;
+      if (end <= first) return -1;
+      if (b >= first && b < end) return b;
+      if (a >= first && a < end) return a;
+      return end - 1;
+    }
+
     Value[] at(long n) {
       return n < next - count || n >= next ? null : ring[(int) (n % DEPTH)];
     }
@@ -284,6 +295,84 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
     return "dN=" + n + (d.hz > 0 ? String.format(Locale.ROOT, "  %.5g us", n * 1e6 / d.hz) : "");
   }
 
+  static String rateText(double hz) {
+    if (!(hz > 0) || !Double.isFinite(hz)) return "cycles";
+    int power = hz >= 1e9 ? 9 : hz >= 1e6 ? 6 : hz >= 1e3 ? 3 : 0;
+    String unit = switch (power) {
+      case 9 -> "GHz";
+      case 6 -> "MHz";
+      case 3 -> "kHz";
+      default -> "Hz";
+    };
+    return java.math.BigDecimal.valueOf(hz).movePointLeft(power)
+        .round(new java.math.MathContext(6)).stripTrailingZeros().toPlainString() + " " + unit;
+  }
+
+  // Normalized digital codes only. No voltage reference is assumed.
+  static double level(Value v, boolean unsigned) {
+    if (v == null || v.getWidth() == 0 || !v.isFullyDefined()) return Double.NaN;
+    int bits = v.getWidth();
+    long raw = v.toLongValue();
+    if (unsigned || bits == 1) {
+      double code = raw >= 0 ? raw : (raw & Long.MAX_VALUE) + 0x1.0p63;
+      return code / (Math.scalb(1.0, bits) - 1);
+    }
+    int shift = 64 - bits;
+    long signed = (raw << shift) >> shift;
+    return (signed + Math.scalb(1.0, bits - 1)) / (Math.scalb(1.0, bits) - 1);
+  }
+
+  private static void waveform(Graphics2D g, Data d, int ch, Value focusValue) {
+    final int top = 100, bottom = 292;
+    int width = focusValue == null ? 0 : focusValue.getWidth();
+    boolean unsigned = d.unsigned || width == 1;
+    text(g, "- " + "ABCD".charAt(ch) + " [" + width + "]", 20, 76, 11, COLORS[ch]);
+    lane(g, d, ch, -1, 73, 10);
+    if (width == 0) {
+      text(g, "No data", X + 210, 190, 12, MUTED);
+      return;
+    }
+    int zero = unsigned ? bottom : bottom - (int) Math.round((bottom - top)
+        * Math.scalb(1.0, width - 1) / (Math.scalb(1.0, width) - 1));
+    for (int i = 0; i <= 4; i++) {
+      int y = !unsigned && i == 2 ? zero : top + i * (bottom - top) / 4;
+      g.setColor(i == (unsigned ? 4 : 2) ? MUTED : GRID);
+      g.drawLine(X, y, X + PLOT, y);
+    }
+    String high = java.math.BigInteger.ONE.shiftLeft(unsigned ? width : width - 1)
+        .subtract(java.math.BigInteger.ONE).toString();
+    String low = unsigned ? "0" : java.math.BigInteger.ONE.shiftLeft(width - 1).negate().toString();
+    text(g, high, 20, top + 3, high.length() > 15 ? 8 : 10, MUTED);
+    text(g, low, 20, bottom + 3, low.length() > 15 ? 8 : 10, MUTED);
+    if (!unsigned) text(g, "0", 20, zero + 3, 10, MUTED);
+    int prev = -1;
+    int step = PLOT / d.span;
+    long first = d.start();
+    for (int i = 0; i < Math.min(d.span, d.count); i++) {
+      int x = X + i * step;
+      var v = d.get(first + i, ch);
+      double fraction = level(v, unsigned);
+      if (!Double.isFinite(fraction) || v.getWidth() != width) {
+        prev = -1;
+        g.setColor(PINK);
+        g.fillRect(x, bottom + 2, step, 2);
+        continue;
+      }
+      int y = bottom - (int) Math.round((bottom - top) * fraction);
+      g.setColor(COLORS[ch]);
+      if (prev >= 0) g.drawLine(x, prev, x, y);
+      g.drawLine(x, y, x + step, y);
+      if (first + i == d.focus()) {
+        g.setColor(GOLD);
+        g.fillOval(x + step / 2 - 3, y - 3, 6, 6);
+      }
+      prev = y;
+    }
+    String code = format(focusValue, unsigned ? Format.DEC : Format.SIGNED);
+    text(g, "ABCD".charAt(ch) + " = " + format(focusValue, d.fmt), X, 315, width > 56 ? 9 : 10, INK);
+    text(g, code, 512, 315, 10, GOLD);
+  }
+
   private static void display(Graphics2D g, Data d) {
     text(g, "LOGIC ANALYZER", 14, 22, 15, INK);
     String status = !d.error.isEmpty() ? d.error : d.armed ? "ARM " + "ABCD".charAt(d.source)
@@ -293,14 +382,14 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
     text(g, delta(d), 475, 22, 10, PINK);
     int step = PLOT / d.span;
     long first = d.start();
-    long focus = d.b >= 0 && !d.second ? d.b : d.a >= 0 ? d.a : d.next - 1;
+    long focus = d.focus();
     for (int i = 0; i <= 4; i++) {
       int x = X + i * PLOT / 4;
       g.setColor(GRID);
       g.drawLine(x, Y, x, Y + 240);
       if (i < 4) text(g, "#" + (first + i * d.span / 4), x, 51, 10, MUTED);
     }
-    text(g, "@" + Math.max(0, focus), 16, 51, 11, GOLD);
+    text(g, focus < 0 ? "@-" : "@" + focus, 16, 51, 11, GOLD);
     for (int i = 0; i < 4; i++) text(g, "ABCD".substring(i, i+1), 5, 94 + i * ROW, 9, COLORS[i]);
     if (d.expanded < 0) {
       for (int i = 0; i < 4; i++) {
@@ -314,6 +403,8 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
         g.drawLine(X, y + 30, X + PLOT, y + 30);
         lane(g, d, i, -1, y, 12);
       }
+    } else if (d.wave) {
+      waveform(g, d, d.expanded, d.get(focus, d.expanded));
     } else {
       int ch = d.expanded;
       Value v = d.get(focus, ch);
@@ -340,16 +431,17 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
       text(g, "TAB".substring(i, i+1), x + 1, 37, 10, c);
     }
     text(g, "CLK", 6, 333, 10, MUTED);
-    String rate = d.hz > 0 ? String.format(Locale.ROOT, "%.6g Hz", d.hz) : "cycles";
+    String rate = rateText(d.hz);
     text(g, rate + "   " + d.span + " samples   " + (d.expanded < 0
         ? "Click channel: bits" : "Click label: collapse") + "   Click trace: A/B   Drag: pan", 45, 335, 11, MUTED);
-    String[] labels = {d.paused ? "RUN" : "HOLD", "ARM", "CLEAR", d.fmt.name(), "BITS >",
-        "T+", "T-", "CSV"};
+    String[] labels = {d.paused ? "RUN" : "HOLD", "ARM", "CLEAR", d.fmt.name(),
+        d.wave ? (d.unsigned ? "UNSIGN" : "SIGNED") : "BITS >",
+        "T+", "T-", "CSV", d.wave ? "BITS" : "WAVE"};
     for (int i = 0; i < labels.length; i++) {
-      int x = 10 + 80 * i;
+      int x = 10 + BUTTON * i;
       g.setColor(GRID);
-      g.fillRoundRect(x, 350, 74, 27, 6, 6);
-      text(g, labels[i], x + 37 - labels[i].length() * 3, 368, 11, INK);
+      g.fillRoundRect(x, 350, BUTTON - 5, 27, 6, 6);
+      text(g, labels[i], x + 33 - labels[i].length() * 3, 368, 11, INK);
     }
   }
 
@@ -377,7 +469,7 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
     x -= b.getX();
     y -= b.getY();
     return (x >= (buttons ? 18 : X) && x < X + PLOT && y >= Y && y < Y + 240)
-        || (buttons && x >= 10 && x < 650 && y >= 350 && y < 377);
+        || (buttons && x >= 10 && x < 10 + 9 * BUTTON && y >= 350 && y < 377);
   }
 
   public static void zoom(InstanceState state, int x, double steps) {
@@ -415,8 +507,8 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
       trace = dragged = false;
       var d = data(state);
       synchronized (d) {
-        if (y >= 350 && y < 377 && x >= 10 && x < 650) {
-          switch ((x - 10) / 80) {
+        if (y >= 350 && y < 377 && x >= 10 && x < 10 + 9 * BUTTON) {
+          switch ((x - 10) / BUTTON) {
             case 0 -> {
               if (d.paused) {
                 d.offset = 0;
@@ -454,19 +546,25 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
             case 2 -> d.clear();
             case 3 -> d.fmt = Format.values()[(d.fmt.ordinal() + 1) % Format.values().length];
             case 4 -> {
-              if (d.expanded < 0) d.expanded = 0;
+              if (d.wave) d.unsigned = !d.unsigned;
+              else if (d.expanded < 0) d.expanded = 0;
               else {
-                var value = d.get(d.next - 1, d.expanded);
+                var value = d.get(d.focus(), d.expanded);
                 int pages = value == null ? 1 : Math.max(1, (value.getWidth() + 11) / 12);
                 d.page = (d.page + 1) % pages;
               }
             }
-            case 5, 6 -> d.zoom(0.5, (x - 10) / 80 == 5 ? -1 : 1);
+            case 5, 6 -> d.zoom(0.5, (x - 10) / BUTTON == 5 ? -1 : 1);
             case 7 -> export(event.getComponent(), d.csv());
+            case 8 -> {
+              if (d.expanded < 0) d.expanded = 0;
+              d.wave = !d.wave;
+            }
           }
         } else if (y >= Y && y < Y + 240 && x >= 18 && x < X + PLOT) {
           if (x < X) {
             d.expanded = d.expanded < 0 ? (y - Y) / ROW : -1;
+            d.wave = false;
             d.page = 0;
           } else {
             down = x;
