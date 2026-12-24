@@ -20,9 +20,13 @@ import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.util.GraphicsUtil;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Path2D;
 
 /** Shared conventions for explicitly clocked IEEE-754 single precision sample buses. */
 abstract class DspComponent extends InstanceFactory {
@@ -89,6 +93,66 @@ abstract class DspComponent extends InstanceFactory {
       if (brightness < 128000) return new Color(0xF2F7FF);
     }
     return new Color(AppPreferences.COMPONENT_COLOR.get());
+  }
+
+  private static String sourceNumber(double value, int digits) {
+    if (!Double.isFinite(value)) return "—";
+    var rounded = java.math.BigDecimal.valueOf(value)
+        .round(new java.math.MathContext(digits)).stripTrailingZeros();
+    String plain = rounded.toPlainString();
+    return plain.length() <= 8 ? plain : rounded.toString();
+  }
+
+  private static void sourceLabel(Graphics2D g, String label, int cx, int cy, int width) {
+    var font = FONT.deriveFont(6.5f);
+    double length = font.getStringBounds(label, g.getFontRenderContext()).getWidth();
+    if (length > width) font = font.deriveFont((float) (6.5 * width / length));
+    g.setFont(font);
+    GraphicsUtil.drawVisualCenteredText(g, label, cx, cy);
+  }
+
+  // Same two cubic segments as the palette icons, in the existing 60 x 40 bounds.
+  static void paintSource(InstancePainter painter, double hz, double amplitude,
+      double degrees, boolean iq) {
+    var bounds = painter.getBounds();
+    var g = (Graphics2D) painter.getGraphics().create();
+    try {
+      g.translate(bounds.getX(), bounds.getY());
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.drawRect(0, 0, bounds.getWidth(), bounds.getHeight());
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      var ink = textColor(painter);
+      boolean dark = ink.getRed() + ink.getGreen() + ink.getBlue() > 382;
+      g.setColor(ink);
+      double abs = Math.abs(hz);
+      double scale = abs >= 1e6 ? 1e6 : abs >= 1e3 ? 1e3 : 1;
+      String unit = abs >= 1e6 ? " MHz" : abs >= 1e3 ? " kHz" : " Hz";
+      String label = sourceNumber(hz / scale, 4) + unit + "  A=" + sourceNumber(amplitude, 3);
+      sourceLabel(g, label, iq ? 27 : 30, 6, iq ? 46 : 54);
+      if (!iq) sourceLabel(g, "φ=" + sourceNumber(degrees, 5) + "°", 38, 33, 34);
+
+      g.setStroke(new BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      var curve = new Path2D.Double();
+      if (painter.shouldDrawColor()) g.setColor(new Color(dark ? 0x68E6CE : 0x007D70));
+      if (iq) {
+        curve.moveTo(17, 16);
+        curve.curveTo(23, 10, 27, 10, 33, 16);
+        curve.curveTo(39, 22, 43, 22, 49, 16);
+        g.draw(curve);
+        curve.reset();
+        if (painter.shouldDrawColor()) g.setColor(new Color(dark ? 0xC7AEFF : 0x6841BB));
+        curve.moveTo(17, 24);
+        curve.curveTo(25, 24, 25, 34, 33, 34);
+        curve.curveTo(41, 34, 41, 24, 49, 24);
+      } else {
+        curve.moveTo(5, 19);
+        curve.curveTo(11, 10, 16, 10, 22, 19);
+        curve.curveTo(28, 28, 33, 28, 39, 19);
+      }
+      g.draw(curve);
+    } finally {
+      g.dispose();
+    }
   }
 
   void parameter(InstancePainter painter, String value, int y) {

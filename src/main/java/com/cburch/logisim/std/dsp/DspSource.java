@@ -91,8 +91,8 @@ public final class DspSource extends DspComponent implements com.cburch.logisim.
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    symbol(painter, "IQ");
-    parameter(painter, compactHz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
+    paintSource(painter, painter.getAttributeValue(FREQUENCY), painter.getAttributeValue(AMPLITUDE),
+        painter.getAttributeValue(PHASE), true);
     labelPort(painter, 0, "RST", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 1, "I", com.cburch.logisim.data.Direction.WEST);
     labelPort(painter, 2, "Q", com.cburch.logisim.data.Direction.WEST);
