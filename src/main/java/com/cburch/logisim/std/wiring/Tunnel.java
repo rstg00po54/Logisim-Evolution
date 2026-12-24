@@ -81,7 +81,7 @@ public class Tunnel extends InstanceFactory {
   }
 
   private Bounds computeBounds(
-      TunnelAttributes attrs, int textWidth, int textHeight, Graphics g, String label) {
+      TunnelAttributes attrs, int textWidth, int textHeight, Graphics g, String label, boolean dark) {
     int x = attrs.getLabelX();
     int y = attrs.getLabelY();
     int halign = attrs.getLabelHAlign();
@@ -103,11 +103,27 @@ public class Tunnel extends InstanceFactory {
     };
 
     if (g != null) {
-      GraphicsUtil.drawVisualCenteredText(g, label, bx + bw / 2.0, by + bh / 2.0);
-      if (!label.isEmpty()) {
-        GraphicsUtil.switchToWidth(g, 1);
-        g.drawLine(bx, by + bh, bx + bw, by + bh);
+      final int l = bx - MARGIN, r = bx + bw + MARGIN;
+      final int t = by - MARGIN, b = by + bh + MARGIN;
+      final var dir = attrs.getFacing();
+      final var tag = new java.awt.Polygon();
+      tag.addPoint(l, t);
+      if (dir == Direction.NORTH) tag.addPoint(0, 0);
+      tag.addPoint(r, t);
+      if (dir == Direction.EAST) tag.addPoint(0, 0);
+      tag.addPoint(r, b);
+      if (dir == Direction.SOUTH) tag.addPoint(0, 0);
+      tag.addPoint(l, b);
+      if (dir == Direction.WEST) tag.addPoint(0, 0);
+      if (dark) {
+        g.setColor(new Color(0x18212E));
+        g.fillPolygon(tag);
+        g.setColor(new Color(0xB69AFC));
       }
+      GraphicsUtil.switchToWidth(g, 1);
+      g.drawPolygon(tag);
+      if (dark) g.setColor(new Color(0xEDF3FC));
+      GraphicsUtil.drawVisualCenteredText(g, label, bx + bw / 2.0, by + bh / 2.0);
     }
 
     return Bounds.create(bx, by, bw, bh).expand(MARGIN)
@@ -158,7 +174,7 @@ public class Tunnel extends InstanceFactory {
     if (bds == null) {
       int ht = displayFont(attrs).getSize();
       int wd = ht * attrs.getLabel().length() / 2;
-      bds = computeBounds(attrs, wd, ht, null, "");
+      bds = computeBounds(attrs, wd, ht, null, "", false);
       attrs.setOffsetBounds(bds);
     }
     return bds;
@@ -185,27 +201,21 @@ public class Tunnel extends InstanceFactory {
   @Override
   public void paintGhost(InstancePainter painter) {
     final var attrs = (TunnelAttributes) painter.getAttributeSet();
-    final var facing = attrs.getFacing();
+    paintTag(painter, attrs, false);
+  }
+
+  private void paintTag(InstancePainter painter, TunnelAttributes attrs, boolean dark) {
     final var label = attrs.getLabel();
     final var g = painter.getGraphics().create();
     try {
       g.setFont(displayFont(attrs));
       final FontMetrics fm = g.getFontMetrics();
       final Bounds bds = computeBounds(attrs, fm.stringWidth(label),
-          fm.getAscent() + fm.getDescent(), g, label);
+          fm.getAscent() + fm.getDescent(), g, label, dark);
       if (attrs.setOffsetBounds(bds)) {
         final Instance instance = painter.getInstance();
         if (instance != null) instance.recomputeBounds();
       }
-
-      // A tunnel is a named connection, not an input/output arrow.
-      // Use a small open terminal and a short stub toward the label.
-      GraphicsUtil.switchToWidth(g, 1);
-      g.drawOval(-2, -2, 4, 4);
-      if (facing == Direction.NORTH) g.drawLine(0, 2, 0, ARROW_MARGIN);
-      else if (facing == Direction.SOUTH) g.drawLine(0, -2, 0, -ARROW_MARGIN);
-      else if (facing == Direction.EAST) g.drawLine(-2, 0, -ARROW_MARGIN, 0);
-      else g.drawLine(2, 0, ARROW_MARGIN, 0);
     } finally {
       g.dispose();
     }
@@ -219,7 +229,8 @@ public class Tunnel extends InstanceFactory {
     Graphics g = painter.getGraphics();
     g.translate(x, y);
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    paintGhost(painter);
+    paintTag(painter, (TunnelAttributes) painter.getAttributeSet(),
+        painter.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get()));
     g.translate(-x, -y);
     painter.drawPorts();
   }
