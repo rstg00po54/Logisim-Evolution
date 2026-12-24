@@ -149,6 +149,12 @@ public class ComponentDrawContext {
   }
 
 
+  private Color digitalPinColor(com.cburch.logisim.data.Location pt) {
+    final var value = getCircuitState().getValue(pt);
+    return !value.isFullyDefined() && !value.isErrorValue()
+        ? com.cburch.logisim.data.Value.multiColor : value.getColor();
+  }
+
   protected void drawPinMarker(int x, int y) {
     final String appearance = AppPreferences.PinAppearance.get();
     final double diameter;
@@ -179,7 +185,7 @@ public class ComponentDrawContext {
     final var pt = e.getLocation();
     final var curColor = g.getColor();
     g.setColor(getShowState()
-            ? getCircuitState().getValue(pt).getColor()
+            ? digitalPinColor(pt)
             : new Color(AppPreferences.COMPONENT_COLOR.get()));
     if (com.cburch.logisim.circuit.Circuit.isAnalogPort(comp, i)) g.setColor(com.cburch.logisim.circuit.Circuit.analogWireColor());
     drawPinMarker(pt.getX(), pt.getY());
@@ -194,7 +200,7 @@ public class ComponentDrawContext {
     int x = pt.getX();
     int y = pt.getY();
     if (getShowState()) {
-      g.setColor(getCircuitState().getValue(pt).getColor());
+      g.setColor(digitalPinColor(pt));
     } else {
       g.setColor(Color.BLACK);
     }
@@ -225,7 +231,7 @@ public class ComponentDrawContext {
     for (final var e : comp.getEnds()) {
       final var pt = e.getLocation();
       if (getShowState()) {
-        g.setColor(getCircuitState().getValue(pt).getColor());
+        g.setColor(digitalPinColor(pt));
       } else {
         g.setColor(Color.BLACK);
       }
