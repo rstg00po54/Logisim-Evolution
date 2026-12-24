@@ -20,7 +20,8 @@ abstract class DspBinary extends DspComponent {
         encode(sign.equals("+") ? x+y : x-y), 1);
   }
   @Override public void paintInstance(InstancePainter p) {
-    block(p, sign, "");
+    block(p, "", "");
+    canvasIcon(p, 20, 20, 18);
     labelPort(p,0,"A",Direction.EAST);
     labelPort(p,1,"B",Direction.EAST);
     labelPort(p,2,"Y",Direction.WEST);
