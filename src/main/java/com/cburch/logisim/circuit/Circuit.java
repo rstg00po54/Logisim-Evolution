@@ -803,6 +803,13 @@ public class Circuit {
     return wires.isAnalogAt(p);
   }
 
+  public static boolean isAnalogPort(Component comp, int index) {
+    for (final int port : CircuitWires.analogPorts(comp)) {
+      if (port == index) return true;
+    }
+    return false;
+  }
+
   public static java.awt.Color analogWireColor() {
     return CircuitWires.analogWireColor();
   }
