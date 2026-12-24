@@ -70,6 +70,20 @@ abstract class DspComponent extends InstanceFactory {
     }
   }
 
+  void canvasIcon(InstancePainter painter, int cx, int cy, int size) {
+    var b = painter.getBounds();
+    var g = (Graphics2D) painter.getGraphics().create();
+    try {
+      var icon = new DspToolIcon(getName());
+      g.setColor(textColor(painter));
+      g.translate(b.getX() + cx - size / 2.0, b.getY() + cy - size / 2.0);
+      g.scale((double) size / icon.getIconWidth(), (double) size / icon.getIconHeight());
+      icon.paintIcon(null, g, 0, 0);
+    } finally {
+      g.dispose();
+    }
+  }
+
   void symbol(InstancePainter painter, String kind) {
     var b = painter.getBounds();
     var g = painter.getGraphics().create();
