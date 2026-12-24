@@ -127,7 +127,10 @@ public class WiringTool extends Tool {
       final var circuit = canvas.getCircuit();
       final boolean bus = circuit != null
           && (circuit.getWidth(start).getWidth() > 1 || circuit.getWidth(cur).getWidth() > 1);
-      g.setColor(bus ? Value.multiColor : new Color(0x64748b));
+      final boolean analog = circuit != null
+          && (circuit.isAnalogAt(start) || circuit.isAnalogAt(cur));
+      g.setColor(analog ? com.cburch.logisim.circuit.Circuit.analogWireColor()
+          : bus ? Value.multiColor : new Color(0x64748b));
       Wire.useRenderStroke(g, bus, false);
       if (direction == HORIZONTAL) {
         if (x0 != x1) g.drawLine(x0, y0, x1, y0);
