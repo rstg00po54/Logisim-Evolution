@@ -778,25 +778,28 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
     final int dy = dir == Direction.SOUTH ? 1 : dir == Direction.NORTH ? -1 : 0;
     final int ax = output ? -dx : dx;
     final int ay = output ? -dy : dy;
-    final int l = b.getX(), t = b.getY(), r = l + b.getWidth(), bottom = t + b.getHeight();
+    final int l = b.getX(), t = b.getY();
     final int cx = l + b.getWidth() / 2, cy = t + b.getHeight() / 2;
     final var g = painter.getGraphics().create();
     try {
-      g.setColor(color);
-      GraphicsUtil.switchToWidth(g, 1);
-      if (ax > 0) {
-        g.drawPolygon(new int[] {l, r, r + 10, r, l},
-            new int[] {t, t, cy, bottom, bottom}, 5);
-      } else if (ax < 0) {
-        g.drawPolygon(new int[] {l, r, r, l, l - 10},
-            new int[] {t, t, bottom, bottom, cy}, 5);
-      } else if (ay > 0) {
-        g.drawPolygon(new int[] {l, r, r, cx, l},
-            new int[] {t, t, bottom, bottom + 10, bottom}, 5);
-      } else {
-        g.drawPolygon(new int[] {l, cx, r, r, l},
-            new int[] {t, t - 10, t, bottom, bottom}, 5);
+      final boolean dark = !ghost && painter.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+      // Reserve the existing ten-unit tip area for the direction chevron.
+      final int x = l + Math.min(0, ax * 10);
+      final int y = t + Math.min(0, ay * 10);
+      final int w = b.getWidth() + Math.abs(ax * 10);
+      final int h = b.getHeight() + Math.abs(ay * 10);
+      if (dark) {
+        g.setColor(new Color(0x18212E));
+        g.fillRoundRect(x, y, w, h, 4, 4);
       }
+      GraphicsUtil.switchToWidth(g, 1);
+      g.setColor(dark ? new Color(0x8BA1BD) : color);
+      g.drawRoundRect(x, y, w, h, 4, 4);
+      final int tx = cx + ax * (b.getWidth() / 2 + 7);
+      final int ty = cy + ay * (b.getHeight() / 2 + 7);
+      if (dark) g.setColor(new Color(0x62DFCF));
+      g.drawLine(tx - 3 * ax + 2 * ay, ty - 3 * ay - 2 * ax, tx, ty);
+      g.drawLine(tx - 3 * ax - 2 * ay, ty - 3 * ay + 2 * ax, tx, ty);
       final var port = painter.getLocation();
       final boolean bus = attrs.getValue(StdAttr.WIDTH).getWidth() > 1;
       if (!ghost) {
@@ -1316,17 +1319,15 @@ public class Pin extends InstanceFactory implements DynamicElementProvider {
       final int dy = dir == Direction.SOUTH ? 1 : dir == Direction.NORTH ? -1 : 0;
       final int ax = output ? -dx : dx;
       final int ay = output ? -dy : dy;
-      final int cx = body.getX() + body.getWidth() / 2;
-      final int cy = body.getY() + body.getHeight() / 2;
-      // Use the same arrow tip coordinates as paintGridPin. Horizontal
-      // annotations sit just above the point; vertical ones sit beside it.
+      // Keep the width outside the chevron. Horizontal
+      // annotations sit above the box and vertical ones beside it.
       if (ax != 0) {
         final int tipX = ax > 0 ? body.getX() + body.getWidth() + 10 : body.getX() - 10;
-        GraphicsUtil.drawText(g, text, tipX + ax * 2, cy - 2,
+        GraphicsUtil.drawText(g, text, tipX + ax * 2, body.getY() - 1,
             GraphicsUtil.H_CENTER, GraphicsUtil.V_BASELINE);
       } else {
         final int tipY = ay > 0 ? body.getY() + body.getHeight() + 10 : body.getY() - 10;
-        GraphicsUtil.drawText(g, text, cx + 3, tipY,
+        GraphicsUtil.drawText(g, text, body.getX() + body.getWidth() + 1, tipY,
             GraphicsUtil.H_LEFT, GraphicsUtil.V_CENTER);
       }
     } finally {

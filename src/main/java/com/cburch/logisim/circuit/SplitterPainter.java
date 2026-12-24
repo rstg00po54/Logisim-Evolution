@@ -10,7 +10,6 @@
 package com.cburch.logisim.circuit;
 
 import com.cburch.logisim.comp.ComponentDrawContext;
-import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.prefs.AppPreferences;
@@ -34,7 +33,7 @@ class SplitterPainter {
         } else if (cur0 == cur1) {
           toAdd = "" + cur0;
         } else {
-          toAdd = cur1 + "-" + cur0;
+          toAdd = cur1 + ":" + cur0;
         }
         if (toAdd != null) {
           final var old = ends[curEnd];
@@ -52,7 +51,10 @@ class SplitterPainter {
     final var g = context.getGraphics().create();
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
     final var font = g.getFont();
-    g.setFont(font.deriveFont(7.0f));
+    if (context.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get())) {
+      g.setColor(new Color(0xEDF3FC));
+    }
+    g.setFont(font.deriveFont(5.0f));
 
     final var parms = attrs.getParameters();
     int x = origin.getX() + parms.getEnd0X() + parms.getEndToSpineDeltaX();
@@ -72,11 +74,16 @@ class SplitterPainter {
     final var halign = parms.getTextHorzAlign();
     final var valign = parms.getTextVertAlign();
     x += (halign == GraphicsUtil.H_RIGHT ? -1 : 1) * (SPINE_WIDTH / 2 + 1);
-    y += valign == GraphicsUtil.V_TOP ? 0 : -3;
+    y += valign == GraphicsUtil.V_TOP ? 1 : -2;
     for (int i = 0, n = attrs.fanout; i < n; i++) {
       final var text = ends[i + 1];
       if (text != null) {
-        GraphicsUtil.drawText(g, text, x, y, halign, valign);
+        final var label = "[" + text + "]";
+        final var metrics = g.getFontMetrics();
+        final int available = Math.abs(parms.getEndToSpineDeltaX())
+            + Math.abs(parms.getEndToSpineDeltaY()) - 2;
+        GraphicsUtil.drawText(g, metrics.stringWidth(label) <= available ? label : text,
+            x, y, halign, valign);
       }
       x += dx;
       y += dy;
@@ -86,69 +93,7 @@ class SplitterPainter {
   }
 
   static void drawLegacy(ComponentDrawContext context, SplitterAttributes attrs, Location origin) {
-    final var g = context.getGraphics();
-    final var state = context.getCircuitState();
-    final var facing = attrs.facing;
-    final var fanout = attrs.fanout;
-    final var parms = attrs.getParameters();
-
-    g.setColor(Value.multiColor);
-    final var x0 = origin.getX();
-    final var y0 = origin.getY();
-    final var x1 = x0 + parms.getEnd0X();
-    final var y1 = y0 + parms.getEnd0Y();
-    final var dx = parms.getEndToEndDeltaX();
-    final var dy = parms.getEndToEndDeltaY();
-    if (facing == Direction.NORTH || facing == Direction.SOUTH) {
-      final var ySpine = (y0 + y1) / 2;
-      Wire.useRenderStroke(g, true, false);
-      g.drawLine(x0, y0, x0, ySpine);
-      var xi = x1;
-      var yi = y1;
-      for (int i = 1; i <= fanout; i++) {
-        if (context.getShowState()) {
-          g.setColor(state.getValue(Location.create(xi, yi, true)).getColor());
-        }
-        final var xSpine = xi + (xi == x0 ? 0 : (xi < x0 ? 10 : -10));
-        g.drawLine(xi, yi, xSpine, ySpine);
-        xi += dx;
-        yi += dy;
-      }
-      if (fanout > 3) {
-        Wire.useRenderStroke(g, true, false);
-        g.setColor(Value.multiColor);
-        g.drawLine(
-            x1 + (dx > 0 ? 10 : -10), ySpine, x1 + (fanout - 1) * dx + (dx > 0 ? 10 : -10), ySpine);
-      } else {
-        g.setColor(Value.multiColor);
-        g.fillOval(x0 - SPINE_DOT / 2, ySpine - SPINE_DOT / 2, SPINE_DOT, SPINE_DOT);
-      }
-    } else {
-      final var xSpine = (x0 + x1) / 2;
-      Wire.useRenderStroke(g, true, false);
-      g.drawLine(x0, y0, xSpine, y0);
-      var xi = x1;
-      var yi = y1;
-      for (int i = 1; i <= fanout; i++) {
-        if (context.getShowState()) {
-          g.setColor(state.getValue(Location.create(xi, yi, true)).getColor());
-        }
-        final var ySpine = yi + (yi == y0 ? 0 : (yi < y0 ? 10 : -10));
-        g.drawLine(xi, yi, xSpine, ySpine);
-        xi += dx;
-        yi += dy;
-      }
-      if (fanout >= 3) {
-        Wire.useRenderStroke(g, true, false);
-        g.setColor(Value.multiColor);
-        g.drawLine(
-            xSpine, y1 + (dy > 0 ? 10 : -10), xSpine, y1 + (fanout - 1) * dy + (dy > 0 ? 10 : -10));
-      } else {
-        g.setColor(Value.multiColor);
-        g.fillOval(xSpine - SPINE_DOT / 2, y0 - SPINE_DOT / 2, SPINE_DOT, SPINE_DOT);
-      }
-    }
-    GraphicsUtil.switchToWidth(g, 1);
+    drawLines(context, attrs, origin);
   }
 
   static void drawLines(ComponentDrawContext context, SplitterAttributes attrs, Location origin) {
@@ -172,8 +117,7 @@ class SplitterPainter {
       }
     }
 
-    final var g = context.getGraphics();
-    final var oldColor = g.getColor();
+    final var g = context.getGraphics().create();
     for (int i = 0, n = attrs.fanout; i < n; i++) {
       if (showState) {
         final var val = state.getValue(Location.create(x, y, true));
@@ -184,52 +128,23 @@ class SplitterPainter {
       x += dx;
       y += dy;
     }
-    Wire.useRenderStroke(g, true, false);
+    // Join the actual branch endpoints, including reversed and offset layouts.
+    GraphicsUtil.switchToWidth(g, 2);
     g.setColor(Value.multiColor);
-    var spine0x = x0 + parms.getSpine0X();
-    var spine0y = y0 + parms.getSpine0Y();
-    var spine1x = x0 + parms.getSpine1X();
-    var spine1y = y0 + parms.getSpine1Y();
-    if (spine0x == spine1x && spine0y == spine1y) { // centered
-      final var fanout = attrs.fanout;
-      spine0x = x0 + parms.getEnd0X() + parms.getEndToSpineDeltaX();
-      spine0y = y0 + parms.getEnd0Y() + parms.getEndToSpineDeltaY();
-      spine1x = spine0x + (fanout - 1) * parms.getEndToEndDeltaX();
-      spine1y = spine0y + (fanout - 1) * parms.getEndToEndDeltaY();
-      if (parms.getEndToEndDeltaX() == 0) { // vertical spine
-        if (spine0y < spine1y) {
-          spine0y++;
-          spine1y--;
-        } else {
-          spine0y--;
-          spine1y++;
-        }
-        g.drawLine(x0 + parms.getSpine1X() / 4, y0, spine0x, y0);
-      } else {
-        if (spine0x < spine1x) {
-          spine0x++;
-          spine1x--;
-        } else {
-          spine0x--;
-          spine1x++;
-        }
-        g.drawLine(x0, y0 + parms.getSpine1Y() / 4, x0, spine0y);
-      }
-      if (fanout <= 1) { // spine is empty
-        int diam = SPINE_DOT;
-        g.fillOval(spine0x - diam / 2, spine0y - diam / 2, diam, diam);
-      } else {
-        g.drawLine(spine0x, spine0y, spine1x, spine1y);
-      }
+    final int sx = x0 + parms.getEnd0X() + dxEndSpine;
+    final int sy = y0 + parms.getEnd0Y() + dyEndSpine;
+    final int last = attrs.fanout - 1;
+    if (dxEndSpine != 0) {
+      g.drawLine(x0, y0, sx, y0);
+      g.drawLine(sx, Math.min(y0, Math.min(sy, sy + last * dy)),
+          sx, Math.max(y0, Math.max(sy, sy + last * dy)));
     } else {
-      int[] xSpine = {spine0x, spine1x, x0 + parms.getSpine1X() / 4};
-      int[] ySpine = {spine0y, spine1y, y0 + parms.getSpine1Y() / 4};
-      g.drawPolyline(xSpine, ySpine, 3);
+      g.drawLine(x0, y0, x0, sy);
+      g.drawLine(Math.min(x0, Math.min(sx, sx + last * dx)), sy,
+          Math.max(x0, Math.max(sx, sx + last * dx)), sy);
     }
-    g.setColor(oldColor);
+    g.dispose();
   }
 
-  private static final int SPINE_WIDTH = Wire.WIDTH + 2;
-
-  private static final int SPINE_DOT = Wire.WIDTH + 4;
+  private static final int SPINE_WIDTH = 2;
 }
