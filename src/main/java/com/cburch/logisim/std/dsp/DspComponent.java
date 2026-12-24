@@ -23,8 +23,6 @@ import com.cburch.logisim.util.GraphicsUtil;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
-import java.awt.Component;
-import javax.swing.Icon;
 
 /** Shared conventions for explicitly clocked IEEE-754 single precision sample buses. */
 abstract class DspComponent extends InstanceFactory {
@@ -42,17 +40,7 @@ abstract class DspComponent extends InstanceFactory {
   DspComponent(String id, String name, String icon, int width, int height) {
     super(id, constantGetter(name));
     setOffsetBounds(Bounds.create(0, 0, width, height));
-    setIcon(new Icon() {
-      public int getIconWidth() { return AppPreferences.getScaled(20); }
-      public int getIconHeight() { return AppPreferences.getScaled(20); }
-      public void paintIcon(Component component, Graphics graphics, int x, int y) {
-        var g = graphics.create();
-        try {
-          g.setColor(component == null ? Color.BLACK : component.getForeground());
-          drawSymbol(g, icon, x, y, getIconWidth() - 1, getIconHeight() - 1);
-        } finally { g.dispose(); }
-      }
-    });
+    setIcon(new DspToolIcon(id));
   }
 
   private static void drawSymbol(Graphics g, String kind, int x, int y, int w, int h) {
