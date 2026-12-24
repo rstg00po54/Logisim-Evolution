@@ -34,16 +34,16 @@ abstract class DspConverter extends DspComponent implements TickAware {
   }
 
   DspConverter(String id, boolean adc) {
-    super(id, adc ? "ADC 模数转换器" : "DAC 数模转换器", adc ? "ADC" : "DAC", 120, 80);
+    super(id, adc ? "ADC 模数转换器" : "DAC 数模转换器", adc ? "ADC" : "DAC", 80, 60);
     this.adc = adc;
     setAttributes(new Attribute<?>[] {BITS, PEAK}, new Object[] {BitWidth.create(12), 1.0});
-    var digital = new Port(adc ? 120 : 0, 30, adc ? Port.OUTPUT : Port.INPUT, BITS);
+    var digital = new Port(adc ? 80 : 0, 20, adc ? Port.OUTPUT : Port.INPUT, BITS);
     digital.setToolTip(constantGetter("有符号二进制补码"));
     setPorts(new Port[] {
-        adc ? input(0, 30, "输入电压 (float32)") : digital,
-        control(0, 50, "外部上升沿采样，悬空使用内部采样节拍"),
-        control(0, 70, "高电平复位，悬空无效"),
-        adc ? digital : output(120, 30, "输出电压 (float32)")
+        adc ? input(0, 20, "输入电压 (float32)") : digital,
+        control(0, 40, "外部上升沿采样，悬空使用内部采样节拍"),
+        control(0, 50, "高电平复位，悬空无效"),
+        adc ? digital : output(80, 20, "输出电压 (float32)")
     });
   }
 
@@ -118,8 +118,8 @@ abstract class DspConverter extends DspComponent implements TickAware {
   public void paintInstance(InstancePainter painter) {
     int bits = painter.getAttributeValue(BITS).getWidth();
     block(painter, (adc ? "ADC " : "DAC ") + bits + "b", "");
-    parameter(painter, String.format(Locale.ROOT, "±%.3g V", painter.getAttributeValue(PEAK)), 48);
-    parameter(painter, painter.getInstance() != null && painter.isPortConnected(CLK) ? "EXT ↑" : "AUTO", 68);
+    parameter(painter, String.format(Locale.ROOT, "±%.3g V", painter.getAttributeValue(PEAK)), 33);
+    parameter(painter, painter.getInstance() != null && painter.isPortConnected(CLK) ? "EXT ↑" : "AUTO", 48);
     labelPort(painter, IN, adc ? "VIN" : "DIN", Direction.EAST);
     labelPort(painter, CLK, "CLK", Direction.EAST);
     labelPort(painter, RST, "RST", Direction.EAST);
