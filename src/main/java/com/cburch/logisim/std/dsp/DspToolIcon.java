@@ -135,10 +135,10 @@ final class DspToolIcon implements Icon {
         }
         case DspAdc._ID, DspDac._ID -> {
           boolean adc = id.equals(DspAdc._ID);
-          int y = adc ? 6 : 14;
-          wave(g, y, 4);
+          int waveY = adc ? 6 : 14;
+          wave(g, waveY, 4);
           g.setColor(digital);
-          int base = 20 - y;
+          int base = 20 - waveY;
           line(g, 2, base + 3, 7, base + 3, 7, base, 12, base, 12, base - 3, 18, base - 3);
           g.setColor(accent);
           if (adc) line(g, 2, 10, 4, 12, 6, 10);
