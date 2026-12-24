@@ -94,11 +94,20 @@ abstract class DspComponent extends InstanceFactory {
         a >= 1e6 ? "M" : a >= 1e3 ? "k" : "Hz");
   }
 
+  static Color textColor(InstancePainter painter) {
+    if (painter.shouldDrawColor()) {
+      int rgb = AppPreferences.GRID_BG_COLOR.get();
+      int brightness = 299 * ((rgb >>> 16) & 255) + 587 * ((rgb >>> 8) & 255) + 114 * (rgb & 255);
+      if (brightness < 128000) return new Color(0xF2F7FF);
+    }
+    return new Color(AppPreferences.COMPONENT_COLOR.get());
+  }
+
   void parameter(InstancePainter painter, String value, int y) {
     var b = painter.getBounds();
     var g = painter.getGraphics().create();
     try {
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.setColor(textColor(painter));
       g.setFont(FONT.deriveFont(8f));
       GraphicsUtil.drawCenteredText(g, value, b.getX()+b.getWidth()/2, b.getY()+y);
     } finally { g.dispose(); }
@@ -199,7 +208,7 @@ abstract class DspComponent extends InstanceFactory {
     var g = painter.getGraphics();
     var old = g.getColor();
     try {
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.setColor(textColor(painter));
       painter.drawPort(index, label, direction);
     } finally {
       g.setColor(old);
@@ -212,6 +221,7 @@ abstract class DspComponent extends InstanceFactory {
     try {
       g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
       g.drawRect(b.getX(), b.getY(), b.getWidth(), b.getHeight());
+      g.setColor(textColor(painter));
       g.setFont(FONT.deriveFont(Font.BOLD));
       GraphicsUtil.drawCenteredText(g, title, b.getX() + b.getWidth() / 2, b.getY() + 13);
       g.setFont(FONT.deriveFont(10f));

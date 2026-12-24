@@ -28,7 +28,8 @@ public final class DspLibrary extends Library {
           new AddTool(new DspMixer()), new AddTool(new DspAdd()), new AddTool(new DspSubtract()),
           new AddTool(new DspLowPass()), new AddTool(new DspBitSource()),
           new AddTool(new DspSampleMux()), new AddTool(new DspBitToSample()),
-          new AddTool(new DspThreshold()), new AddTool(new DspInstrument()));
+          new AddTool(new DspThreshold()), new AddTool(new DspInstrument()),
+          new AddTool(new DspAdc()), new AddTool(new DspDac()));
     }
     return tools;
   }

@@ -24,7 +24,7 @@ class DspCircuitTest {
     var loader = new Loader(null);
     var file = loader.openLogisimFile(new File("examples/dsp/rf-mixing.circ"));
     assertNotNull(file);
-    assertEquals(12, file.getLibrary(DspLibrary._ID).getTools().size());
+    assertEquals(14, file.getLibrary(DspLibrary._ID).getTools().size());
     var circuit = file.getMainCircuit();
     var project = new Project(file);
     try {
@@ -162,6 +162,38 @@ class DspCircuitTest {
       var output = new ByteArrayOutputStream();
       file.write(output, file.getLoader());
       assertNotNull(LogisimFile.load(new ByteArrayInputStream(output.toByteArray()), new Loader(null)));
+    } finally {
+      project.getSimulator().shutDown();
+    }
+  }
+
+  @Test
+  void bipolarConversionAndClipping() {
+    assertEquals(-2048L, DspConverter.quantize(-1.1, 12, 1.0));
+    assertEquals(2047L, DspConverter.quantize(1.0, 12, 1.0));
+    assertEquals(0L, DspConverter.quantize(0, 12, 1.0));
+    for (int code = -2048; code < 2048; code++) {
+      double volts = DspConverter.reconstruct(code & 4095, 12, 2.5);
+      assertEquals(code, DspConverter.quantize(volts, 12, 2.5));
+    }
+  }
+
+  @Test
+  void adcDacLoopbackTracksSource() throws Exception {
+    var file = new Loader(null).openLogisimFile(new File("examples/dsp/adc-dac.circ"));
+    var project = new Project(file);
+    try {
+      var scope = capture(run(project, file, 2048), 680, 40, 512);
+      assertTrue(scope.dual());
+      double power = 0;
+      for (int i = 0; i < 512; i++) {
+        double x = scope.a()[i], y = scope.b()[i];
+        assertTrue(Double.isFinite(x) && Double.isFinite(y));
+        assertEquals(Math.rint(y * 2048), y * 2048, 1e-6);
+        assertEquals(x, y, 0.25);
+        power += y * y;
+      }
+      assertTrue(power > 150);
     } finally {
       project.getSimulator().shutDown();
     }

@@ -114,6 +114,7 @@ public final class DspWaveSource extends DspComponent implements com.cburch.logi
       String phase = "φ=" + (Double.isFinite(degrees)
           ? java.math.BigDecimal.valueOf(degrees).stripTrailingZeros().toPlainString() : "—") + "°";
       if (phase.length() > 10) phase = String.format(locale, "φ=%.3g°", degrees);
+      g.setColor(textColor(painter));
       drawSetting(g, top, 30, 7, 54);
       drawSetting(g, phase, 38, 31, 36);
     } finally {
