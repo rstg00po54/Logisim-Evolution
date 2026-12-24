@@ -20,6 +20,7 @@ import com.cburch.logisim.instance.InstanceFactory;
 import com.cburch.logisim.instance.InstancePainter;
 import com.cburch.logisim.instance.InstancePoker;
 import com.cburch.logisim.instance.InstanceState;
+import com.cburch.logisim.instance.InstanceStateImpl;
 import com.cburch.logisim.instance.Port;
 import java.awt.Color;
 import java.awt.Font;
@@ -209,8 +210,15 @@ public final class LogicAnalyzer extends InstanceFactory implements TickAware {
     var d = data(state);
     boolean ext = state.isPortConnected(CLK);
     Value clk = ext ? state.getPortValue(CLK) : Value.UNKNOWN;
-    double rate = ext ? state.getAttributeValue(RATE)
-        : state.getCircuitState().getCircuit().getStaticAttributes().getValue(CircuitAttributes.DSP_SAMPLE_RATE);
+    double rate = 0;
+    if (ext) {
+      rate = state.getAttributeValue(RATE);
+    } else if (state instanceof InstanceStateImpl impl) {
+      rate = impl.getCircuitState().getCircuit().getStaticAttributes()
+          .getValue(CircuitAttributes.DSP_SAMPLE_RATE);
+    } else if (state instanceof InstancePainter painter) {
+      rate = painter.getCircuit().getStaticAttributes().getValue(CircuitAttributes.DSP_SAMPLE_RATE);
+    }
     if (!(rate > 0) || !Double.isFinite(rate)) rate = 0;
     synchronized (d) {
       if (d.external != ext || d.hz != rate) {
