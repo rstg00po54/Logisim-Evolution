@@ -63,6 +63,24 @@ public final class ControlTable extends InstanceFactory {
   private static final int OUTPUT_H = 62;
   private static final String[] TYPES = {"R","I","M","J","S","O","U","L","Q","C","K","P"};
 
+  private static String formatButtonLabel(String format) {
+    return switch (format) {
+      case "R" -> "寄存器运算";
+      case "I" -> "立即数运算";
+      case "M" -> "访存";
+      case "J" -> "相对跳转";
+      case "S" -> "系统寄存器";
+      case "O" -> "无操作数";
+      case "U" -> "一元运算";
+      case "L" -> "装入立即数";
+      case "Q" -> "立即数移位";
+      case "C" -> "寄存器比较";
+      case "K" -> "立即数比较";
+      case "P" -> "寄存器跳转";
+      default -> format;
+    };
+  }
+
   static StringGetter label(String english, String chinese) {
     return new StringGetter() {
       @Override
@@ -1403,7 +1421,7 @@ public final class ControlTable extends InstanceFactory {
         final int right = tx + (i + 1) * tw / TYPES.length;
         final boolean on = ins != null && TYPES[i].equals(ins.format());
         panel(g, x + 2, rowsY - 63, right - x - 4, 16, on ? selection : surface, on ? accent : grid);
-        text(g, TYPES[i], x, rowsY - 55, right - x, 9, on ? accent : muted, on);
+        text(g, formatButtonLabel(TYPES[i]), x, rowsY - 55, right - x, 9, on ? accent : muted, on);
       }
     }
     // Control table toolbar.
