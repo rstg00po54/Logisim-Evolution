@@ -793,8 +793,12 @@ public class Canvas extends JPanel
   @Override
   public String getToolTipText(final MouseEvent event) {
     if (!AppPreferences.COMPONENT_TIPS.getBoolean() || getCircuit() == null) return null;
-    final int x = canvasPixelToWorld(event.getX());
-    final int y = canvasPixelToWorld(event.getY());
+    // Swing's tooltip manager receives events already translated by
+    // processMouseMotionEvent. Read the actual pointer in canvas pixels instead.
+    final var pointer = getMousePosition();
+    if (pointer == null) return null;
+    final int x = canvasPixelToWorld(pointer.x);
+    final int y = canvasPixelToWorld(pointer.y);
     final var loc = Location.create(x, y, false);
     final var e = new ComponentUserEvent(this, x, y);
     for (final var comp : getCircuit().getAllContaining(loc)) {
