@@ -118,8 +118,9 @@ abstract class DspConverter extends DspComponent implements TickAware {
   public void paintInstance(InstancePainter painter) {
     int bits = painter.getAttributeValue(BITS).getWidth();
     block(painter, (adc ? "ADC " : "DAC ") + bits + "b", "");
-    parameter(painter, String.format(Locale.ROOT, "±%.3g V", painter.getAttributeValue(PEAK)), 33);
-    parameter(painter, painter.getInstance() != null && painter.isPortConnected(CLK) ? "EXT ↑" : "AUTO", 48);
+    canvasIcon(painter, 40, 27, 20);
+    parameter(painter, String.format(Locale.ROOT, "±%.3g V", painter.getAttributeValue(PEAK)), 40);
+    parameter(painter, painter.getInstance() != null && painter.isPortConnected(CLK) ? "EXT ↑" : "AUTO", 52);
     labelPort(painter, IN, adc ? "VIN" : "DIN", Direction.EAST);
     labelPort(painter, CLK, "CLK", Direction.EAST);
     labelPort(painter, RST, "RST", Direction.EAST);
