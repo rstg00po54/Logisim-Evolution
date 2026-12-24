@@ -79,23 +79,19 @@ public class Multiplexer extends InstanceFactory {
     final boolean compact = Math.min(bds.getWidth(), bds.getHeight()) <= 20;
     final var g = painter.getGraphics().create();
     try {
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-      g.setFont(g.getFont().deriveFont(java.awt.Font.PLAIN, compact ? 5.5f : 6.5f));
+      g.setColor(painter.useDarkBody() ? AppPreferences.DARK_AUX_TEXT
+          : new Color(AppPreferences.COMPONENT_COLOR.get()));
+      final boolean abbreviate = compact || enable;
+      g.setFont(g.getFont().deriveFont(java.awt.Font.PLAIN, abbreviate ? 5f : 5.5f));
       for (int i = 0; i < (enable ? 2 : 1); i++) {
-        final String text = i == 0 ? "SEL" : "EN";
+        final String text = i == 0 ? (abbreviate ? "S" : "SEL") : "E";
         final var port = painter.getInstance().getPortLocation(selectIndex + i);
-        // Stagger the labels along the inward normal so they fit beside the
-        // sloped edge, even when their control pins are only ten units apart.
-        final int depth = i == 0 ? 9 : (compact ? 17 : 13);
-        final var fm = g.getFontMetrics();
-        final int halfW = (fm.stringWidth(text) + 1) / 2;
-        final int halfH = (fm.getAscent() + fm.getDescent() + 1) / 2;
-        final int x = Math.max(bds.getX() + halfW + 1,
-            Math.min(bds.getX() + bds.getWidth() - halfW - 1,
-                port.getX() + depth * inwardX));
-        final int y = Math.max(bds.getY() + halfH + 1,
-            Math.min(bds.getY() + bds.getHeight() - halfH - 1,
-                port.getY() + depth * inwardY));
+        final int depth = i == 0 ? 9 : 11;
+        final int inset = !abbreviate && horizontal && selectIndex == 2 ? 3 : 0;
+        final int along = compact && i == 1 ? -4 : inset;
+        final var anchor = port.translate(facing, along);
+        final int x = anchor.getX() + depth * inwardX;
+        final int y = anchor.getY() + depth * inwardY;
         GraphicsUtil.drawVisualCenteredText(g, text, x, y);
       }
     } finally {
@@ -222,6 +218,14 @@ public class Multiplexer extends InstanceFactory {
     final var enable = painter.getAttributeValue(PlexersLibrary.ATTR_ENABLE);
     int inputs = 1 << select.getWidth();
 
+    final int lean = inputs == 2 ? (wide ? 10 : 7) : (wide ? 20 : 10);
+    final var shape = PlexersLibrary.trapezoid(bds, facing, lean);
+    if (painter.useDarkBody()) {
+      g.setColor(AppPreferences.DARK_BODY_FILL);
+      g.fillPolygon(shape);
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+    }
+
     // draw stubs for select/enable inputs that aren't on instance boundary
     GraphicsUtil.switchToWidth(g, 1);
     final var vertical = facing != Direction.NORTH && facing != Direction.SOUTH;
@@ -257,22 +261,28 @@ public class Multiplexer extends InstanceFactory {
     }
     GraphicsUtil.switchToWidth(g, 1);
 
-    // The numbering marker follows logical port zero after a reflection.
-    final var zero = painter.getInstance().getPortLocation(0)
-        .translate(facing, 6);
-    g.setColor(Color.GRAY);
-    GraphicsUtil.drawCenteredText(g, "0", zero.getX(), zero.getY());
-
-    // draw the trapezoid, "MUX" string, the individual ports
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    final var lean =
-        (inputs == 2)
-            ? (size == PlexersLibrary.SIZE_NARROW ? 7 : 10)
-            : (size == PlexersLibrary.SIZE_NARROW ? 10 : 20);
-    PlexersLibrary.drawTrapezoid(g, bds, facing, lean);
-    if (size == PlexersLibrary.SIZE_WIDE)
-      GraphicsUtil.drawCenteredText(
-          g, "MUX", bds.getX() + bds.getWidth() / 2, bds.getY() + bds.getHeight() / 2);
+    g.drawPolygon(shape);
+    final var labels = g.create();
+    try {
+      final var zero = painter.getInstance().getPortLocation(0).translate(facing, 4);
+      labels.setFont(g.getFont().deriveFont(5f));
+      labels.setColor(painter.useDarkBody() ? AppPreferences.DARK_AUX_TEXT : Color.GRAY);
+      GraphicsUtil.drawVisualCenteredText(labels, "0", zero.getX(), zero.getY());
+      if (wide) {
+        // Move the title away from the control edge, including rotated symbols.
+        final int cx = bds.getX() + bds.getWidth() / 2;
+        final int cy = bds.getY() + bds.getHeight() / 2;
+        final int shift = inputs == 2 ? (vertical ? 2 : 4) : 0;
+        labels.setFont(g.getFont().deriveFont(java.awt.Font.BOLD, inputs == 2 ? 7f : 8f));
+        labels.setColor(new Color(painter.useDarkBody()
+            ? AppPreferences.COMPONENT_SECONDARY_COLOR.get() : AppPreferences.COMPONENT_COLOR.get()));
+        GraphicsUtil.drawVisualCenteredText(labels, "MUX",
+            cx + (vertical ? 0 : selMult * shift), cy - (vertical ? selMult * shift : 0));
+      }
+    } finally {
+      labels.dispose();
+    }
     drawControlLabels(painter, inputs, enable);
     painter.drawPorts();
   }

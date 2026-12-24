@@ -19,6 +19,7 @@ import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.Direction;
 import com.cburch.logisim.data.Location;
 import com.cburch.logisim.data.Value;
+import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.proj.Project;
 
 import java.awt.Color;
@@ -38,6 +39,22 @@ public class InstancePainter implements InstanceState {
   //
   // helper methods for drawing common elements in components
   //
+  public boolean useDarkBody() {
+    return shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+  }
+
+  public void drawComponentBody() {
+    final var g = getGraphics();
+    if (useDarkBody()) {
+      final var b = getBounds();
+      g.setColor(AppPreferences.DARK_BODY_FILL);
+      g.fillRect(b.getX(), b.getY(), b.getWidth(), b.getHeight());
+    }
+    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+    drawBounds();
+    if (useDarkBody()) g.setColor(new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()));
+  }
+
   public void drawBounds() {
     context.drawBounds(comp);
   }

@@ -54,7 +54,7 @@ class SplitterPainter {
     if (context.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get())) {
       g.setColor(new Color(0xEDF3FC));
     }
-    g.setFont(font.deriveFont(5.0f));
+    final var labelFont = font.deriveFont(6.0f);
 
     final var parms = attrs.getParameters();
     int x = origin.getX() + parms.getEnd0X() + parms.getEndToSpineDeltaX();
@@ -79,11 +79,15 @@ class SplitterPainter {
       final var text = ends[i + 1];
       if (text != null) {
         final var label = "[" + text + "]";
+        g.setFont(labelFont);
         final var metrics = g.getFontMetrics();
         final int available = Math.abs(parms.getEndToSpineDeltaX())
             + Math.abs(parms.getEndToSpineDeltaY()) - 2;
-        GraphicsUtil.drawText(g, metrics.stringWidth(label) <= available ? label : text,
-            x, y, halign, valign);
+        final String range = metrics.stringWidth(label) <= available ? label : text;
+        if (metrics.stringWidth(range) > available) {
+          g.setFont(labelFont.deriveFont(Math.max(5f, 6f * available / metrics.stringWidth(range))));
+        }
+        GraphicsUtil.drawText(g, range, x, y, halign, valign);
       }
       x += dx;
       y += dy;

@@ -237,15 +237,18 @@ public class PinTextShape extends DynamicElement {
     return 299 * bg.getRed() + 587 * bg.getGreen() + 114 * bg.getBlue() < 128000;
   }
 
-  private void fitFont(Graphics g, String text) {
-    g.setFont(labelFont);
+  private void fitFont(Graphics g, String text, boolean live) {
+    // Preserve the saved font and editor geometry. Fit tiny live labels to their own cells.
+    final var font = live && labelFont.getSize2D() < 7.5f
+        ? labelFont.deriveFont(7.5f) : labelFont;
+    g.setFont(font);
     final var fm = g.getFontMetrics();
     final int w = bounds.getWidth(), h = bounds.getHeight();
     final int textWidth = fm.stringWidth(text);
     if (textWidth > Math.max(1, w - 4) || fm.getHeight() > h - 2) {
       final float scale = Math.min((float) Math.max(1, w - 4) / Math.max(1, textWidth),
           (float) (h - 2) / Math.max(1, fm.getHeight()));
-      g.setFont(labelFont.deriveFont(Math.max(1.0f, labelFont.getSize2D() * scale)));
+      g.setFont(font.deriveFont(Math.max(1.0f, font.getSize2D() * scale)));
     }
   }
 
@@ -267,7 +270,7 @@ public class PinTextShape extends DynamicElement {
       copy.clipRect(x, y, w, h);
       copy.setColor(editor ? (darkCanvas() ? new Color(0x00e5ed) : new Color(0x007e8c))
           : DrawAttr.appearanceColor(labelColor, true));
-      fitFont(copy, text);
+      fitFont(copy, text, !editor && darkCanvas());
       final var fm = copy.getFontMetrics();
       copy.drawString(text, x + (w - fm.stringWidth(text)) / 2,
           y + (h - fm.getHeight()) / 2 + fm.getAscent());
@@ -282,7 +285,7 @@ public class PinTextShape extends DynamicElement {
     final var copy = (Graphics2D) g.create();
     try {
       final String text = sourceDescription(false);
-      fitFont(copy, text);
+      fitFont(copy, text, false);
       final var fm = copy.getFontMetrics();
       final double cx = bounds.getX() + bounds.getWidth() / 2.0;
       final double cy = bounds.getY() + bounds.getHeight() / 2.0;

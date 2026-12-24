@@ -143,8 +143,7 @@ public class Shifter extends InstanceFactory {
   @Override
   public void paintInstance(InstancePainter painter) {
     Graphics g = painter.getGraphics();
-    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    painter.drawBounds();
+    painter.drawComponentBody();
     painter.drawPorts();
 
     Location loc = painter.getLocation();
@@ -173,6 +172,7 @@ public class Shifter extends InstanceFactory {
     }
 
     // Keep the original component bounds and pins; add the selected shift mode inside the body.
+    if (painter.useDarkBody()) g.setColor(new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()));
     drawCenteredText(g, mnemonic, centerX, y - 10, 34, 8.0f, Font.BOLD);
 
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
@@ -200,6 +200,7 @@ public class Shifter extends InstanceFactory {
       drawArrow(g, x, y, 4);
     }
 
+    if (painter.useDarkBody()) g.setColor(AppPreferences.DARK_AUX_TEXT);
     drawCenteredText(g, description, centerX, y + 18, 34, 6.0f, Font.PLAIN);
   }
 

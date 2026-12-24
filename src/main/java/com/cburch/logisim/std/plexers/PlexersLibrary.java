@@ -69,6 +69,12 @@ public class PlexersLibrary extends Library {
   }
 
   static void drawTrapezoid(Graphics g, Bounds bds, Direction facing, int facingLean) {
+    final var shape = trapezoid(bds, facing, facingLean);
+    GraphicsUtil.switchToWidth(g, 1);
+    g.drawPolygon(shape);
+  }
+
+  static java.awt.Polygon trapezoid(Bounds bds, Direction facing, int facingLean) {
     int wid = bds.getWidth();
     int ht = bds.getHeight();
     int x0 = bds.getX();
@@ -90,8 +96,7 @@ public class PlexersLibrary extends Library {
       yp[1] += facingLean;
       yp[2] -= facingLean;
     }
-    GraphicsUtil.switchToWidth(g, 1);
-    g.drawPolygon(xp, yp, 4);
+    return new java.awt.Polygon(xp, yp, 4);
   }
 
   static final AttributeOption SIZE_NARROW = new AttributeOption(20, S.getter("gateSizeNarrowOpt"));

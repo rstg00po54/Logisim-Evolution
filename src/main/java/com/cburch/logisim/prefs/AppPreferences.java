@@ -116,6 +116,17 @@ public class AppPreferences {
       return isDarkTheme(LookAndFeel.get()) ? darkDefault : lightDefault;
     }
 
+    private boolean previousDarkDefault(int rgb) {
+      return switch (getIdentifier()) {
+        case "componentColor" -> rgb == 0x26983f;
+        case "componentSecondaryColor" -> rgb == 0xdadfda;
+        case "gridDotColor" -> rgb == 0x797f7f;
+        case "gridZoomedDotColor" -> rgb == 0x666666;
+        case "SimTrueColor" -> rgb == 0x00ff00;
+        default -> false;
+      };
+    }
+
     private void ensureThemeDefault() {
       final var prefs = getPrefs();
       final var key = getDefaultPreferenceKey();
@@ -134,18 +145,15 @@ public class AppPreferences {
           case "SimNilColor" -> 0xbbbbbb;
           default -> -1;
         };
-        if (oldStock >= 0) {
-          final boolean highSignal = "SimTrueColor".equals(getIdentifier());
-          final int storedDefault = prefs.getInt(key, getBuiltInDefault()) & 0xffffff;
-          if (storedDefault == oldStock || (highSignal && storedDefault == 0x00ff00)) {
-            prefs.putInt(key, getBuiltInDefault());
-          }
-          final var currentKey = getPreferenceKey();
-          final int storedColor = prefs.getInt(currentKey, getBuiltInDefault()) & 0xffffff;
-          if (prefs.get(currentKey, null) != null
-              && (storedColor == oldStock || (highSignal && storedColor == 0x00ff00))) {
-            prefs.remove(currentKey);
-          }
+        final int storedDefault = prefs.getInt(key, getBuiltInDefault()) & 0xffffff;
+        if (storedDefault == oldStock || previousDarkDefault(storedDefault)) {
+          prefs.putInt(key, getBuiltInDefault());
+        }
+        final var currentKey = getPreferenceKey();
+        final int storedColor = prefs.getInt(currentKey, getBuiltInDefault()) & 0xffffff;
+        if (prefs.get(currentKey, null) != null
+            && (storedColor == oldStock || previousDarkDefault(storedColor))) {
+          prefs.remove(currentKey);
         }
       }
       // Migrate only the previous stock bus colors, preserving other custom colors.
@@ -787,8 +795,8 @@ public class AppPreferences {
   // dark mode default grid colors
   public static final int DARK_CANVAS_BG_COLOR = 0xFF080A0A;
   public static final int DARK_GRID_BG_COLOR = 0xFF080A0A;
-  public static final int DARK_GRID_DOT_COLOR = 0xFF797F7F;
-  public static final int DARK_ZOOMED_DOT_COLOR = 0xFF666666;
+  public static final int DARK_GRID_DOT_COLOR = 0xFF535D68;
+  public static final int DARK_ZOOMED_DOT_COLOR = 0xFF495462;
   public static final int DEFAULT_COMPONENT_COLOR = 0x00000000;
   public static final int DEFAULT_COMPONENT_SECONDARY_COLOR = 0x99999999;
   public static final int DEFAULT_COMPONENT_GHOST_COLOR = 0x99999999;
@@ -802,8 +810,10 @@ public class AppPreferences {
   // default clock frequency color
   public static final int DEFAULT_CLOCK_FREQUENCY_COLOR = 0xFF00B4;
   // dark mode default component colors
-  public static final int DARK_COMPONENT_COLOR = 0xFF26983F;
-  public static final int DARK_COMPONENT_SECONDARY_COLOR = 0xFFDADFDA;
+  public static final Color DARK_BODY_FILL = new Color(0x18212E);
+  public static final Color DARK_AUX_TEXT = new Color(0x9DAEC4);
+  public static final int DARK_COMPONENT_COLOR = 0xFF8BA1BD;
+  public static final int DARK_COMPONENT_SECONDARY_COLOR = 0xFFEDF3FC;
   public static final int DARK_COMPONENT_GHOST_COLOR = 0xFF777777;
   public static final int DARK_COMPONENT_ICON_COLOR = 0xFFFFFFFF;
   // expression overline colors

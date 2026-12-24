@@ -23,6 +23,7 @@ import com.cburch.logisim.data.Bounds;
 import com.cburch.logisim.data.BitWidth;
 import com.cburch.logisim.data.Value;
 import com.cburch.logisim.instance.StdAttr;
+import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.std.base.Text;
 import com.cburch.logisim.util.GraphicsUtil;
 import com.cburch.logisim.util.LocaleManager;
@@ -265,7 +266,12 @@ public class RegisterShape extends DynamicElement {
       } else {
         GraphicsUtil.switchToWidth(copy, 1);
       }
-      copy.setColor(DrawAttr.appearanceColor(Color.BLACK, false));
+      final var outline = DrawAttr.appearanceColor(Color.BLACK, false);
+      if (outline.getRGB() == AppPreferences.DARK_COMPONENT_COLOR) {
+        copy.setColor(AppPreferences.DARK_BODY_FILL);
+        copy.fillRect(x, y, w, h);
+      }
+      copy.setColor(outline);
       copy.drawRect(x, y, w, h);
       copy.setColor(DrawAttr.appearanceColor(Color.BLACK, true));
       // Fit the visible glyphs to the compact cell without changing the

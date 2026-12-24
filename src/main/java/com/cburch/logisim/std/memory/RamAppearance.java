@@ -230,10 +230,11 @@ public class RamAppearance {
       g.setFont(font);
     }
     /* draw body */
-    painter.drawBounds();
+    painter.drawComponentBody();
     /* draw connections */
     drawConnections(inst, attrs, painter);
     /* draw the size */
+    if (painter.useDarkBody()) g.setColor(new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()));
     final var type = inst.getFactory() instanceof Ram ? "RAM " : "ROM ";  // FIXME: hardcoded string
     GraphicsUtil.drawCenteredText(g,
             type + Mem.getSizeLabel(painter.getAttributeValue(Mem.ADDR_ATTR).getWidth())
@@ -278,6 +279,7 @@ public class RamAppearance {
     /* draw connections */
     drawConnections(inst, attrs, painter);
     /* draw the size */
+    if (painter.useDarkBody()) g.setColor(new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()));
     final var type = inst.getFactory() instanceof Ram ? "RAM " : "ROM ";  // FIXME hardcoded string
     GraphicsUtil.drawCenteredText(g,
             type + Mem.getSizeLabel(painter.getAttributeValue(Mem.ADDR_ATTR).getWidth())
@@ -780,7 +782,13 @@ public class RamAppearance {
     ypos[1] = ypos[2] = ypos[5] = ypos[6] = ypos[0] - 10;
     ypos[3] = ypos[4] = y;
     GraphicsUtil.switchToWidth(g, 2);
+    if (painter.useDarkBody()) {
+      g.setColor(AppPreferences.DARK_BODY_FILL);
+      g.fillPolygon(xpos, ypos, 8);
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+    }
     g.drawPolyline(xpos, ypos, 8);
+    if (painter.useDarkBody()) g.setColor(AppPreferences.DARK_AUX_TEXT);
 
     /* draw address text*/
     for (var i = 0; i < getNrAddrPorts(attrs); i++) {
@@ -874,6 +882,12 @@ public class RamAppearance {
     final var DLabel = seperate ? "" : "D";
     for (var i = 0; i < Math.min(nrOfBits, 8); i++) {
       g.setStroke(new BasicStroke(2));
+      if (painter.useDarkBody()) {
+        final var outline = g.getColor();
+        g.setColor(AppPreferences.DARK_BODY_FILL);
+        g.fillRect(x, y, width, height);
+        g.setColor(outline);
+      }
       g.drawRect(x, y, width, height);
       g.setStroke(new BasicStroke(1));
       GraphicsUtil.drawText(g, doutLabel.toString(), x - (seperate ? 3 : 10) + Mem.SymbolWidth, y + (seperate ? 10 : 5), GraphicsUtil.H_RIGHT, GraphicsUtil.V_CENTER);

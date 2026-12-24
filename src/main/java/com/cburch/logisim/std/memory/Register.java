@@ -75,12 +75,16 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
     final var g = painter.getGraphics().create();
     try {
       final var outline = new Color(AppPreferences.COMPONENT_COLOR.get());
-      final boolean dark = AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
+      final boolean dark = painter.useDarkBody();
       final var lead = dark ? new Color(0x259a9a) : outline;
-      final var text = dark ? new Color(0xe6e9e6) : Color.BLACK;
+      final var text = dark ? new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()) : Color.BLACK;
       final var font = g.getFont();
       final boolean bus = nrOfBits > 1;
 
+      if (dark) {
+        g.setColor(AppPreferences.DARK_BODY_FILL);
+        g.fillRect(x + 10, y + 20, 40, 60);
+      }
       // Keep the original component body and all electrical anchors.
       g.setColor(outline);
       GraphicsUtil.switchToWidth(g, 1);
@@ -177,8 +181,7 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
     }
 
     // draw boundary, label
-    g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    painter.drawBounds();
+    painter.drawComponentBody();
     g.setColor(painter.getAttributeValue(StdAttr.LABEL_COLOR));
     painter.drawLabel();
 
@@ -197,6 +200,7 @@ public class Register extends InstanceFactory implements DynamicElementProvider 
     painter.drawClock(CK, Direction.NORTH);
 
     // draw contents
+    if (painter.useDarkBody()) g.setColor(new Color(AppPreferences.COMPONENT_SECONDARY_COLOR.get()));
     if (b == null) {
       GraphicsUtil.drawText(
           g, a, bds.getX() + 15, bds.getY() + 4, GraphicsUtil.H_CENTER, GraphicsUtil.V_TOP);
