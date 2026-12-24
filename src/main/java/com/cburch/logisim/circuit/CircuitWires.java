@@ -1153,7 +1153,18 @@ public class CircuitWires {
     // Do not infer analog semantics from a 32-bit bus width.
     final var analogBundles = new HashSet<WireBundle>();
     for (final var comp : components) {
-      final int[] ports = switch (comp.getFactory().getName()) {
+      final int[] ports = analogPorts(comp);
+      for (final int port : ports) {
+        if (port >= comp.getEnds().size()) continue;
+        final var bundle = cmap.getBundleAt(comp.getEnd(port).getLocation());
+        if (bundle != null) analogBundles.add(bundle);
+      }
+    }
+    return analogBundles;
+  }
+
+  static int[] analogPorts(Component comp) {
+    return switch (comp.getFactory().getName()) {
         case "DspAdc" -> new int[] {0};
         case "DspDac" -> new int[] {3};
         case "DspWaveSource", "DspBitToSample" -> new int[] {1};
@@ -1164,13 +1175,6 @@ public class CircuitWires {
         case "DspSampleMux" -> new int[] {0, 1, 3};
         default -> new int[0];
       };
-      for (final int port : ports) {
-        if (port >= comp.getEnds().size()) continue;
-        final var bundle = cmap.getBundleAt(comp.getEnd(port).getLocation());
-        if (bundle != null) analogBundles.add(bundle);
-      }
-    }
-    return analogBundles;
   }
 
   static Color analogWireColor() {
