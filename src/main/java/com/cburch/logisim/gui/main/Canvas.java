@@ -792,22 +792,24 @@ public class Canvas extends JPanel
 
   @Override
   public String getToolTipText(final MouseEvent event) {
-    boolean showTips = AppPreferences.COMPONENT_TIPS.getBoolean();
-    if (showTips) {
-      Canvas.snapToGrid(event);
-      final var loc = Location.create(event.getX(), event.getY(), false);
-      ComponentUserEvent e = null;
-      for (final var comp : getCircuit().getAllContaining(loc)) {
-        Object makerObj = comp.getFeature(ToolTipMaker.class);
-        if (makerObj instanceof ToolTipMaker maker) {
-          if (e == null) {
-            e = new ComponentUserEvent(this, loc.getX(), loc.getY());
-          }
-          final var ret = maker.getToolTip(e);
-          if (ret != null) {
-            unrepairMouseEvent(event);
-            return ret;
-          }
+    if (!AppPreferences.COMPONENT_TIPS.getBoolean() || getCircuit() == null) return null;
+    final int x = canvasPixelToWorld(event.getX());
+    final int y = canvasPixelToWorld(event.getY());
+    final var loc = Location.create(x, y, false);
+    final var e = new ComponentUserEvent(this, x, y);
+    for (final var comp : getCircuit().getAllContaining(loc)) {
+      if (comp.getFeature(ToolTipMaker.class) instanceof ToolTipMaker maker) {
+        final var tip = maker.getToolTip(e);
+        if (tip != null) return tip;
+      }
+    }
+    // Ports on the boundary can fall just outside the component's hit box.
+    final var snapped = snapWiringLocation(this, x, y);
+    if (snapped.manhattanDistanceTo(x, y) < 8) {
+      for (final var comp : getCircuit().getAllContaining(snapped)) {
+        if (comp.getFeature(ToolTipMaker.class) instanceof ToolTipMaker maker) {
+          final var tip = maker.getToolTip(e);
+          if (tip != null) return tip;
         }
       }
     }
