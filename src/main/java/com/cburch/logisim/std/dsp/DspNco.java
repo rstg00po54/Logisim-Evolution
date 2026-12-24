@@ -103,6 +103,7 @@ public final class DspNco extends DspComponent implements TickAware {
   @Override
   public void paintInstance(InstancePainter painter) {
     block(painter, "NCO", "");
+    canvasIcon(painter, 58, 44, 30);
     labelPort(painter, FREQ, "FREQ", Direction.EAST);
     labelPort(painter, AMP, "AMP", Direction.EAST);
     labelPort(painter, PHASE, "PHASE", Direction.EAST);
