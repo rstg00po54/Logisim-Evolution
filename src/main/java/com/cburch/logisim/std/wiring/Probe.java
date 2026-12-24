@@ -200,9 +200,7 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   static void paintCompactValue(InstancePainter painter, Value value, Bounds b, int bits) {
     final var g = painter.getGraphics().create();
     try {
-      final boolean dark = painter.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
-      final var base = dark ? new Color(painter.getFactory() instanceof Probe ? 0x62DFCF : 0xEDF3FC)
-          : new Color(AppPreferences.COMPONENT_COLOR.get());
+      final var base = new Color(AppPreferences.COMPONENT_COLOR.get());
       g.setFont(Pin.CANVAS_VALUE_FONT.deriveFont(8f));
       g.setColor(base);
       final var radix = painter.getAttributeValue(RadixOption.ATTRIBUTE);
@@ -459,15 +457,15 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   //
   // graphics methods
   //
-  private static void paintInlineFrame(Graphics g, Bounds b, Color outline, boolean ghost, boolean dark) {
+  private static void paintInlineFrame(Graphics g, Bounds b, Color outline, boolean ghost) {
     final var copy = g.create();
     try {
       final int x = b.getX(), y = b.getY(), w = b.getWidth(), h = b.getHeight();
-      final int arc = Math.min(10, Math.min(w, h));
+      final int arc = Math.min(5, Math.min(w, h) / 2);
       if (!ghost) {
         // Circuit.draw renders the wires first. Mask only the part underneath
         // the label; the underlying net is still electrically continuous.
-        copy.setColor(dark ? new Color(0x12272B) : new Color(AppPreferences.GRID_BG_COLOR.get()));
+        copy.setColor(new Color(AppPreferences.GRID_BG_COLOR.get()));
         copy.fillRoundRect(x, y, w, h, arc, arc);
       }
       copy.setColor(outline);
@@ -482,16 +480,15 @@ public class Probe extends InstanceFactory implements DynamicElementProvider {
   public void paintGhost(InstancePainter painter) {
     final var loc = painter.getLocation();
     final var b = painter.getOffsetBounds().translate(loc.getX(), loc.getY());
-    paintInlineFrame(painter.getGraphics(), b, Color.GRAY, true, false);
+    paintInlineFrame(painter.getGraphics(), b, Color.GRAY, true);
   }
 
   @Override
   public void paintInstance(InstancePainter painter) {
     final var b = painter.getBounds();
     final var value = getValue(painter);
-    final boolean dark = painter.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
-    final var outline = dark ? new Color(0x62DFCF) : new Color(AppPreferences.COMPONENT_COLOR.get());
-    paintInlineFrame(painter.getGraphics(), b, outline, false, dark);
+    final var outline = new Color(AppPreferences.COMPONENT_COLOR.get());
+    paintInlineFrame(painter.getGraphics(), b, outline, false);
     paintCompactValue(painter, value, b, value.getWidth());
     painter.drawLabel();
     // The input port is at the center of the value label. Do not draw a

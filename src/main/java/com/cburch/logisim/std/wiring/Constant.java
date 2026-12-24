@@ -249,12 +249,7 @@ public class Constant extends InstanceFactory {
 
     final var g = painter.getGraphics().create();
     try {
-      final boolean dark = painter.shouldDrawColor() && AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get());
-      if (dark) {
-        g.setColor(new Color(0x29231E));
-        g.fillRect(x + bds.getX(), y + bds.getY(), bds.getWidth(), bds.getHeight());
-      }
-      g.setColor(dark ? new Color(0xFAC47E) : painter.isPrintView() ? Color.BLACK
+      g.setColor(painter.isPrintView() ? Color.BLACK
           : new Color(AppPreferences.COMPONENT_COLOR.get()));
       final var text = width.getWidth() == 1 ? v.toString() : "0x" + v.toHexString();
       paintValueBox(g, text, x + bds.getX(), y + bds.getY(),
