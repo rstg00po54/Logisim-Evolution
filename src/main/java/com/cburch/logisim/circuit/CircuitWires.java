@@ -988,7 +988,7 @@ public class CircuitWires {
           g.setColor(getBusValue(state, s).getColor());
         }
         if (wb.isValid() && isValid && analogBundles.contains(wb)
-            && (!showState || getBusValue(state, s).isFullyDefined())) g.setColor(analogColor);
+            && (!showState || !getBusValue(state, s).isErrorValue())) g.setColor(analogColor);
         if (highlighted.containsWire(wire)) {
           width = wb.isBus() ? Wire.HIGHLIGHTED_WIDTH_BUS : Wire.HIGHLIGHTED_WIDTH;
           Wire.useRenderStroke(g, wb.isBus(), true);
@@ -1035,7 +1035,7 @@ public class CircuitWires {
               color = !isValid ? Value.nilColor : state.getValue(loc).getColor();
             }
             if (wb.isValid() && isValid && analogBundles.contains(wb)
-                && (!showState || state.getValue(loc).isFullyDefined())) color = analogColor;
+                && (!showState || !state.getValue(loc).isErrorValue())) color = analogColor;
             g.setColor(color);
 
             final boolean marked = highlighted.containsLocation(loc);
@@ -1060,7 +1060,7 @@ public class CircuitWires {
             g.setColor(wb.isBus() ? Value.multiColor : Color.BLACK);
           }
           if (wb.isValid() && isValid && analogBundles.contains(wb)
-            && (!showState || getBusValue(state, s).isFullyDefined())) g.setColor(analogColor);
+            && (!showState || !getBusValue(state, s).isErrorValue())) g.setColor(analogColor);
         if (highlighted.containsWire(wire)) {
             Wire.useRenderStroke(g, wb.isBus(), true);
             g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
@@ -1095,7 +1095,7 @@ public class CircuitWires {
                 g.setColor(wireBundle.isBus() ? Value.multiColor : Color.BLACK);
               }
               if (wireBundle.isValid() && isValid && analogBundles.contains(wireBundle)
-                  && (!showState || getBusValue(state, loc).isFullyDefined())) g.setColor(analogColor);
+                  && (!showState || !getBusValue(state, loc).isErrorValue())) g.setColor(analogColor);
               final boolean marked = highlighted.containsLocation(loc);
               GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
                   (wireBundle.isBus() ? 4.5 : 4.0) + (marked ? 1.0 : 0.0),
