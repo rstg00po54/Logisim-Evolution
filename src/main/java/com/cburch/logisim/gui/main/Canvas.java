@@ -46,6 +46,7 @@ import com.cburch.logisim.proj.ProjectEvent;
 import com.cburch.logisim.proj.ProjectListener;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.std.dsp.DspInstrument;
+import com.cburch.logisim.std.wiring.LogicAnalyzer;
 import com.cburch.logisim.tools.AddTool;
 import com.cburch.logisim.tools.EditTool;
 import com.cburch.logisim.tools.Library;
@@ -1123,7 +1124,7 @@ public class Canvas extends JPanel
     private WireSegmentDrag wireSegmentDrag;
     private RegisterLabelDrag labelDrag;
     private InstanceState scopeState;
-    private DspInstrument.ScopePoker scopeGesture;
+    private com.cburch.logisim.instance.InstancePoker scopeGesture;
 
     private InstanceState scopeAt(int x, int y, boolean buttons) {
       var state = getCircuitState();
@@ -1132,6 +1133,9 @@ public class Canvas extends JPanel
         if (comp.getFactory() instanceof DspInstrument) {
           var instance = state.getInstanceState(comp);
           if (DspInstrument.hitScope(instance, x, y, buttons)) return instance;
+        } else if (comp.getFactory() instanceof LogicAnalyzer) {
+          var instance = state.getInstanceState(comp);
+          if (LogicAnalyzer.hit(instance, x, y, buttons)) return instance;
         }
       }
       return null;
@@ -1370,7 +1374,8 @@ public class Canvas extends JPanel
         if (scopeState != null) {
           Canvas.this.requestFocusInWindow();
           stopAutoPan();
-          scopeGesture = new DspInstrument.ScopePoker();
+          scopeGesture = scopeState.getFactory() instanceof LogicAnalyzer
+              ? new LogicAnalyzer.Poker() : new DspInstrument.ScopePoker();
           scopeGesture.mousePressed(scopeState, e);
           setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
           e.consume();
@@ -1592,7 +1597,9 @@ public class Canvas extends JPanel
         final int wy = canvasPixelToWorld(mwe.getY());
         var scope = scopeAt(wx, wy, false);
         if (scope != null) {
-          if (mwe.isShiftDown()) {
+          if (scope.getFactory() instanceof LogicAnalyzer) {
+            LogicAnalyzer.zoom(scope, wx, mwe.getPreciseWheelRotation());
+          } else if (mwe.isShiftDown()) {
             DspInstrument.zoomVertical(scope, mwe.getPreciseWheelRotation());
           } else {
             DspInstrument.zoomAt(scope, wx, wy, mwe.getPreciseWheelRotation());
