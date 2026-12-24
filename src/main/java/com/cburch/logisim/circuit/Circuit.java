@@ -799,6 +799,14 @@ public class Circuit {
     return subcircuitFactory;
   }
 
+  public boolean isAnalogAt(Location p) {
+    return wires.isAnalogAt(p);
+  }
+
+  public static java.awt.Color analogWireColor() {
+    return CircuitWires.analogWireColor();
+  }
+
   public BitWidth getWidth(Location p) {
     return wires.getWidth(p);
   }
