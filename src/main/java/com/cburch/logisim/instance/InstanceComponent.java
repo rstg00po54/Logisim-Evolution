@@ -446,7 +446,8 @@ public final class InstanceComponent implements Component, AttributeListener, To
         if (!factory.getName().startsWith("Dsp")) return tip;
         final boolean analog = com.cburch.logisim.circuit.Circuit.isAnalogPort(this, i);
         final int bits = end.getWidth().getWidth();
-        final String direction = port.getType() == Port.INPUT ? "输入" : "输出";
+        final String direction = port.getType() == com.cburch.logisim.comp.EndData.INPUT_ONLY ? "输入"
+            : port.getType() == com.cburch.logisim.comp.EndData.OUTPUT_ONLY ? "输出" : "双向";
         final String type = analog ? "模拟波形 · Float32"
             : bits == 1 ? "数字逻辑 · 1 bit"
             : "数字数值 · " + bits + " bit";
