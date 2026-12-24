@@ -29,7 +29,6 @@ import com.cburch.logisim.instance.Port;
 import com.cburch.logisim.instance.StdAttr;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.tools.key.BitWidthConfigurator;
-import com.cburch.logisim.util.GraphicsUtil;
 
 import java.awt.Color;
 import java.awt.Graphics;
@@ -194,6 +193,23 @@ public class Multiplier extends InstanceFactory {
     else if (attr == Multiplier.MODE_ATTR) instance.fireInvalidated();
   }
 
+  static void drawSignedOperation(Graphics g, int x, int y, int width, int height,
+      boolean signedA, String operator, boolean signedB) {
+    final var oldFont = g.getFont();
+    final var font = oldFont.deriveFont(java.awt.Font.BOLD, (float) Math.min(14, height / 4));
+    final var metrics = g.getFontMetrics(font);
+    final String a = signedA ? "有" : "无";
+    final String b = signedB ? "有" : "无";
+    final String full = a + "符号" + operator + b + "符号";
+    final int available = width - 8;
+    final String label = metrics.stringWidth(full) <= available ? full : a + operator + b;
+    final float scale = Math.min(1f, (float) available / metrics.stringWidth(label));
+    g.setFont(font.deriveFont(font.getSize2D() * scale));
+    final var fm = g.getFontMetrics();
+    g.drawString(label, x - fm.stringWidth(label) / 2, y + (fm.getAscent() - fm.getDescent()) / 2);
+    g.setFont(oldFont);
+  }
+
   @Override
   public void paintInstance(InstancePainter painter) {
     Graphics g = painter.getGraphics();
@@ -206,14 +222,13 @@ public class Multiplier extends InstanceFactory {
     painter.drawPort(C_IN, "c in", Direction.NORTH);
     painter.drawPort(C_OUT, "c out", Direction.SOUTH);
 
-    Location loc = painter.getLocation();
-    int x = loc.getX() - bodyWidth(painter.getAttributeSet()) / 2 + 10;
-    int y = loc.getY();
-    GraphicsUtil.switchToWidth(g, 2);
+    final Location loc = painter.getLocation();
+    final int w = bodyWidth(painter.getAttributeSet());
+    final int h = bodyHeight(painter.getAttributeSet());
+    final var mode = painter.getAttributeValue(MODE_ATTR);
     g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
-    g.drawLine(x - 15, y - 5, x - 5, y + 5);
-    g.drawLine(x - 15, y + 5, x - 5, y - 5);
-    GraphicsUtil.switchToWidth(g, 1);
+    drawSignedOperation(g, loc.getX() - w / 2, loc.getY(), w, h,
+        !UNSIGNED_OPTION.equals(mode), "×", SIGNED_OPTION.equals(mode));
   }
 
   @Override
