@@ -288,6 +288,26 @@ abstract class DspComponent extends InstanceFactory {
       g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
       g.drawRect(b.getX(), b.getY(), b.getWidth(), b.getHeight());
       g.setColor(textColor(painter));
+      // Leave the lower two rows of the data source free for its live bit pattern.
+      final int iconSize = switch (getName()) {
+        case DspBitSource._ID -> 26;
+        case DspSampleMux._ID -> 24;
+        case DspBitToSample._ID, DspThreshold._ID -> 18;
+        default -> 0;
+      };
+      if (iconSize > 0) {
+        final int center = b.getWidth() / 2;
+        final int detailY = Math.min(b.getHeight() - 9, 47);
+        canvasIcon(painter, center, (9 + detailY) / 2, iconSize);
+        g.setFont(FONT.deriveFont(Font.BOLD, 10f));
+        GraphicsUtil.drawVisualCenteredText(g, title, b.getX() + center, b.getY() + 9);
+        g.setFont(FONT.deriveFont(9f));
+        final double width = g.getFontMetrics().stringWidth(subtitle);
+        final int available = b.getWidth() - 12;
+        if (width > available) g.setFont(FONT.deriveFont((float) (9 * available / width)));
+        GraphicsUtil.drawVisualCenteredText(g, subtitle, b.getX() + center, b.getY() + detailY);
+        return;
+      }
       g.setFont(FONT.deriveFont(Font.BOLD));
       GraphicsUtil.drawCenteredText(g, title, b.getX() + b.getWidth() / 2, b.getY() + 13);
       g.setFont(FONT.deriveFont(10f));
