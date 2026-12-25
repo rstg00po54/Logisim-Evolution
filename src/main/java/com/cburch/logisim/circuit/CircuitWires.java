@@ -954,6 +954,8 @@ public class CircuitWires {
 
     final var cmap = getConnectivity();
     final var isValid = cmap.isValid();
+    final var analogBundles = getAnalogBundles(cmap);
+    final var analogColor = analogWireColor();
     if (CollectionUtil.isNullOrEmpty(hidden)) {
       for (final var wire : wires) {
         if (!wireInClip(wire, clip)) continue;
@@ -971,6 +973,8 @@ public class CircuitWires {
         } else {
           g.setColor(getBusValue(state, s).getColor());
         }
+        if (wb.isValid() && isValid && analogBundles.contains(wb)
+            && (!showState || !getBusValue(state, s).isErrorValue())) g.setColor(analogColor);
         if (highlighted.containsWire(wire)) {
           width = wb.isBus() ? Wire.HIGHLIGHTED_WIDTH_BUS : Wire.HIGHLIGHTED_WIDTH;
           Wire.useRenderStroke(g, wb.isBus(), true);
@@ -1016,6 +1020,8 @@ public class CircuitWires {
             } else if (showState) {
               color = !isValid ? Value.nilColor : state.getValue(loc).getColor();
             }
+            if (wb.isValid() && isValid && analogBundles.contains(wb)
+                && (!showState || !state.getValue(loc).isErrorValue())) color = analogColor;
             g.setColor(color);
 
             final boolean marked = highlighted.containsLocation(loc);
@@ -1039,7 +1045,9 @@ public class CircuitWires {
           } else {
             g.setColor(wb.isBus() ? Value.multiColor : Color.BLACK);
           }
-          if (highlighted.containsWire(wire)) {
+          if (wb.isValid() && isValid && analogBundles.contains(wb)
+            && (!showState || !getBusValue(state, s).isErrorValue())) g.setColor(analogColor);
+        if (highlighted.containsWire(wire)) {
             Wire.useRenderStroke(g, wb.isBus(), true);
             g.drawLine(s.getX(), s.getY(), t.getX(), t.getY());
             GraphicsUtil.switchToWidth(g, Wire.WIDTH);
@@ -1072,6 +1080,8 @@ public class CircuitWires {
               } else {
                 g.setColor(wireBundle.isBus() ? Value.multiColor : Color.BLACK);
               }
+              if (wireBundle.isValid() && isValid && analogBundles.contains(wireBundle)
+                  && (!showState || !getBusValue(state, loc).isErrorValue())) g.setColor(analogColor);
               final boolean marked = highlighted.containsLocation(loc);
               GraphicsUtil.fillConnectionDot(g, loc.getX(), loc.getY(),
                   (wireBundle.isBus() ? 4.5 : 4.0) + (marked ? 1.0 : 0.0),
@@ -1136,6 +1146,49 @@ public class CircuitWires {
 
   Iterator<? extends Component> getComponents() {
     return IteratorUtil.createJoinedIterator(splitters.iterator(), wires.iterator());
+  }
+
+  private HashSet<WireBundle> getAnalogBundles(Connectivity cmap) {
+    // Float voltage nets explicitly attached to a converter's analog port.
+    // Do not infer analog semantics from a 32-bit bus width.
+    final var analogBundles = new HashSet<WireBundle>();
+    for (final var comp : components) {
+      final int[] ports = analogPorts(comp);
+      for (final int port : ports) {
+        if (port >= comp.getEnds().size()) continue;
+        final var bundle = cmap.getBundleAt(comp.getEnd(port).getLocation());
+        if (bundle != null) analogBundles.add(bundle);
+      }
+    }
+    return analogBundles;
+  }
+
+  static int[] analogPorts(Component comp) {
+    return switch (comp.getFactory().getName()) {
+        case "DspAdc" -> new int[] {0};
+        case "DspDac" -> new int[] {3};
+        case "DspWaveSource", "DspBitToSample" -> new int[] {1};
+        case "DspSource" -> new int[] {1, 2};
+        case "DspNco" -> new int[] {4, 5};
+        case "DspMixer", "DspAdd", "DspSubtract" -> new int[] {0, 1, 2};
+        case "DspLowPass" -> new int[] {0, 2};
+        case "DspSampleMux" -> new int[] {0, 1, 3};
+        default -> new int[0];
+      };
+  }
+
+  static Color analogWireColor() {
+    return new Color(AppPreferences.isDarkTheme(AppPreferences.LookAndFeel.get()) ? 0xFFB45C : 0xB86600);
+  }
+
+  boolean isAnalogAt(Location loc) {
+    final var cmap = getConnectivity();
+    final var bundles = getAnalogBundles(cmap);
+    if (bundles.contains(cmap.getBundleAt(loc))) return true;
+    for (final var wire : points.getWires(loc)) {
+      if (bundles.contains(cmap.getBundleAt(wire.e0))) return true;
+    }
+    return false;
   }
 
   BitWidth getWidth(Location q) {

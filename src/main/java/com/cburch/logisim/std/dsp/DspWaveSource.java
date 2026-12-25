@@ -86,8 +86,8 @@ public final class DspWaveSource extends DspComponent implements com.cburch.logi
 
   @Override
   public void paintInstance(InstancePainter painter) {
-    symbol(painter, "WAVE");
-    parameter(painter, compactHz(painter.getAttributeValue(FREQUENCY)) + " A=" + String.format(java.util.Locale.ROOT, "%.3g", painter.getAttributeValue(AMPLITUDE)), 35);
+    paintSource(painter, painter.getAttributeValue(FREQUENCY), painter.getAttributeValue(AMPLITUDE),
+        painter.getAttributeValue(PHASE), false);
     labelPort(painter, 0, "RST", com.cburch.logisim.data.Direction.EAST);
     labelPort(painter, 1, "OUT", com.cburch.logisim.data.Direction.WEST);
   }

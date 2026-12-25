@@ -20,11 +20,13 @@ import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.instance.Port;
 import com.cburch.logisim.prefs.AppPreferences;
 import com.cburch.logisim.util.GraphicsUtil;
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics;
-import java.awt.Component;
-import javax.swing.Icon;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Path2D;
 
 /** Shared conventions for explicitly clocked IEEE-754 single precision sample buses. */
 abstract class DspComponent extends InstanceFactory {
@@ -42,17 +44,7 @@ abstract class DspComponent extends InstanceFactory {
   DspComponent(String id, String name, String icon, int width, int height) {
     super(id, constantGetter(name));
     setOffsetBounds(Bounds.create(0, 0, width, height));
-    setIcon(new Icon() {
-      public int getIconWidth() { return AppPreferences.getScaled(20); }
-      public int getIconHeight() { return AppPreferences.getScaled(20); }
-      public void paintIcon(Component component, Graphics graphics, int x, int y) {
-        var g = graphics.create();
-        try {
-          g.setColor(component == null ? Color.BLACK : component.getForeground());
-          drawSymbol(g, icon, x, y, getIconWidth() - 1, getIconHeight() - 1);
-        } finally { g.dispose(); }
-      }
-    });
+    setIcon(new DspToolIcon(id));
   }
 
   private static void drawSymbol(Graphics g, String kind, int x, int y, int w, int h) {
@@ -78,6 +70,20 @@ abstract class DspComponent extends InstanceFactory {
     }
   }
 
+  void canvasIcon(InstancePainter painter, int cx, int cy, int size) {
+    var b = painter.getBounds();
+    var g = (Graphics2D) painter.getGraphics().create();
+    try {
+      var icon = new DspToolIcon(getName());
+      g.setColor(textColor(painter));
+      g.translate(b.getX() + cx - size / 2.0, b.getY() + cy - size / 2.0);
+      g.scale((double) size / icon.getIconWidth(), (double) size / icon.getIconHeight());
+      icon.paintIcon(null, g, 0, 0);
+    } finally {
+      g.dispose();
+    }
+  }
+
   void symbol(InstancePainter painter, String kind) {
     var b = painter.getBounds();
     var g = painter.getGraphics().create();
@@ -94,11 +100,80 @@ abstract class DspComponent extends InstanceFactory {
         a >= 1e6 ? "M" : a >= 1e3 ? "k" : "Hz");
   }
 
+  static Color textColor(InstancePainter painter) {
+    if (painter.shouldDrawColor()) {
+      int rgb = AppPreferences.GRID_BG_COLOR.get();
+      int brightness = 299 * ((rgb >>> 16) & 255) + 587 * ((rgb >>> 8) & 255) + 114 * (rgb & 255);
+      if (brightness < 128000) return new Color(0xF2F7FF);
+    }
+    return new Color(AppPreferences.COMPONENT_COLOR.get());
+  }
+
+  private static String sourceNumber(double value, int digits) {
+    if (!Double.isFinite(value)) return "—";
+    var rounded = java.math.BigDecimal.valueOf(value)
+        .round(new java.math.MathContext(digits)).stripTrailingZeros();
+    String plain = rounded.toPlainString();
+    return plain.length() <= 8 ? plain : rounded.toString();
+  }
+
+  private static void sourceLabel(Graphics2D g, String label, int cx, int cy, int width) {
+    var font = FONT.deriveFont(6.5f);
+    double length = font.getStringBounds(label, g.getFontRenderContext()).getWidth();
+    if (length > width) font = font.deriveFont((float) (6.5 * width / length));
+    g.setFont(font);
+    GraphicsUtil.drawVisualCenteredText(g, label, cx, cy);
+  }
+
+  // Same two cubic segments as the palette icons, in the existing 60 x 40 bounds.
+  static void paintSource(InstancePainter painter, double hz, double amplitude,
+      double degrees, boolean iq) {
+    var bounds = painter.getBounds();
+    var g = (Graphics2D) painter.getGraphics().create();
+    try {
+      g.translate(bounds.getX(), bounds.getY());
+      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.drawRect(0, 0, bounds.getWidth(), bounds.getHeight());
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      var ink = textColor(painter);
+      boolean dark = ink.getRed() + ink.getGreen() + ink.getBlue() > 382;
+      g.setColor(ink);
+      double abs = Math.abs(hz);
+      double scale = abs >= 1e6 ? 1e6 : abs >= 1e3 ? 1e3 : 1;
+      String unit = abs >= 1e6 ? " MHz" : abs >= 1e3 ? " kHz" : " Hz";
+      String label = sourceNumber(hz / scale, 4) + unit + "  A=" + sourceNumber(amplitude, 3);
+      sourceLabel(g, label, iq ? 27 : 30, 6, iq ? 46 : 54);
+      if (!iq) sourceLabel(g, "φ=" + sourceNumber(degrees, 5) + "°", 38, 33, 34);
+
+      g.setStroke(new BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      var curve = new Path2D.Double();
+      if (painter.shouldDrawColor()) g.setColor(new Color(dark ? 0x68E6CE : 0x007D70));
+      if (iq) {
+        curve.moveTo(17, 16);
+        curve.curveTo(23, 10, 27, 10, 33, 16);
+        curve.curveTo(39, 22, 43, 22, 49, 16);
+        g.draw(curve);
+        curve.reset();
+        if (painter.shouldDrawColor()) g.setColor(new Color(dark ? 0xC7AEFF : 0x6841BB));
+        curve.moveTo(17, 24);
+        curve.curveTo(25, 24, 25, 34, 33, 34);
+        curve.curveTo(41, 34, 41, 24, 49, 24);
+      } else {
+        curve.moveTo(5, 19);
+        curve.curveTo(11, 10, 16, 10, 22, 19);
+        curve.curveTo(28, 28, 33, 28, 39, 19);
+      }
+      g.draw(curve);
+    } finally {
+      g.dispose();
+    }
+  }
+
   void parameter(InstancePainter painter, String value, int y) {
     var b = painter.getBounds();
     var g = painter.getGraphics().create();
     try {
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.setColor(textColor(painter));
       g.setFont(FONT.deriveFont(8f));
       GraphicsUtil.drawCenteredText(g, value, b.getX()+b.getWidth()/2, b.getY()+y);
     } finally { g.dispose(); }
@@ -199,7 +274,7 @@ abstract class DspComponent extends InstanceFactory {
     var g = painter.getGraphics();
     var old = g.getColor();
     try {
-      g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
+      g.setColor(textColor(painter));
       painter.drawPort(index, label, direction);
     } finally {
       g.setColor(old);
@@ -212,6 +287,27 @@ abstract class DspComponent extends InstanceFactory {
     try {
       g.setColor(new Color(AppPreferences.COMPONENT_COLOR.get()));
       g.drawRect(b.getX(), b.getY(), b.getWidth(), b.getHeight());
+      g.setColor(textColor(painter));
+      // Leave the lower two rows of the data source free for its live bit pattern.
+      final int iconSize = switch (getName()) {
+        case DspBitSource._ID -> 26;
+        case DspSampleMux._ID -> 24;
+        case DspBitToSample._ID, DspThreshold._ID -> 18;
+        default -> 0;
+      };
+      if (iconSize > 0) {
+        final int center = b.getWidth() / 2;
+        final int detailY = Math.min(b.getHeight() - 9, 47);
+        canvasIcon(painter, center, (9 + detailY) / 2, iconSize);
+        g.setFont(FONT.deriveFont(Font.BOLD, 10f));
+        GraphicsUtil.drawVisualCenteredText(g, title, b.getX() + center, b.getY() + 9);
+        g.setFont(FONT.deriveFont(9f));
+        final double width = g.getFontMetrics().stringWidth(subtitle);
+        final int available = b.getWidth() - 12;
+        if (width > available) g.setFont(FONT.deriveFont((float) (9 * available / width)));
+        GraphicsUtil.drawVisualCenteredText(g, subtitle, b.getX() + center, b.getY() + detailY);
+        return;
+      }
       g.setFont(FONT.deriveFont(Font.BOLD));
       GraphicsUtil.drawCenteredText(g, title, b.getX() + b.getWidth() / 2, b.getY() + 13);
       g.setFont(FONT.deriveFont(10f));

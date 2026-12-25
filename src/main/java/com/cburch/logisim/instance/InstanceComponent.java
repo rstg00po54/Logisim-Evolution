@@ -441,7 +441,20 @@ public final class InstanceComponent implements Component, AttributeListener, To
     var i = 0;
     for (final var end : endArray) {
       if (end.getLocation().manhattanDistanceTo(e.getX(), e.getY()) < 10) {
-        return portList.get(i).getToolTip();
+        final var port = portList.get(i);
+        final var tip = port.getToolTip();
+        if (!factory.getName().startsWith("Dsp")) return tip;
+        final boolean analog = com.cburch.logisim.circuit.Circuit.isAnalogPort(this, i);
+        final int bits = end.getWidth().getWidth();
+        final String direction = port.getType() == com.cburch.logisim.comp.EndData.INPUT_ONLY ? "输入"
+            : port.getType() == com.cburch.logisim.comp.EndData.OUTPUT_ONLY ? "输出" : "双向";
+        final String type = analog ? "模拟波形 · Float32"
+            : bits == 1 ? "数字逻辑 · 1 bit"
+            : "数字数值 · " + bits + " bit";
+        final String description = tip == null ? "" : tip.replace("&", "&amp;")
+            .replace("<", "&lt;").replace(">", "&gt;");
+        return "<html><b>" + factory.getDisplayName() + " · " + direction
+            + "</b><br>类型：" + type + "<br>" + description + "</html>";
       }
       i++;
     }

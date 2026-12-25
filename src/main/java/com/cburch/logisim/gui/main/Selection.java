@@ -80,7 +80,7 @@ public class Selection extends SelectionBase {
         // Keep driven terminals in their original logic-state colors.
         if (!(comp instanceof Wire) && selected.contains(comp) && context.getShowState()
             && context.getCircuitState() != null) {
-          gfxNew.setColor(Value.nilColor.brighter());
+          gfxNew.setColor(Value.multiColor);
           for (final var end : comp.getEnds()) {
             final var pt = end.getLocation();
             if (Value.NIL.equals(context.getCircuitState().getValue(pt))) {

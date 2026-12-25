@@ -64,6 +64,7 @@ public class WiringLibrary extends Library {
       List<Tool> ret = new ArrayList<>(ADD_TOOLS.length + DESCRIPTIONS.length);
       ret.addAll(Arrays.asList(ADD_TOOLS));
       ret.addAll(FactoryDescription.getTools(WiringLibrary.class, DESCRIPTIONS));
+      ret.add(new AddTool(new LogicAnalyzer()));
       tools = ret;
     }
     return tools;
