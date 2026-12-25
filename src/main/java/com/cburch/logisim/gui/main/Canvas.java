@@ -18,6 +18,7 @@ import com.cburch.logisim.circuit.CircuitListener;
 import com.cburch.logisim.circuit.CircuitState;
 import com.cburch.logisim.circuit.Simulator;
 import com.cburch.logisim.circuit.SubcircuitFactory;
+import com.cburch.logisim.circuit.Wire;
 import com.cburch.logisim.circuit.WireSet;
 import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.comp.ComponentUserEvent;
@@ -48,6 +49,7 @@ import com.cburch.logisim.proj.ProjectListener;
 import com.cburch.logisim.instance.InstanceState;
 import com.cburch.logisim.std.dsp.DspInstrument;
 import com.cburch.logisim.std.wiring.LogicAnalyzer;
+import com.cburch.logisim.std.wiring.Tunnel;
 import com.cburch.logisim.tools.AddTool;
 import com.cburch.logisim.tools.EditTool;
 import com.cburch.logisim.tools.Library;
@@ -546,6 +548,7 @@ public class Canvas extends JPanel
   }
 
   public void closeCanvas() {
+    clearTunnelTrace();
     hidePortHover();
     painter.clearRasterCache();
     stopAutoPan();
@@ -802,6 +805,119 @@ public class Canvas extends JPanel
   private String portHoverPending;
   private final Timer portHoverTimer = new Timer(450, event -> showPortHover());
 
+  // Keep tracing independent of selection, the poke tool and the cached circuit image.
+  private record TunnelTrace(Circuit circuit, Component source, String label,
+                             List<Component> peers, List<Wire> wires) {}
+
+  private TunnelTrace tunnelTrace;
+
+  private void clearTunnelTrace() {
+    if (tunnelTrace == null) return;
+    tunnelTrace = null;
+    hidePortHover();
+    repaintVisibleOnly();
+  }
+
+  private static String tunnelLabel(Component component) {
+    return component.getAttributeSet().getValue(StdAttr.LABEL).trim();
+  }
+
+  private void updateTunnelTrace(int x, int y) {
+    final var circuit = getCircuit();
+    if (circuit == null) {
+      clearTunnelTrace();
+      return;
+    }
+    final var point = Location.create(x, y, false);
+    if (tunnelTrace != null && tunnelTrace.circuit() == circuit
+        && tunnelTrace.source().getBounds().contains(point, 1)) return;
+    clearTunnelTrace();
+    for (final var source : circuit.getNonWires()) {
+      if (!(source.getFactory() instanceof Tunnel) || !source.getBounds().contains(point, 1)) continue;
+      final var label = tunnelLabel(source);
+      if (label.isEmpty()) continue;
+      final var peers = new java.util.ArrayList<Component>();
+      WireSet net = WireSet.EMPTY;
+      for (final var other : circuit.getNonWires()) {
+        if (!(other.getFactory() instanceof Tunnel) || !label.equals(tunnelLabel(other))) continue;
+        peers.add(other);
+        if (net == WireSet.EMPTY) {
+          for (final var wire : circuit.getWires(other.getLocation())) {
+            net = circuit.getWireSet(wire);
+            break;
+          }
+        }
+      }
+      final var wires = new java.util.ArrayList<Wire>();
+      if (net != WireSet.EMPTY) {
+        for (final var wire : circuit.getWires()) {
+          if (net.containsWire(wire)) wires.add(wire);
+        }
+      }
+      tunnelTrace = new TunnelTrace(circuit, source, label, peers, wires);
+      repaintVisibleOnly();
+      return;
+    }
+  }
+
+  private void paintTunnelTrace(Graphics graphics) {
+    final var trace = tunnelTrace;
+    if (trace == null || trace.circuit() != getCircuit()) return;
+    final var g = (Graphics2D) graphics.create();
+    try {
+      final var view = getVisibleRect();
+      final boolean dark = getBackground().getRed() + getBackground().getGreen()
+          + getBackground().getBlue() < 384;
+      final var peerColor = new Color(dark ? 0x38F4DF : 0x007F85);
+      final var sourceColor = new Color(dark ? 0xFFBE49 : 0xC65700);
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+      g.setStroke(new BasicStroke(7, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g.setColor(new Color((peerColor.getRGB() & 0xffffff) | 0x89000000, true));
+      for (final var wire : trace.wires()) {
+        final var a = wire.getEnd0();
+        final var b = wire.getEnd1();
+        g.drawLine(worldToCanvasPixel(a.getX()), worldToCanvasPixel(a.getY()),
+            worldToCanvasPixel(b.getX()), worldToCanvasPixel(b.getY()));
+      }
+      g.setStroke(new BasicStroke(3));
+      for (final var peer : trace.peers()) {
+        final var b = peer.getBounds();
+        final int x = worldToCanvasPixel(b.getX()) - 5;
+        final int y = worldToCanvasPixel(b.getY()) - 5;
+        final int w = worldToCanvasPixel(b.getX() + b.getWidth()) - x + 5;
+        final int h = worldToCanvasPixel(b.getY() + b.getHeight()) - y + 5;
+        final var color = peer == trace.source() ? sourceColor : peerColor;
+        if (view.intersects(x, y, w, h)) {
+          g.setColor(new Color((color.getRGB() & 0xffffff) | 0x36000000, true));
+          g.fillRoundRect(x, y, w, h, 10, 10);
+          g.setColor(color);
+          g.drawRoundRect(x, y, w, h, 10, 10);
+        } else if (view.width > 48 && view.height > 48) {
+          // Project the direction of an off-screen peer onto the viewport border.
+          final double dx = x + w * .5 - view.getCenterX();
+          final double dy = y + h * .5 - view.getCenterY();
+          final double scale = Math.max(Math.abs(dx) / (view.width * .5 - 17),
+              Math.abs(dy) / (view.height * .5 - 17));
+          final var arrow = (Graphics2D) g.create();
+          try {
+            arrow.translate(view.getCenterX() + dx / scale, view.getCenterY() + dy / scale);
+            arrow.rotate(Math.atan2(dy, dx));
+            final var shape = new java.awt.Polygon(new int[] {10, -7, -4, -7},
+                new int[] {0, -8, 0, 8}, 4);
+            arrow.setColor(getBackground());
+            arrow.draw(shape);
+            arrow.setColor(color);
+            arrow.fill(shape);
+          } finally {
+            arrow.dispose();
+          }
+        }
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
   private String dspHoverText(Location loc) {
     final double radius = 8.0 / getZoomFactor();
     InstanceComponent target = null;
@@ -854,6 +970,13 @@ public class Canvas extends JPanel
     if (!AppPreferences.COMPONENT_TIPS.getBoolean() || getCircuit() == null) return null;
     final var e = new ComponentUserEvent(this, x, y);
     final var loc = Location.create(x, y, false);
+    final var trace = tunnelTrace;
+    if (trace != null && trace.circuit() == getCircuit()
+        && trace.source().getBounds().contains(loc, 1)) {
+      final int others = trace.peers().size() - 1;
+      return "<html><b>" + escapeHoverText(trace.label()) + "</b> · "
+          + (others == 0 ? "当前电路没有其他同名隧道" : "另有 " + others + " 个同名隧道") + "</html>";
+    }
     final var dsp = dspHoverText(loc);
     if (dsp != null) return dsp;
     final var snapped = snapWiringLocation(this, x, y);
@@ -948,6 +1071,7 @@ public class Canvas extends JPanel
     try {
       super.paintComponent(g);
       painter.paintContents(g, proj);
+      paintTunnelTrace(g);
       if (myListener.adderResize != null || myListener.wireSegmentDrag != null
           || (myListener.labelDrag != null && myListener.labelDrag.moved)) {
         final var previewGraphics = (Graphics2D) g.create();
@@ -1182,6 +1306,7 @@ public class Canvas extends JPanel
 
   @Override
   public void adjustmentValueChanged(AdjustmentEvent e) {
+    clearTunnelTrace();
     // Horizontal and vertical changes share one boundary update per frame.
     if (arrowUpdateTimer != null && !arrowUpdateTimer.isRunning()) arrowUpdateTimer.start();
   }
@@ -1334,6 +1459,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseDragged(MouseEvent e) {
+      clearTunnelTrace();
       hidePortHover();
       if (scopeGesture != null) {
         scopeGesture.mouseDragged(scopeState, e);
@@ -1407,6 +1533,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseExited(MouseEvent e) {
+      clearTunnelTrace();
       hidePortHover();
       if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) return;
       if (dragTool != null) {
@@ -1421,8 +1548,13 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseMoved(MouseEvent e) {
-      if ((e.getModifiersEx() & BUTTONS_MASK) == 0) updatePortHover(e);
-      else hidePortHover();
+      if ((e.getModifiersEx() & BUTTONS_MASK) == 0) {
+        updateTunnelTrace(e.getX(), e.getY());
+        updatePortHover(e);
+      } else {
+        clearTunnelTrace();
+        hidePortHover();
+      }
       if ((e.getModifiersEx() & BUTTONS_MASK) != 0) {
         // If the control key is down while the mouse is being
         // dragged, mouseMoved is called instead. This may well be
@@ -1445,6 +1577,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mousePressed(MouseEvent e) {
+      clearTunnelTrace();
       hidePortHover();
       if (scopeGesture != null || rightPanPress != null || adderResize != null || wireSegmentDrag != null || labelDrag != null) {
         e.consume();
@@ -1681,6 +1814,7 @@ public class Canvas extends JPanel
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent mwe) {
+      clearTunnelTrace();
       noteInput(mwe, "wheel");
       if (canvasPane == null || rightPanPress != null || adderResize != null
           || wireSegmentDrag != null || labelDrag != null || scopeGesture != null || mwe.getPreciseWheelRotation() == 0) {
@@ -1793,6 +1927,8 @@ public class Canvas extends JPanel
 
     @Override
     public void circuitChanged(CircuitEvent event) {
+      if (event.getAction() == CircuitEvent.TRANSACTION_DONE
+          || event.getAction() == CircuitEvent.ACTION_CLEAR) clearTunnelTrace();
       // Structural changes may affect connected wires and old component bounds.
       invalidateRasterCache();
       int act = event.getAction();
@@ -1874,6 +2010,7 @@ public class Canvas extends JPanel
       invalidateRasterCache();
       int act = event.getAction();
       if (act == ProjectEvent.ACTION_SET_CURRENT) {
+        clearTunnelTrace();
         viewport.setErrorMessage(null, null);
         if (painter.getHaloedComponent() != null) {
           proj.getFrame().viewComponentAttributes(null, null);
