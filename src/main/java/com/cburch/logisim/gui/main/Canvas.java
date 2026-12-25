@@ -21,6 +21,7 @@ import com.cburch.logisim.circuit.SubcircuitFactory;
 import com.cburch.logisim.circuit.WireSet;
 import com.cburch.logisim.comp.Component;
 import com.cburch.logisim.comp.ComponentUserEvent;
+import com.cburch.logisim.comp.EndData;
 import com.cburch.logisim.data.Attribute;
 import com.cburch.logisim.data.AttributeEvent;
 import com.cburch.logisim.data.AttributeListener;
@@ -801,10 +802,60 @@ public class Canvas extends JPanel
   private String portHoverPending;
   private final Timer portHoverTimer = new Timer(450, event -> showPortHover());
 
+  private String dspHoverText(Location loc) {
+    final double radius = 8.0 / getZoomFactor();
+    InstanceComponent target = null;
+    int nearest = -1;
+    double best = radius * radius;
+    for (final var comp : getCircuit().getNonWires()) {
+      if (!(comp instanceof InstanceComponent instance)
+          || !instance.getBounds().contains(loc, (int) Math.ceil(radius) + 1)
+          || !instance.getFactory().getName().startsWith("Dsp")) continue;
+      if (target == null && instance.getBounds().contains(loc, 1)) target = instance;
+      final var ends = instance.getEnds();
+      for (int i = 0; i < ends.size(); i++) {
+        final var point = ends.get(i).getLocation();
+        final double dx = point.getX() - loc.getX();
+        final double dy = point.getY() - loc.getY();
+        final double distance = dx * dx + dy * dy;
+        if (distance <= best) {
+          target = instance;
+          nearest = i;
+          best = distance;
+        }
+      }
+    }
+    if (target == null) return null;
+    final var html = new StringBuilder("<html><b>")
+        .append(escapeHoverText(target.getFactory().getDisplayName())).append("</b>");
+    final var ports = target.getInstance().getPorts();
+    for (int i = 0; i < ports.size(); i++) {
+      final var port = ports.get(i);
+      final int bits = target.getEnd(i).getWidth().getWidth();
+      final String direction = port.getType() == EndData.INPUT_ONLY ? "输入"
+          : port.getType() == EndData.OUTPUT_ONLY ? "输出" : "双向";
+      final String type = Circuit.isAnalogPort(target, i) ? "模拟波形 · Float32"
+          : bits == 1 ? "数字逻辑 · 1 bit" : "数字数值 · " + bits + " bit";
+      html.append("<br>");
+      if (i == nearest) html.append("<b>");
+      html.append(direction).append(" · ").append(type);
+      final var description = port.getToolTip();
+      if (description != null) html.append("　").append(escapeHoverText(description));
+      if (i == nearest) html.append("</b>");
+    }
+    return html.append("</html>").toString();
+  }
+
+  private static String escapeHoverText(String text) {
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+  }
+
   private String portHoverText(int x, int y) {
     if (!AppPreferences.COMPONENT_TIPS.getBoolean() || getCircuit() == null) return null;
     final var e = new ComponentUserEvent(this, x, y);
     final var loc = Location.create(x, y, false);
+    final var dsp = dspHoverText(loc);
+    if (dsp != null) return dsp;
     final var snapped = snapWiringLocation(this, x, y);
     for (final var point : new Location[] {loc, snapped}) {
       for (final var comp : getCircuit().getAllContaining(point)) {
@@ -839,9 +890,15 @@ public class Canvas extends JPanel
 
   private void showPortHover() {
     final var pointer = getMousePosition();
-    if (pointer == null || portHoverPending == null || !isShowing()) return;
+    if (pointer == null || portHoverPending == null || !isShowing()) {
+      hidePortHover();
+      return;
+    }
     final var tip = portHoverText(canvasPixelToWorld(pointer.x), canvasPixelToWorld(pointer.y));
-    if (!java.util.Objects.equals(tip, portHoverPending)) return;
+    if (!java.util.Objects.equals(tip, portHoverPending)) {
+      hidePortHover();
+      return;
+    }
     final var tooltip = createToolTip();
     tooltip.setTipText(tip);
     javax.swing.SwingUtilities.convertPointToScreen(pointer, this);
@@ -862,7 +919,7 @@ public class Canvas extends JPanel
   }
 
   private void loadOptions(final AttributeSet options) {
-    final var showTips = AppPreferences.COMPONENT_TIPS.getBoolean();
+    hidePortHover();
     setToolTipText(null);
 
     proj.getSimulator().removeSimulatorListener(myProjectListener);
@@ -1695,8 +1752,7 @@ public class Canvas extends JPanel
           || AppPreferences.AntiAliassing.isSource(event)) {
         paintCoordinator.requestRepaint();
       } else if (AppPreferences.COMPONENT_TIPS.isSource(event)) {
-        final var showTips = AppPreferences.COMPONENT_TIPS.getBoolean();
-        setToolTipText(null);
+        hidePortHover();
       } else if (AppPreferences.CANVAS_BG_COLOR.isSource(event)) {
         setBackground(new Color(AppPreferences.CANVAS_BG_COLOR.get()));
       }
