@@ -748,13 +748,14 @@ public final class ControlTable extends InstanceFactory {
         && attrs.getValue(OPCODE_LSB) == 0;
   }
 
-  // Track rotates, multiplication and division without changing default VALID bits.
+  // Track optional instructions without changing default VALID bits.
   private static boolean canMarkImplemented(int opcode) {
     final var instruction = ISA.get(opcode);
     return instruction != null
         && (!instruction.reserved()
             || (opcode >= 0x46 && opcode <= 0x49)
-            || (opcode >= 0xA0 && opcode <= 0xA7));
+            || (opcode >= 0xA0 && opcode <= 0xA7)
+            || opcode == 0xE3);
   }
 
   static String isaName(int opcode) {
