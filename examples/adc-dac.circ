@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project source="5.2.0dev" version="1.0">
+  <lib name="0" desc="#Wiring" />
+  <lib name="8" desc="#Base" />
+  <lib name="E" desc="#RF-DSP" />
+  <main name="ADC_DAC" />
+  <options />
+  <circuit name="ADC_DAC">
+    <a name="dspSampleRate" val="1000000.0" />
+    <comp lib="E" name="DspWaveSource" loc="(80,220)">
+      <a name="frequency" val="20000.0" />
+      <a name="amplitude" val="0.9" />
+    </comp>
+    <comp lib="E" name="DspAdc" loc="(230,210)" />
+    <comp lib="0" name="Probe" loc="(400,240)" />
+    <comp lib="E" name="DspDac" loc="(450,210)" />
+    <comp lib="E" name="DspInstrument" loc="(680,40)">
+      <a name="channels" val="2" />
+      <a name="height" val="320" />
+      <a name="alignScopeInputs" val="true" />
+    </comp>
+    <comp lib="0" name="LogicAnalyzer" loc="(500,400)" />
+    <wire from="(420,240)" to="(420,490)" />
+    <wire from="(420,490)" to="(500,490)" />
+    <wire from="(140,240)" to="(180,240)" />
+    <wire from="(180,240)" to="(230,240)" />
+    <wire from="(180,140)" to="(180,240)" />
+    <wire from="(180,140)" to="(680,140)" />
+    <wire from="(350,240)" to="(400,240)" />
+    <wire from="(400,240)" to="(420,240)" />
+    <wire from="(420,240)" to="(450,240)" />
+    <wire from="(570,240)" to="(680,240)" />
+  </circuit>
+</project>

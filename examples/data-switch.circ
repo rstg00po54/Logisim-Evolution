@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<project source="5.2.0dev" version="1.0">
+  This file is intended to be loaded by Logisim-evolution v5.2.0dev(https://github.com/logisim-evolution/).
+
+  <lib desc="#Wiring" name="0">
+    <tool name="Probe">
+      <a name="radix" val="16"/>
+    </tool>
+    <tool name="Clock">
+      <a name="appearance" val="NewPins"/>
+    </tool>
+  </lib>
+  <lib desc="#Base" name="1"/>
+  <lib desc="#RF-DSP" name="2"/>
+  <lib desc="#Gates" name="3">
+    <tool name="NOT Gate">
+      <a name="size" val="20"/>
+    </tool>
+    <tool name="AND Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="OR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="NAND Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="NOR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="XOR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="XNOR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="Odd Parity">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="Even Parity">
+      <a name="size" val="30"/>
+    </tool>
+  </lib>
+  <lib desc="#Plexers" name="4"/>
+  <lib desc="#Arithmetic" name="5"/>
+  <lib desc="#FPArithmetic" name="6"/>
+  <lib desc="#Memory" name="7"/>
+  <lib desc="#I/O" name="8"/>
+  <lib desc="#TTL" name="9"/>
+  <lib desc="#HDL-IP" name="10"/>
+  <lib desc="#TCL" name="11"/>
+  <lib desc="#BFH-Praktika" name="12"/>
+  <lib desc="#Input/Output-Extra" name="13"/>
+  <lib desc="#Soc" name="14"/>
+  <main name="Data_Switch"/>
+  <options>
+    <a name="gateUndefined" val="ignore"/>
+    <a name="simlimit" val="1000"/>
+    <a name="simrand" val="0"/>
+  </options>
+  <mappings/>
+  <toolbar>
+    <tool name="Poke Tool"/>
+    <tool name="Edit Tool"/>
+    <tool name="Pin"/>
+    <tool name="Pin">
+      <a name="facing" val="west"/>
+      <a name="type" val="output"/>
+    </tool>
+    <tool name="Probe">
+      <a name="radix" val="16"/>
+    </tool>
+  </toolbar>
+  <circuit name="Data_Switch">
+    <a name="circuit" val="Data_Switch"/>
+    <a name="dspSampleRate" val="1.0E7"/>
+    <a name="simulationFrequency" val="32000.0"/>
+    <comp lib="0" loc="(-230,-60)" name="Tunnel">
+      <a name="label" val="DATA_MON"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(-275,345)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="SELECTED"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(-275,385)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="RF"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(-275,425)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="Iout"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(-275,475)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="Qout"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(-275,515)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="IoutMon"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(-315,295)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="DATA_MON"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(160,-50)" name="Tunnel">
+      <a name="label" val="SELECTED"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(250,-10)" name="Tunnel">
+      <a name="label" val="WAVE_0"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(250,130)" name="Tunnel">
+      <a name="label" val="WAVE_1"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(400,60)" name="Tunnel">
+      <a name="facing" val="north"/>
+      <a name="label" val="RF"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(660,-5)" name="Tunnel">
+      <a name="facing" val="north"/>
+      <a name="label" val="Iout"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(660,135)" name="Tunnel">
+      <a name="label" val="Qout"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(790,5)" name="Tunnel">
+      <a name="label" val="IoutMon"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="0" loc="(870,110)" name="Tunnel">
+      <a name="facing" val="east"/>
+      <a name="label" val="RF"/>
+      <a name="width" val="32"/>
+    </comp>
+    <comp lib="2" loc="(-10,870)" name="DspAdd"/>
+    <comp lib="2" loc="(-100,-110)" name="DspNco"/>
+    <comp lib="2" loc="(-110,850)" name="DspWaveSource">
+      <a name="frequency" val="20000.0"/>
+    </comp>
+    <comp lib="2" loc="(-110,890)" name="DspWaveSource">
+      <a name="frequency" val="400000.0"/>
+    </comp>
+    <comp lib="2" loc="(-200,980)" name="DspBitToSample">
+      <a name="oneLevel" val="40000.0"/>
+      <a name="zeroLevel" val="20000.0"/>
+    </comp>
+    <comp lib="2" loc="(-235,-120)" name="DspBitToSample">
+      <a name="oneLevel" val="40000.0"/>
+      <a name="zeroLevel" val="20000.0"/>
+    </comp>
+    <comp lib="2" loc="(-275,205)" name="DspInstrument">
+      <a name="channelMask" val="63"/>
+      <a name="channels" val="6"/>
+      <a name="height" val="420"/>
+      <a name="layout" val="STACKED"/>
+      <a name="range" val="24675.37320652706"/>
+      <a name="scopeAutoY" val="true"/>
+      <a name="timebase" val="7479"/>
+      <a name="trigger" val="NORMAL"/>
+      <a name="triggerSource" val="B"/>
+      <a name="width" val="600"/>
+    </comp>
+    <comp lib="2" loc="(-320,990)" name="DspBitSource">
+      <a name="samplesPerBit" val="1024"/>
+    </comp>
+    <comp lib="2" loc="(-355,-110)" name="DspBitSource">
+      <a name="samplesPerBit" val="1024"/>
+    </comp>
+    <comp lib="2" loc="(-5,70)" name="DspWaveSource">
+      <a name="frequency" val="30000.0"/>
+    </comp>
+    <comp lib="2" loc="(-65,990)" name="DspNco">
+      <a name="amplitude" val="20000.0"/>
+    </comp>
+    <comp lib="2" loc="(150,735)" name="DspInstrument">
+      <a name="channelMask" val="55"/>
+      <a name="channels" val="6"/>
+      <a name="height" val="420"/>
+      <a name="layout" val="STACKED"/>
+      <a name="range" val="3.125"/>
+      <a name="scopeAutoY" val="true"/>
+      <a name="timebase" val="5176"/>
+      <a name="triggerSource" val="B"/>
+      <a name="width" val="600"/>
+    </comp>
+    <comp lib="2" loc="(170,-30)" name="DspMixer"/>
+    <comp lib="2" loc="(170,110)" name="DspMixer"/>
+    <comp lib="2" loc="(280,40)" name="DspAdd"/>
+    <comp lib="2" loc="(435,185)" name="DspWaveSource">
+      <a name="frequency" val="400000.0"/>
+      <a name="phase" val="90.0"/>
+    </comp>
+    <comp lib="2" loc="(435,35)" name="DspWaveSource">
+      <a name="frequency" val="400000.0"/>
+    </comp>
+    <comp lib="2" loc="(510,-35)" name="DspMixer"/>
+    <comp lib="2" loc="(510,105)" name="DspMixer"/>
+    <comp lib="2" loc="(585,-25)" name="DspLowPass">
+      <a name="cutoff" val="60000.0"/>
+    </comp>
+    <comp lib="2" loc="(585,115)" name="DspLowPass">
+      <a name="cutoff" val="60000.0"/>
+    </comp>
+    <comp lib="2" loc="(60,10)" name="DspWaveSource">
+      <a name="frequency" val="400000.0"/>
+    </comp>
+    <comp lib="2" loc="(60,150)" name="DspWaveSource">
+      <a name="frequency" val="400000.0"/>
+      <a name="phase" val="90.0"/>
+    </comp>
+    <comp lib="2" loc="(690,-25)" name="DspThreshold">
+      <a name="decisionSamples" val="256"/>
+      <a name="detection" val="FSK"/>
+      <a name="frequencyThreshold" val="30000.0"/>
+      <a name="toneOne" val="40000.0"/>
+    </comp>
+    <comp lib="2" loc="(870,90)" name="DspInstrument">
+      <a name="channels" val="2"/>
+      <a name="mode" val="XY"/>
+      <a name="timebase" val="2048"/>
+    </comp>
+    <wire from="(-100,1000)" to="(-65,1000)"/>
+    <wire from="(-135,-100)" to="(-100,-100)"/>
+    <wire from="(-205,1020)" to="(-205,1070)"/>
+    <wire from="(-205,1070)" to="(115,1070)"/>
+    <wire from="(-220,1000)" to="(-200,1000)"/>
+    <wire from="(-220,1020)" to="(-205,1020)"/>
+    <wire from="(-240,-60)" to="(-230,-60)"/>
+    <wire from="(-240,-80)" to="(-240,-60)"/>
+    <wire from="(-255,-100)" to="(-235,-100)"/>
+    <wire from="(-255,-80)" to="(-240,-80)"/>
+    <wire from="(-315,295)" to="(-275,295)"/>
+    <wire from="(-40,825)" to="(-40,870)"/>
+    <wire from="(-40,825)" to="(150,825)"/>
+    <wire from="(-40,870)" to="(-40,880)"/>
+    <wire from="(-40,880)" to="(-10,880)"/>
+    <wire from="(-40,900)" to="(-10,900)"/>
+    <wire from="(-40,900)" to="(-40,910)"/>
+    <wire from="(-40,910)" to="(100,910)"/>
+    <wire from="(-50,870)" to="(-40,870)"/>
+    <wire from="(-50,910)" to="(-40,910)"/>
+    <wire from="(10,-50)" to="(160,-50)"/>
+    <wire from="(100,875)" to="(100,910)"/>
+    <wire from="(100,875)" to="(150,875)"/>
+    <wire from="(115,1045)" to="(115,1070)"/>
+    <wire from="(115,1045)" to="(150,1045)"/>
+    <wire from="(120,170)" to="(160,170)"/>
+    <wire from="(120,30)" to="(160,30)"/>
+    <wire from="(160,-20)" to="(170,-20)"/>
+    <wire from="(160,-50)" to="(160,-20)"/>
+    <wire from="(160,0)" to="(160,30)"/>
+    <wire from="(160,0)" to="(170,0)"/>
+    <wire from="(160,120)" to="(170,120)"/>
+    <wire from="(160,140)" to="(160,170)"/>
+    <wire from="(160,140)" to="(170,140)"/>
+    <wire from="(160,90)" to="(160,120)"/>
+    <wire from="(210,-10)" to="(250,-10)"/>
+    <wire from="(210,130)" to="(250,130)"/>
+    <wire from="(250,-10)" to="(250,50)"/>
+    <wire from="(250,50)" to="(280,50)"/>
+    <wire from="(250,70)" to="(250,130)"/>
+    <wire from="(250,70)" to="(280,70)"/>
+    <wire from="(30,890)" to="(45,890)"/>
+    <wire from="(320,60)" to="(400,60)"/>
+    <wire from="(400,60)" to="(420,60)"/>
+    <wire from="(420,-25)" to="(420,60)"/>
+    <wire from="(420,-25)" to="(510,-25)"/>
+    <wire from="(420,115)" to="(510,115)"/>
+    <wire from="(420,60)" to="(420,115)"/>
+    <wire from="(45,1050)" to="(85,1050)"/>
+    <wire from="(45,890)" to="(45,915)"/>
+    <wire from="(45,915)" to="(150,915)"/>
+    <wire from="(495,205)" to="(500,205)"/>
+    <wire from="(495,55)" to="(505,55)"/>
+    <wire from="(500,135)" to="(500,205)"/>
+    <wire from="(500,135)" to="(510,135)"/>
+    <wire from="(505,-5)" to="(505,55)"/>
+    <wire from="(505,-5)" to="(510,-5)"/>
+    <wire from="(55,90)" to="(160,90)"/>
+    <wire from="(550,-15)" to="(585,-15)"/>
+    <wire from="(550,125)" to="(585,125)"/>
+    <wire from="(645,-5)" to="(660,-5)"/>
+    <wire from="(645,135)" to="(660,135)"/>
+    <wire from="(660,-5)" to="(690,-5)"/>
+    <wire from="(85,1005)" to="(150,1005)"/>
+    <wire from="(85,1005)" to="(85,1050)"/>
+  </circuit>
+</project>

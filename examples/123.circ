@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<project source="5.2.0dev" version="1.0">
+  This file is intended to be loaded by Logisim-evolution v5.2.0dev(https://github.com/logisim-evolution/).
+
+  <lib desc="#Wiring" name="0">
+    <tool name="Probe">
+      <a name="radix" val="16"/>
+    </tool>
+    <tool name="Clock">
+      <a name="appearance" val="NewPins"/>
+    </tool>
+  </lib>
+  <lib desc="#Gates" name="1">
+    <tool name="NOT Gate">
+      <a name="size" val="20"/>
+    </tool>
+    <tool name="AND Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="OR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="NAND Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="NOR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="XOR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="XNOR Gate">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="Odd Parity">
+      <a name="size" val="30"/>
+    </tool>
+    <tool name="Even Parity">
+      <a name="size" val="30"/>
+    </tool>
+  </lib>
+  <lib desc="#Plexers" name="2"/>
+  <lib desc="#Arithmetic" name="3"/>
+  <lib desc="#FPArithmetic" name="4"/>
+  <lib desc="#RF-DSP" name="5"/>
+  <lib desc="#Memory" name="6"/>
+  <lib desc="#I/O" name="7"/>
+  <lib desc="#TTL" name="8"/>
+  <lib desc="#TCL" name="9"/>
+  <lib desc="#Base" name="10"/>
+  <lib desc="#BFH-Praktika" name="11"/>
+  <lib desc="#Input/Output-Extra" name="12"/>
+  <lib desc="#Soc" name="13"/>
+  <lib desc="#HDL-IP" name="14"/>
+  <main name="main"/>
+  <options>
+    <a name="gateUndefined" val="ignore"/>
+    <a name="simlimit" val="1000"/>
+    <a name="simrand" val="0"/>
+  </options>
+  <mappings>
+    <tool map="Button2" name="Poke Tool"/>
+    <tool map="Button3" name="Menu Tool"/>
+    <tool map="Ctrl Button1" name="Menu Tool"/>
+  </mappings>
+  <toolbar>
+    <tool name="Poke Tool"/>
+    <tool name="Edit Tool"/>
+    <tool name="Wiring Tool"/>
+    <tool name="Text Tool"/>
+    <tool name="Image"/>
+    <sep/>
+    <tool name="Pin"/>
+    <tool name="Pin">
+      <a name="facing" val="west"/>
+      <a name="type" val="output"/>
+    </tool>
+    <tool name="Probe"/>
+    <sep/>
+    <tool name="NOT Gate"/>
+    <tool name="AND Gate"/>
+    <tool name="OR Gate"/>
+    <tool name="XOR Gate"/>
+    <tool name="NAND Gate"/>
+    <tool name="NOR Gate"/>
+    <sep/>
+    <tool name="D Flip-Flop"/>
+    <tool name="Register"/>
+  </toolbar>
+  <circuit name="main">
+    <a name="circuit" val="main"/>
+    <a name="circuitnamedboxfixedsize" val="true"/>
+    <a name="simulationFrequency" val="2.0"/>
+    <comp lib="5" loc="(-1090,-300)" name="DspDac"/>
+    <comp lib="5" loc="(-1185,-310)" name="DspAdc"/>
+    <comp lib="5" loc="(-1200,-240)" name="DspSampleMux"/>
+    <comp lib="5" loc="(-1245,-400)" name="DspNco"/>
+    <comp lib="5" loc="(-1250,-305)" name="DspSubtract"/>
+    <comp lib="5" loc="(-1290,-150)" name="DspThreshold"/>
+    <comp lib="5" loc="(-1315,-400)" name="DspSource"/>
+    <comp lib="5" loc="(-1320,-250)" name="DspBitSource"/>
+    <comp lib="5" loc="(-1340,-315)" name="DspAdd"/>
+    <comp lib="5" loc="(-1395,-245)" name="DspLowPass"/>
+    <comp lib="5" loc="(-1395,-310)" name="DspMixer"/>
+    <comp lib="5" loc="(-1395,-400)" name="DspWaveSource"/>
+    <comp lib="5" loc="(-1400,-155)" name="DspBitToSample"/>
+    <comp lib="5" loc="(-915,-360)" name="DspInstrument"/>
+  </circuit>
+</project>
